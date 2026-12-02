@@ -67,17 +67,19 @@ function layout({ path, title, description, body, noindex = false, imageUrl = '/
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(imageUrl))}"><meta name="theme-color" content="#011834"><link rel="icon" href="/assets/logo.avif" type="image/avif"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css">${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer()}<script type="module" src="/assets/site/site.js"></script></body></html>`;
 }
 
-function categoryCard(category, index, subcategory = null) {
+function categoryCard(category, index, subcategory = null, featured = false) {
   const entry = subcategory || category;
   const url = `${categoryUrl(category)}${subcategory ? `${subcategory.slug}/` : ''}`;
   const visual = entry.image ? image(entry.image, entry.imageAlt) : `<span class="category-index" aria-hidden="true">0${index + 1}</span>`;
-  return `<article class="category-card category-${esc(category.id)}${subcategory ? ' category-card-scooter' : ''}"><div class="category-visual">${visual}</div><div class="category-body"><span class="eyebrow">0${index + 1} / ${esc(entry.eyebrow)}</span><h3>${a(url, esc(entry.name))}</h3><p>${esc(entry.description)}</p>${a(url, 'Explorar categoria <span aria-hidden="true">↗</span>', 'text-link')}</div></article>`;
+  const microcar = featured ? publishedProducts.find(product => product.categoryId === category.id && product.subcategory === subcategory?.slug) : null;
+  return `<article class="category-card category-${esc(category.id)}${subcategory?.slug === 'scooters-eletricas' ? ' category-card-scooter' : ''}${featured ? ' category-card-featured' : ''}"><div class="category-visual">${visual}</div><div class="category-body"><span class="eyebrow">0${index + 1} / ${esc(entry.eyebrow)}</span><h3>${a(url, esc(entry.name))}</h3><p>${esc(entry.description)}</p>${a(microcar ? productUrl(microcar) : url, featured && microcar ? 'Conhecer o microcarro <span aria-hidden="true">↗</span>' : 'Explorar categoria <span aria-hidden="true">↗</span>', 'text-link')}</div></article>`;
 }
 
 function categoryEntrances() {
   const urban = getCategory('urban');
+  const microcars = urban.subcategories.find(item => item.slug === 'microcarros');
   const scooter = urban.subcategories.find(item => item.slug === 'scooters-eletricas');
-  return `${categories.map((category, index) => categoryCard(category, index)).join('')}${categoryCard(urban, categories.length, scooter)}`;
+  return `${categoryCard(urban, 0, microcars, true)}${categoryCard(urban, 1, scooter)}${categories.filter(category => category.id !== urban.id).map((category, index) => categoryCard(category, index + 2)).join('')}`;
 }
 
 function productCard(product) {

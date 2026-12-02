@@ -57,9 +57,13 @@ test('every internal page link and local media reference resolves', () => {
   }
 });
 
-test('scooters have their own category entrance on home and catalogue pages', () => {
+test('microcars lead the category grid and scooters keep their own entrance', () => {
   for (const file of ['index.html', 'produtos/index.html']) {
     const html = read(file);
+    assert.ok(html.indexOf('category-card-featured') > 0);
+    assert.ok(html.indexOf('category-card-featured') < html.indexOf('category-card-scooter'));
+    assert.match(html, /<a href="\/mobilidade-urbana\/microcarros\/">Microcarros elétricos<\/a>/);
+    assert.match(html, /<a href="\/produtos\/luzion-microcarro-eletrico\/" class="text-link">Conhecer o microcarro/);
     assert.match(html, /category-card-scooter/);
     assert.match(html, /<a href="\/mobilidade-urbana\/scooters-eletricas\/">Scooters elétricas<\/a>/);
     assert.match(html, /src="\/assets\/site\/category-scooter\.jpg"/);
