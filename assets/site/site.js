@@ -106,16 +106,32 @@ document.querySelectorAll('[data-compare]').forEach(control => control.addEventL
   table.append(body); wrap.append(table); comparePanel.append(wrap); comparePanel.hidden = false;
 }));
 
-const galleryMain = document.querySelector('.gallery-main img');
-document.querySelectorAll('[data-gallery-index]').forEach(button => button.addEventListener('click', () => {
-  const product = publishedProducts.find(item => location.pathname === `/produtos/${item.slug}/`);
-  const item = product?.images[Number(button.dataset.galleryIndex)];
-  if (!item || !galleryMain) return;
-  galleryMain.src = item.src; galleryMain.alt = item.alt;
-  document.querySelector('#image-dialog img')?.setAttribute('src', item.src);
-  document.querySelector('#image-dialog img')?.setAttribute('alt', item.alt);
-  document.querySelectorAll('[data-gallery-index]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
-}));
+const gallery = document.querySelector('[data-product-gallery]');
+if (gallery) {
+  const thumbnails = [...gallery.querySelectorAll('[data-gallery-index]')];
+  const mainImage = gallery.querySelector('.gallery-main img');
+  const zoomImage = document.querySelector('#image-dialog img');
+  const position = gallery.querySelector('[data-gallery-position]');
+  const showImage = index => {
+    const thumbnail = thumbnails[(index + thumbnails.length) % thumbnails.length];
+    const selected = thumbnail?.querySelector('img');
+    if (!selected || !mainImage) return;
+    mainImage.src = selected.src;
+    mainImage.alt = selected.alt;
+    if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+    thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
+    if (position) position.textContent = `${Number(thumbnail.dataset.galleryIndex) + 1} de ${thumbnails.length} fotografias`;
+    thumbnail.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  thumbnails.forEach((button, index) => button.addEventListener('click', () => showImage(index)));
+  gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') - 1));
+  gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + 1));
+  gallery.addEventListener('keydown', event => {
+    if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + (event.key === 'ArrowRight' ? 1 : -1));
+  });
+}
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
 document.querySelector('.dialog-close')?.addEventListener('click', () => dialog?.close());

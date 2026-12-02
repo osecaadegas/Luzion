@@ -125,6 +125,18 @@ test('opening hours agree across pages, appointment choices and store metadata',
   assert.deepEqual(storeData.openingHoursSpecification[0], { '@type': 'OpeningHoursSpecification', ...business.openingHours });
 });
 
+test('published product pages show their own price, documented specs and gallery', () => {
+  for (const product of publishedProducts) {
+    const page = read(`produtos/${product.slug}/index.html`);
+    assert.ok(page.includes('data-product-gallery'), product.slug);
+    assert.ok(page.includes(`data-gallery-index="0"`) === (product.images.length > 1), product.slug);
+    assert.ok(page.includes('data-gallery-next') === (product.images.length > 1), product.slug);
+    const expectedPrice = product.price?.amount != null ? `${new Intl.NumberFormat('de-DE').format(product.price.amount)} €` : 'Sob consulta';
+    assert.ok(page.includes(expectedPrice), product.slug);
+    for (const value of Object.values(product.specs)) assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
+  }
+});
+
 test('calculator keeps signed results and delivery estimates are limited to known regions', () => {
   const result = estimateSavings({ dailyDistance: 20, daysPerMonth: 22, currentConsumption: 7, fuelPrice: 1.8, electricityPrice: .15, electricConsumption: 10 });
   assert.equal(result.monthly, 48.84);
