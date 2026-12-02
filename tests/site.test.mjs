@@ -71,6 +71,14 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
   }
 });
 
+test('urban photos show the red microcar and the separate three-wheel model', () => {
+  const car = read('produtos/luzion-microcarro-eletrico/index.html');
+  const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
+  assert.ok(car.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
+  assert.ok(threeWheels.includes('src="/assets/Luzion-carros/luzion-three-wheel-model.jpeg"'));
+  assert.ok(!car.includes('luzion-three-wheel-model.jpeg'));
+});
+
 test('categories without published products are excluded from index', () => {
   for (const slug of ['maquinaria', 'mobilidade-urbana/scooters-eletricas', 'mobilidade-assistida/cadeiras-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));

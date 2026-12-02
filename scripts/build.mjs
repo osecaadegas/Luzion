@@ -39,6 +39,7 @@ const imageSizes = {
   '/assets/site/category-scooter.jpg': [900, 600],
   '/assets/Luzion-carros/luzion-red-city.jpeg': [2400, 1792],
   '/assets/Luzion-carros/luzion-green-side.jpeg': [2400, 1792],
+  '/assets/Luzion-carros/luzion-three-wheel-model.jpeg': [2752, 1536],
   '/assets/Luzion-carros/Luzion Microcars at Dusk.png': [1678, 937],
   '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png': [1448, 1086],
   '/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png': [1672, 941],

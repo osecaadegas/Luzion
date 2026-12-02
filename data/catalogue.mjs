@@ -9,7 +9,7 @@ export const categories = [
     image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade',
     subcategories: [
       { slug: 'microcarros', name: 'Microcarros elétricos', eyebrow: 'Mobilidade Urbana', description: 'O microcarro Luzion em destaque para as suas deslocações urbanas.', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade' },
-      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Uma nova opção de mobilidade urbana em preparação. Peça informações sobre a futura gama.', image: '/assets/Luzion-carros/Luzion Microcars at Dusk.png', imageAlt: 'Imagem ilustrativa de veículos de três rodas junto a uma loja', imageNote: 'Imagem de apresentação. O modelo de três rodas ainda não tem ficha técnica confirmada.' },
+      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Uma nova opção de mobilidade urbana em preparação. Peça informações sobre a futura gama.', image: '/assets/Luzion-carros/luzion-three-wheel-model.jpeg', imageAlt: 'Veículos vermelhos de três rodas junto a um espaço de exposição Luzion', imageNote: 'Imagem de apresentação. O modelo de três rodas ainda não tem ficha técnica confirmada.' },
       { slug: 'scooters-eletricas', name: 'Scooters elétricas', eyebrow: 'Mobilidade Urbana', description: 'Descubra uma opção de mobilidade para as suas deslocações.', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
@@ -77,10 +77,10 @@ export const products = [
     name: 'Microcarro elétrico Luzion JJ2000DBP', categoryId: 'urban', subcategory: 'microcarros',
     shortDescription: 'Microcarro elétrico compacto para deslocações urbanas, com dois lugares na versão Luzion.',
     description: 'O manual da versão JJ2000DBP documenta um microcarro elétrico de dois lugares, com velocidade máxima de 45 km/h e autonomia superior a 45 km. Confirme a versão, o equipamento e as condições comerciais com a nossa equipa.',
-    mainImage: '/assets/site/car1-1200.png', images: [
-      { src: '/assets/site/car1-1200.png', alt: 'Microcarro elétrico Luzion, imagem de apresentação existente' },
-      { src: '/assets/Luzion-carros/luzion-red-city.jpeg', alt: 'Microcarro vermelho em Braga' },
-      { src: '/assets/Luzion-carros/luzion-green-side.jpeg', alt: 'Microcarro verde visto de lado' }
+    mainImage: '/assets/Luzion-carros/luzion-red-city.jpeg', images: [
+      { src: '/assets/Luzion-carros/luzion-red-city.jpeg', alt: 'Microcarro Luzion vermelho numa rua de Braga' },
+      { src: '/assets/Luzion-carros/luzion-green-side.jpeg', alt: 'Microcarro Luzion verde visto de lado' },
+      { src: '/assets/site/car1-1200.png', alt: 'Microcarro elétrico Luzion, imagem de apresentação' }
     ],
     mediaNote: 'Imagens de apresentação da gama Luzion. A cor e a configuração disponíveis devem ser confirmadas com a equipa.',
     videoUrl: 'https://www.youtube.com/embed/lPiB1QwdSkc',
