@@ -37,7 +37,7 @@ create table public.luzion_whatsapp_settings (
 
 insert into public.luzion_whatsapp_settings (id, approved_facts) values (
   1,
-  'Luzion vende microveículos elétricos em Braga. O preço anunciado no website começa em 7.995€; não afirmar que esse é o preço de todos os modelos. O website anuncia autonomia até 100 km, velocidade máxima de 45 km/h e carregamento numa tomada de 220 V em cerca de 6 horas. Há um novo modelo de três rodas; o website não publica o seu preço nem especificações próprias. Test drives podem ser pedidos. Loja: Rua Faria Costa, n.2 RCDT, 4700-112 Ferreiros - Braga. Horário: segunda a sexta, 10h-19h. Para preço final, disponibilidade, financiamento, entrega, garantias e homologação, encaminhar à equipa.'
+  'Luzion vende microveículos elétricos em Braga. O preço anunciado no website começa em 7.995€; não afirmar que esse é o preço de todos os modelos. O website anuncia autonomia até 100 km, velocidade máxima de 45 km/h e carregamento numa tomada de 220 V em cerca de 6 horas. Há um novo modelo de três rodas; o website não publica o seu preço nem especificações próprias. Test drives podem ser pedidos. Loja: Rua 1º de Janeiro, n.º 2, 4700-112 Ferreiros, Braga. Horário: segunda a sexta, 10h-19h. Para preço final, disponibilidade, financiamento, entrega, garantias e homologação, encaminhar à equipa.'
 );
 
 alter table public.luzion_whatsapp_leads enable row level security;
