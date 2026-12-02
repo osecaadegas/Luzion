@@ -22,8 +22,8 @@ test('catalogue publishes only complete, uniquely identified products', () => {
     for (const key of Object.keys(product.specs)) assert.ok(specificationLabels[product.categoryId][key], `Unknown specification ${key}`);
     assert.ok(existsSync(join(root, `produtos/${product.slug}/index.html`)));
   }
-  assert.ok(!sitemap.includes('/produtos/luzion-tres-rodas/'));
-  assert.ok(!existsSync(join(root, 'produtos/luzion-tres-rodas/index.html')));
+  assert.ok(sitemap.includes('/produtos/luzion-tres-rodas/'));
+  assert.ok(existsSync(join(root, 'produtos/luzion-tres-rodas/index.html')));
 });
 
 test('every internal page link and local media reference resolves', () => {
@@ -74,9 +74,10 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
 test('urban photos show the red microcar and the separate three-wheel model', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
-  assert.ok(car.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
+  const carIntro = car.split('<section class="section detail-body">')[0];
+  assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
   assert.ok(threeWheels.includes('src="/assets/Luzion-carros/luzion-three-wheel-model.jpeg"'));
-  assert.ok(!car.includes('luzion-three-wheel-model.jpeg'));
+  assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
 });
 
 test('categories without published products are excluded from index', () => {
@@ -89,16 +90,36 @@ test('categories without published products are excluded from index', () => {
   }
 });
 
-test('Raider S4 uses its own commercial facts and Vespy stays unpublished', () => {
+test('both road scooters have separate pages and source-specific facts', () => {
   const raider = read('produtos/raider-s4/index.html');
+  const vespy = read('produtos/vespy/index.html');
+  const vespyIntro = vespy.split('<section class="section detail-body">')[0];
+  const scooters = read('mobilidade-urbana/scooters-eletricas/index.html');
   assert.ok(raider.includes('50 a 90 km'));
   assert.ok(raider.includes('1.400 €'));
   assert.ok(raider.includes('Alarme e segunda chave'));
   assert.ok(raider.includes('E-scooter.png'));
   assert.ok(!raider.includes('260 W'));
   assert.ok(!raider.includes('| Luzion | Luzion'));
-  assert.ok(!existsSync(join(root, 'produtos/vespy/index.html')));
-  assert.ok(!sitemap.includes('/produtos/vespy/'));
+  assert.ok(vespy.includes('50 km (indicação comercial)'));
+  assert.ok(vespy.includes('1.200 €'));
+  assert.ok(vespy.includes('cartaz-vespy-raider.png'));
+  assert.ok(!vespyIntro.includes('50 a 90 km'));
+  assert.ok(!vespyIntro.includes('E-scooter.png'));
+  assert.ok(sitemap.includes('/produtos/vespy/'));
+  assert.deepEqual([...scooters.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['raider-s4', 'vespy']);
+});
+
+test('microcar listing shows the documented four-wheel and separate three-wheel model', () => {
+  const microcars = read('mobilidade-urbana/microcarros/index.html');
+  const threeWheels = read('produtos/luzion-tres-rodas/index.html');
+  assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-microcarro-eletrico', 'luzion-tres-rodas']);
+  assert.ok(microcars.includes('4 rodas'));
+  assert.ok(microcars.includes('3 rodas'));
+  assert.ok(threeWheels.includes('Sob consulta'));
+  assert.ok(threeWheels.includes('Pedir informações'));
+  assert.ok(!threeWheels.includes('Agendar test drive'));
+  assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
 
 test('new manuals are assigned only to their documented product families', () => {

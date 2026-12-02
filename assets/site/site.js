@@ -77,14 +77,15 @@ search?.addEventListener('input', updateResults);
 filter?.addEventListener('change', updateResults);
 if (cards.length) updateResults();
 
-// Comparison is offered only after at least two published products share a category.
+// Compare products only when they share a product family, including secondary listings.
 const comparePanel = document.getElementById('compare-panel');
 document.querySelectorAll('[data-compare]').forEach(control => control.addEventListener('change', () => {
   const selected = [...document.querySelectorAll('[data-compare]:checked')].map(input => publishedProducts.find(product => product.slug === input.value)).filter(Boolean);
-  if (selected.length > 1 && selected.some(product => product.categoryId !== selected[0].categoryId)) {
+  const sharedSubcategories = selected.length ? selected.slice(1).reduce((shared, product) => shared.filter(slug => [product.subcategory, ...(product.additionalSubcategories || [])].includes(slug)), [selected[0].subcategory, ...(selected[0].additionalSubcategories || [])]) : [];
+  if (selected.length > 1 && (selected.some(product => product.categoryId !== selected[0].categoryId) || !sharedSubcategories.length)) {
     control.checked = false;
     comparePanel.hidden = false;
-    comparePanel.textContent = 'Compare apenas produtos da mesma categoria.';
+    comparePanel.textContent = 'Compare apenas produtos do mesmo tipo.';
     return;
   }
   if (selected.length < 2) { comparePanel.hidden = true; comparePanel.replaceChildren(); return; }

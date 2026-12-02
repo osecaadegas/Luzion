@@ -5,11 +5,11 @@ export const categories = [
     id: 'urban', slug: 'mobilidade-urbana', name: 'Mobilidade Urbana',
     eyebrow: 'Deslocações à sua medida',
     description: 'Veículos compactos para quem procura opções de mobilidade urbana.',
-    introduction: 'Conheça a gama de microcarros Luzion e acompanhe a chegada de novas soluções de mobilidade.',
+    introduction: 'Conheça os microcarros de três e quatro rodas Luzion e as scooters elétricas para as suas deslocações.',
     image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade',
     subcategories: [
-      { slug: 'microcarros', name: 'Microcarros elétricos', eyebrow: 'Mobilidade Urbana', description: 'O microcarro Luzion em destaque para as suas deslocações urbanas.', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade' },
-      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Uma nova opção de mobilidade urbana em preparação. Peça informações sobre a futura gama.', image: '/assets/Luzion-carros/luzion-three-wheel-model.jpeg', imageAlt: 'Veículos vermelhos de três rodas junto a um espaço de exposição Luzion', imageNote: 'Imagem de apresentação. O modelo de três rodas ainda não tem ficha técnica confirmada.' },
+      { slug: 'microcarros', name: 'Microcarros elétricos', eyebrow: 'Mobilidade Urbana', description: 'Compare os modelos Luzion de três e quatro rodas para deslocações urbanas.', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade' },
+      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Conheça o novo modelo de três rodas da Luzion. Características técnicas e preço sob consulta.', image: '/assets/Luzion-carros/luzion-three-wheel-model.jpeg', imageAlt: 'Veículos vermelhos de três rodas junto a um espaço de exposição Luzion', imageNote: 'Imagem de apresentação. A ficha técnica do modelo ainda não foi fornecida.' },
       { slug: 'scooters-eletricas', name: 'Scooters elétricas', eyebrow: 'Mobilidade Urbana', description: 'Descubra uma opção de mobilidade para as suas deslocações.', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
@@ -75,7 +75,7 @@ export const products = [
     id: 'luzion-microcarro-eletrico', slug: 'luzion-microcarro-eletrico',
     status: 'published', featured: true, brand: 'Luzion', model: 'JJ2000DBP',
     name: 'Microcarro elétrico Luzion JJ2000DBP', categoryId: 'urban', subcategory: 'microcarros',
-    shortDescription: 'Microcarro elétrico compacto para deslocações urbanas, com dois lugares na versão Luzion.',
+    shortDescription: 'Microcarro elétrico de quatro rodas para deslocações urbanas, com dois lugares na versão Luzion.',
     description: 'O manual da versão JJ2000DBP documenta um microcarro elétrico de dois lugares, com velocidade máxima de 45 km/h e autonomia superior a 45 km. Confirme a versão, o equipamento e as condições comerciais com a nossa equipa.',
     mainImage: '/assets/Luzion-carros/luzion-red-city.jpeg', images: [
       { src: '/assets/Luzion-carros/luzion-red-city.jpeg', alt: 'Microcarro Luzion vermelho numa rua de Braga' },
@@ -86,7 +86,7 @@ export const products = [
     videoUrl: 'https://www.youtube.com/embed/lPiB1QwdSkc',
     price: { amount: 7995, currency: 'EUR', mode: 'from', vatIncluded: null },
     stockStatus: null, availability: null,
-    specs: { range: 'Mais de 45 km', maxSpeed: '45 km/h', motorPower: '1500 ou 2000 W, conforme a versão', seating: '2 lugares (versão Luzion)', propulsion: 'Elétrica', dimensions: '2300 × 1000 × 1495 mm', wheelbase: '1540 mm', weightWithoutBatteries: '290 kg', wheelSize: '125/65-12', charger: 'Externo' },
+    specs: { range: 'Mais de 45 km', maxSpeed: '45 km/h', motorPower: '1500 ou 2000 W, conforme a versão', seating: '2 lugares (versão Luzion)', wheelCount: '4 rodas', propulsion: 'Elétrica', dimensions: '2300 × 1000 × 1495 mm', wheelbase: '1540 mm', weightWithoutBatteries: '290 kg', wheelSize: '125/65-12', charger: 'Externo' },
     keyFeatures: ['Formato compacto para a cidade', 'Carregador externo segundo o manual'],
     applications: ['Deslocações urbanas'], documentation: [{ url: '/assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf', label: 'Manual do utilizador JJ2000DBP' }],
     documentationNote: 'O manual contém uma morada antiga da Luzion. Para visitas, utilize a morada atual indicada na página de contactos.',
@@ -181,30 +181,51 @@ export const products = [
     seoDescription: 'Ficha técnica do JIAJI L6E: motor de 3000 W, autonomia indicada de 70 a 100 km e bateria de chumbo-ácido.', publishedAt: null, updatedAt: null
   },
   {
-    id: 'vespy', slug: 'vespy', status: 'draft', featured: false,
+    id: 'vespy', slug: 'vespy', status: 'published', featured: false,
     brand: null, model: 'Vespy', name: 'Scooter elétrica Vespy', categoryId: 'urban', subcategory: 'scooters-eletricas',
-    shortDescription: '', description: '', mainImage: null, images: [], videoUrl: null,
+    shortDescription: 'Scooter elétrica Vespy com autonomia indicada de 50 km e top case incluído.',
+    description: 'O cartaz comercial Luzion apresenta a Vespy com autonomia indicada de 50 km, alarme, segunda chave, top case, travão de disco e entrada USB. Confirme a versão, as condições de utilização e o equipamento antes da compra.',
+    mainImage: '/assets/E-scooters/cartaz-vespy-raider.png', images: [
+      { src: '/assets/E-scooters/cartaz-vespy-raider.png', alt: 'Cartaz comercial Luzion com a Vespy à esquerda e a Raider S4 à direita' }
+    ],
+    mediaNote: 'O cartaz comercial mostra a Vespy à esquerda. A fotografia individual deste modelo ainda não foi fornecida.',
+    commercialNote: 'Dados e preço indicados no cartaz comercial fornecido pela Luzion. Autonomia, IVA e condições finais a confirmar.',
+    videoUrl: null,
     price: { amount: 1200, currency: 'EUR', mode: 'fixed', vatIncluded: null }, stockStatus: null, availability: null,
-    specs: { range: '50 km (cartaz comercial)' },
+    specs: { range: '50 km (indicação comercial)' },
     keyFeatures: ['Alarme e segunda chave', 'Top case incluído', 'Travão de disco e entrada USB'],
-    applications: [], documentation: [], warranty: null, safety: null, variants: [], relatedProducts: [],
-    seoTitle: '', seoDescription: '', publishedAt: null, updatedAt: null
+    applications: ['Deslocações urbanas'], documentation: [], warranty: null,
+    safety: 'A velocidade máxima, a potência, a bateria, a homologação e os requisitos de condução não constam do cartaz fornecido. Confirme estes dados antes de circular.',
+    variants: [], relatedProducts: ['raider-s4'],
+    seoTitle: 'Scooter elétrica Vespy | Luzion',
+    seoDescription: 'Conheça a Vespy: autonomia comercial indicada de 50 km, top case incluído e preço anunciado de 1.200 €. Confirme a configuração com a Luzion.',
+    publishedAt: null, updatedAt: null
   },
   {
-    id: 'luzion-tres-rodas', slug: 'luzion-tres-rodas', status: 'draft', featured: false,
-    brand: 'Luzion', model: null, name: 'Luzion de três rodas', categoryId: 'urban',
-    subcategory: 'veiculos-tres-rodas', shortDescription: '', description: '',
-    mainImage: null, images: [], videoUrl: null, price: null, stockStatus: null,
-    availability: null, specs: {}, keyFeatures: [], applications: [], documentation: [],
-    warranty: null, safety: null, variants: [], relatedProducts: [],
-    seoTitle: '', seoDescription: '', publishedAt: null, updatedAt: null
+    id: 'luzion-tres-rodas', slug: 'luzion-tres-rodas', status: 'published', featured: false,
+    brand: 'Luzion', model: null, name: 'Microcarro Luzion de três rodas', categoryId: 'urban',
+    subcategory: 'veiculos-tres-rodas', additionalSubcategories: ['microcarros'],
+    shortDescription: 'Novo microcarro Luzion de três rodas. Preço e características técnicas sob consulta.',
+    description: 'Apresentamos a opção de três rodas da Luzion. A imagem fornecida mostra o formato do veículo, mas a ficha técnica específica ainda não foi disponibilizada. Peça à nossa equipa os dados sobre motorização, autonomia, velocidade, homologação e preço antes de decidir.',
+    mainImage: '/assets/Luzion-carros/luzion-three-wheel-model.jpeg', images: [
+      { src: '/assets/Luzion-carros/luzion-three-wheel-model.jpeg', alt: 'Microcarros Luzion vermelhos de três rodas junto ao espaço de exposição' }
+    ],
+    mediaNote: 'Imagem de apresentação da gama de três rodas. A versão e o equipamento disponíveis devem ser confirmados com a equipa.',
+    videoUrl: null, price: null, stockStatus: null, availability: null,
+    specs: { wheelCount: '3 rodas' }, keyFeatures: [], applications: ['Deslocações urbanas'], documentation: [],
+    warranty: null, safety: 'A ficha técnica, a homologação e os requisitos de condução ainda não foram fornecidos. Confirme-os antes de circular.',
+    variants: [], relatedProducts: ['luzion-microcarro-eletrico'],
+    enquiryType: 'produto', enquiryLabel: 'Pedir informações',
+    seoTitle: 'Microcarro Luzion de três rodas | Mobilidade Urbana',
+    seoDescription: 'Conheça o modelo Luzion de três rodas. Fotografia de apresentação disponível; preço e características técnicas sob consulta.',
+    publishedAt: null, updatedAt: null
   }
 ];
 
 export const publishedProducts = products.filter(product => product.status === 'published');
 
 export const specificationLabels = {
-  urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', wheelbase: 'Distância entre eixos', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
+  urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', wheelCount: 'Número de rodas', wheelbase: 'Distância entre eixos', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
   garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', travelSpeed: 'Velocidade de deslocação', bladeType: 'Tipo de lâmina', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
   machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível' },
   assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', controllerCurrent: 'Corrente do controlador', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', wheelSize: 'Rodas', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
