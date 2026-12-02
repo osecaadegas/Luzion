@@ -119,6 +119,9 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(threeWheels.includes('Sob consulta'));
   assert.ok(threeWheels.includes('Pedir informações'));
   assert.ok(!threeWheels.includes('Agendar test drive'));
+  assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
+  assert.ok(threeWheels.includes('"manufacturer":{'));
+  assert.ok(!threeWheels.includes('60 V / 58 Ah'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
 

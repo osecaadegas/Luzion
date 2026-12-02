@@ -203,7 +203,7 @@ export const products = [
   },
   {
     id: 'luzion-tres-rodas', slug: 'luzion-tres-rodas', status: 'published', featured: false,
-    brand: 'Luzion', model: null, name: 'Microcarro Luzion de três rodas', categoryId: 'urban',
+    brand: 'Luzion', manufacturer: 'Taizhou Xiangyuan New Energy Technology Co., Ltd.', model: null, name: 'Microcarro Luzion de três rodas', categoryId: 'urban',
     subcategory: 'veiculos-tres-rodas', additionalSubcategories: ['microcarros'],
     shortDescription: 'Novo microcarro Luzion de três rodas. Preço e características técnicas sob consulta.',
     description: 'Apresentamos a opção de três rodas da Luzion. A imagem fornecida mostra o formato do veículo, mas a ficha técnica específica ainda não foi disponibilizada. Peça à nossa equipa os dados sobre motorização, autonomia, velocidade, homologação e preço antes de decidir.',
@@ -225,7 +225,7 @@ export const products = [
 export const publishedProducts = products.filter(product => product.status === 'published');
 
 export const specificationLabels = {
-  urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', wheelCount: 'Número de rodas', wheelbase: 'Distância entre eixos', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
+  urban: { manufacturer: 'Fabricante', propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', wheelCount: 'Número de rodas', wheelbase: 'Distância entre eixos', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
   garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', travelSpeed: 'Velocidade de deslocação', bladeType: 'Tipo de lâmina', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
   machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível' },
   assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', controllerCurrent: 'Corrente do controlador', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', wheelSize: 'Rodas', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
