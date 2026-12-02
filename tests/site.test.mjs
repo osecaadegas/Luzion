@@ -57,6 +57,15 @@ test('every internal page link and local media reference resolves', () => {
   }
 });
 
+test('scooters have their own category entrance on home and catalogue pages', () => {
+  for (const file of ['index.html', 'produtos/index.html']) {
+    const html = read(file);
+    assert.match(html, /category-card-scooter/);
+    assert.match(html, /<a href="\/mobilidade-urbana\/scooters-eletricas\/">Scooters elétricas<\/a>/);
+    assert.match(html, /src="\/assets\/site\/category-scooter\.jpg"/);
+  }
+});
+
 test('unstocked category pages are crawlable from navigation but excluded from index', () => {
   for (const slug of ['jardinagem', 'maquinaria', 'mobilidade-assistida']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));

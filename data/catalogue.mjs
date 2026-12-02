@@ -7,14 +7,10 @@ export const categories = [
     description: 'Veículos compactos para quem procura opções de mobilidade urbana.',
     introduction: 'Conheça a gama de microcarros Luzion e acompanhe a chegada de novas soluções de mobilidade.',
     image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade',
-    cardImages: [
-      { subcategory: 'microcarros', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade', label: 'Microcarros' },
-      { subcategory: 'scooters-eletricas', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada', label: 'Scooters elétricas' }
-    ],
     subcategories: [
       { slug: 'microcarros', name: 'Microcarros elétricos' },
       { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas' },
-      { slug: 'scooters-eletricas', name: 'Scooters elétricas', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
+      { slug: 'scooters-eletricas', name: 'Scooters elétricas', eyebrow: 'Mobilidade Urbana', description: 'Descubra uma opção de mobilidade para as suas deslocações.', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
     faqs: [
