@@ -46,14 +46,17 @@ body{background:var(--paper)}
 .home-hero{position:relative;min-height:calc(100svh - 84px);background:#012147;isolation:isolate;overflow:hidden}
 .home-hero-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;z-index:-1}
 .home-hero-content{min-height:calc(100svh - 84px);display:flex;align-items:flex-end;justify-content:center;padding-block:2.5rem}
-.home-hero-offer{display:flex;align-items:center;gap:1.6rem;width:min(100%,760px);padding:1rem 1.7rem;background:linear-gradient(120deg,rgba(1,41,102,.86),rgba(0,39,92,.82));border:1px solid rgba(79,167,255,.65);border-radius:24px;box-shadow:0 20px 40px rgba(0,0,0,.3),0 0 70px rgba(79,167,255,.16);backdrop-filter:blur(12px)}
-.home-hero-price{padding-right:1.6rem;border-right:1px solid rgba(79,167,255,.4)}
-.home-hero-offer-label{display:block;color:#d4e8fb;font-size:.82rem;white-space:nowrap}
-.home-hero-offer strong{display:block;color:#8ecaff;font:700 clamp(1.65rem,2.5vw,2.1rem)/1.2 var(--font-heading);white-space:nowrap}
-.home-hero-bolt{font-size:2rem;color:#79beff}
-.home-hero-offer-actions{display:flex;gap:1.1rem;flex-wrap:wrap}
-.home-hero-offer-link{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:.25em;white-space:nowrap}
-.home-hero-offer-link:hover{color:#bde2ff}
+.ev-stats-wrapper{width:100%;display:flex;justify-content:center}
+.ev-stats{display:inline-flex;align-items:center;gap:1.75rem;padding:1.4rem 2.1rem;background:linear-gradient(120deg,rgba(1,41,102,.5),rgba(0,102,255,.15));border:1px solid rgba(0,102,255,.3);border-radius:24px;box-shadow:0 20px 40px rgba(0,0,0,.3),0 0 80px rgba(79,167,255,.2),inset 0 0 30px rgba(79,167,255,.1);backdrop-filter:blur(12px)}
+.ev-price{display:flex;flex-direction:column;align-items:center;padding-right:1.5rem;border-right:1px solid rgba(79,167,255,.3)}
+.price-label{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:rgba(255,255,255,.7);margin-bottom:.25rem}
+.price-value{font:700 1.8rem/1.2 var(--font-heading);color:#4fa7ff;text-shadow:0 0 20px rgba(79,167,255,.4);white-space:nowrap}
+.ev-icon{font-size:2.1rem;color:#4fa7ff;text-shadow:0 0 20px rgba(0,102,255,.6)}
+.stat-group{display:flex;gap:1.4rem;align-items:center}
+.stat{min-width:84px;text-align:left}
+.stat .value{display:block;font:700 1.75rem/1.2 var(--font-heading);letter-spacing:-.02em;color:#d7ecff;margin-bottom:8px;white-space:nowrap}
+.stat.highlight .value{color:#4fa7ff}
+.stat .label{display:block;color:#a8c7e9;font-size:.67rem;font-weight:500;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 
 .categories-home,.store-section,.subcategory-section,.product-intro{background:#012147}
 .featured-section,.story-strip,.applications-section,.proposal-section,.video-section,.category-cta,.category-hero{background:#011834;color:var(--ink)}
@@ -72,4 +75,5 @@ body{background:var(--paper)}
 .site-footer{background:#001126}
 
 @media(max-width:900px){.home-hero,.home-hero-content{min-height:calc(100svh - 68px)}.home-hero-image{object-position:center 55%}}
-@media(max-width:650px){.home-hero-content{padding-block:1.2rem}.home-hero-image{object-position:49% center}.home-hero-offer{padding:1rem;gap:.65rem;flex-wrap:wrap;border-radius:16px}.home-hero-price{border:0;padding:0;width:100%}.home-hero-bolt{display:none}.home-hero-offer-actions{gap:.65rem}.home-hero-offer-link{white-space:normal;font-size:.85rem}}
+@media(max-width:900px){.ev-stats{gap:1rem;padding:1rem 1.2rem}.stat-group{gap:.8rem}.stat .value{font-size:1.3rem}}
+@media(max-width:650px){.home-hero-content{padding-block:1.2rem}.home-hero-image{object-position:49% center}.ev-stats{flex-direction:column;gap:.4rem;padding:.8rem 1rem;width:100%;border-radius:20px}.ev-price{padding:0 0 .4rem;border-right:0;border-bottom:1px solid rgba(79,167,255,.3);width:100%}.price-label{font-size:.55rem;margin-bottom:.1rem}.price-value{font-size:1.25rem}.ev-icon{display:none}.stat-group{width:100%;justify-content:space-around;gap:.5rem}.stat{flex:1;min-width:0;text-align:center}.stat .value{font-size:.95rem;line-height:1.1;margin-bottom:2px;white-space:normal}.stat .label{font-size:.5rem;line-height:1.1;letter-spacing:.02em;white-space:normal}}
