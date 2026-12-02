@@ -806,14 +806,6 @@ function initDeliveryCalculator() {
     return;
   }
   
-  // Store location (Braga, Portugal)
-  const storeLocation = {
-    name: 'Centro Comercial Minho Center, Braga',
-    lat: 41.5454,
-    lng: -8.4265,
-    postalCode: '4710'
-  };
-  
   // Portuguese cities and postal codes database
   const portugueseCities = [
     { name: 'Lisboa', postalCode: '1000', district: 'Lisboa', distance: 365 },
