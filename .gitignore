@@ -1,3 +1,8 @@
 supabase/functions/.env
 .env
 .env.local
+
+node_modules/
+supabase/.temp/
+.vercel/
+.vercel-static/

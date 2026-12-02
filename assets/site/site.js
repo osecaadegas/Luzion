@@ -1,4 +1,8 @@
-import { categories, publishedProducts, getCategory, specificationLabels } from '../../data/catalogue.mjs';
+const embedded = document.querySelector('#catalogue-state');
+const {categories,publishedProducts,specificationLabels} = embedded
+  ? JSON.parse(embedded.textContent)
+  : await import('../../data/catalogue.mjs');
+const getCategory = id => categories.find(category => category.id === id);
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
 
 const menuToggle = document.getElementById('menu-toggle');
@@ -61,20 +65,103 @@ const filter = document.getElementById('catalogue-category');
 const count = document.getElementById('result-count');
 const empty = document.getElementById('catalogue-empty');
 const searchText = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-PT');
+const bySlug = new Map(publishedProducts.map(product => [product.slug, product]));
+const filterControls = new Map();
+const technicalControls = new Map();
+let technicalPanel;
+
+function filterInput(panel, key, label, options) {
+  const wrapper = document.createElement('label');
+  wrapper.textContent = label;
+  const input = document.createElement(options ? 'select' : 'input');
+  if (options) for (const [value,name] of options) input.add(new Option(name,value));
+  else { input.type = 'number'; input.min = '0'; }
+  input.value = new URLSearchParams(location.search).get(key) || '';
+  input.addEventListener('change', () => { saveFilterState(); updateResults(); });
+  wrapper.append(input);
+  panel.append(wrapper);
+  return input;
+}
+function buildTechnicalFilters() {
+  if (!technicalPanel) return;
+  technicalControls.clear();
+  technicalPanel.replaceChildren();
+  const category = filter?.value || search?.dataset.category;
+  if (!category) return;
+  const fields = new Map();
+  for (const card of cards.filter(card => card.dataset.category === category)) {
+    const product = bySlug.get(card.dataset.slug);
+    for (const key of product?.filters || []) {
+      if (!fields.has(key)) fields.set(key,{ label:product.specLabels[key], values:new Set() });
+      fields.get(key).values.add(product.specs[key]);
+    }
+  }
+  for (const [key,{label,values}] of fields) {
+    const options = [['','Todos'],...Array.from(values).sort().map(value => [value,value])];
+    technicalControls.set(key,filterInput(technicalPanel,'spec_'+key,label,options));
+  }
+}
+function saveFilterState(clearTechnical = false) {
+  if (!embedded || !search) return;
+  const current = new URL(location.href);
+  for (const key of [...current.searchParams.keys()]) if (key.startsWith('spec_')) current.searchParams.delete(key);
+  const controls = [['q',search],['categoria',filter],...filterControls];
+  if (!clearTechnical) controls.push(...Array.from(technicalControls,([key,input])=>['spec_'+key,input]));
+  for (const [key,input] of controls) {
+    if (input?.value) current.searchParams.set(key,input.value);
+    else current.searchParams.delete(key);
+  }
+  history.replaceState(null,'',current);
+}
 function updateResults() {
   const term = searchText(search?.value.trim() || '');
   const category = filter?.value || search?.dataset.category || '';
+  const min = filterControls.get('de')?.value;
+  const max = filterControls.get('ate')?.value;
+  const availability = filterControls.get('disponibilidade')?.value;
+  const sort = filterControls.get('ordem')?.value;
   let visible = 0;
   for (const card of cards) {
-    const matches = searchText(card.dataset.search).includes(term) && (!category || card.dataset.category === category);
+    const product = bySlug.get(card.dataset.slug);
+    const price = product?.price?.amount;
+    const matches = searchText(card.dataset.search).includes(term) && (!category || card.dataset.category === category)
+      && (!min || (price != null && price >= Number(min))) && (!max || (price != null && price <= Number(max)))
+      && (!availability || product?.availability === availability)
+      && [...technicalControls].every(([key,input])=>!input.value || product?.specs[key] === input.value);
     card.hidden = !matches;
     if (matches) visible++;
+  }
+  if (sort) {
+    const ordered = [...cards].sort((a,b)=>{
+      const x=bySlug.get(a.dataset.slug), y=bySlug.get(b.dataset.slug);
+      if (sort==='price') return (x.price?.amount ?? Infinity)-(y.price?.amount ?? Infinity) || x.name.localeCompare(y.name,'pt');
+      if (sort==='name') return x.name.localeCompare(y.name,'pt');
+      return Number(y.featured)-Number(x.featured);
+    });
+    cards[0]?.parentNode.append(...ordered);
   }
   if (count) count.textContent = `${visible} ${visible === 1 ? 'produto encontrado' : 'produtos encontrados'}`;
   if (empty) empty.hidden = visible !== 0;
 }
-search?.addEventListener('input', updateResults);
-filter?.addEventListener('change', updateResults);
+if (embedded && search && cards.length) {
+  const params=new URLSearchParams(location.search);
+  search.value=params.get('q') || '';
+  if (filter && params.has('categoria')) filter.value=params.get('categoria');
+  const panel=document.createElement('div');
+  panel.className='cms-catalogue-filters';
+  search.closest('.catalogue-tools,.category-tools').after(panel);
+  const fields=[['de','Preço mínimo (€)'],['ate','Preço máximo (€)'],
+    ['ordem','Ordenar por',[['','Ordem do catálogo'],['featured','Destaques'],['name','Nome'],['price','Preço crescente']]]];
+  const availability=[...new Set(cards.map(card=>bySlug.get(card.dataset.slug)?.availability).filter(Boolean))];
+  if (availability.length) fields.push(['disponibilidade','Disponibilidade',[['','Todas'],...availability.map(value=>[value,value])]]);
+  for (const [key,label,options] of fields) filterControls.set(key,filterInput(panel,key,label,options));
+  technicalPanel=document.createElement('div');
+  technicalPanel.className=panel.className;
+  panel.after(technicalPanel);
+  buildTechnicalFilters();
+}
+search?.addEventListener('input', () => {saveFilterState(); updateResults();});
+filter?.addEventListener('change', () => {saveFilterState(true); buildTechnicalFilters(); updateResults();});
 if (cards.length) updateResults();
 
 // Compare products only when they share a product family, including secondary listings.
@@ -90,7 +177,7 @@ document.querySelectorAll('[data-compare]').forEach(control => control.addEventL
   }
   if (selected.length < 2) { comparePanel.hidden = true; comparePanel.replaceChildren(); return; }
   const category = getCategory(selected[0].categoryId);
-  const keys = [...new Set(selected.flatMap(product => Object.keys(product.specs)))];
+  const keys = [...new Set(selected.flatMap(product => product.compareKeys || Object.keys(product.specs)))];
   comparePanel.replaceChildren();
   const title = document.createElement('h2'); title.textContent = `Comparar ${category.name.toLocaleLowerCase('pt-PT')}`; comparePanel.append(title);
   const wrap = document.createElement('div'); wrap.className = 'compare-scroll';
@@ -101,7 +188,7 @@ document.querySelectorAll('[data-compare]').forEach(control => control.addEventL
   const body = document.createElement('tbody');
   for (const key of keys) {
     const row = document.createElement('tr');
-    for (const value of [specificationLabels[category.id]?.[key] || key, ...selected.map(product => product.specs[key] || '—')]) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+    for (const value of [selected.find(product=>product.specLabels?.[key])?.specLabels[key] || specificationLabels[category.id]?.[key] || key, ...selected.map(product => product.compareKeys && !product.compareKeys.includes(key) ? '—' : product.specs[key] || '—')]) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
     body.append(row);
   }
   table.append(body); wrap.append(table); comparePanel.append(wrap); comparePanel.hidden = false;

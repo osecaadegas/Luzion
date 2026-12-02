@@ -1,0 +1,36 @@
+:root{font:16px/1.5 system-ui,sans-serif;color:#10243a;background:#edf2f7}
+*{box-sizing:border-box}
+body{margin:0}
+header{display:flex;align-items:center;gap:1.5rem;background:#011834;color:white;padding:1rem 1.5rem}
+header img{display:block;max-height:42px;object-fit:contain}
+header button{margin-left:auto}
+.workspace{display:grid;grid-template-columns:16rem minmax(0,1fr);min-height:calc(100vh - 74px)}
+nav{background:#092a52;padding:1rem;color:white}
+nav button{display:block;width:100%;text-align:left;background:transparent;color:inherit}
+nav button[aria-current]{background:#2377bd;color:white}
+main{padding:clamp(1rem,4vw,3rem);grid-column:2;min-width:0}
+.workspace:has(nav[hidden]){display:block}
+.workspace:has(nav[hidden]) main{max-width:38rem;margin:auto}
+button,input,textarea,select{font:inherit}
+button{border:1px solid #718aa4;border-radius:.3rem;background:white;color:#0c3156;padding:.55rem .85rem;cursor:pointer}
+button.primary{background:#155d99;color:white}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:3px solid #2b80cd;outline-offset:3px}
+form,section.panel{padding:1.25rem;background:white;border:1px solid #bfd0e1;border-radius:.45rem;margin-bottom:1rem}
+fieldset{border:1px solid #bacadd;margin:1rem 0;padding:1rem;min-width:0}
+label{display:block;margin:.65rem 0;font-weight:600}
+input:not([type=checkbox]),textarea,select{display:block;width:100%;max-width:45rem;padding:.5rem;border:1px solid #718aa4;border-radius:.25rem;background:white;color:#10243a}
+textarea{min-height:6rem}
+.actions,.metrics{display:flex;gap:.6rem;flex-wrap:wrap;margin:1rem 0}
+.metrics article{background:white;border:1px solid #bfd0e1;padding:1rem;min-width:10rem}
+.metrics strong{display:block;font-size:1.8rem}
+.table-scroll{overflow:auto;background:white}
+table{width:100%;border-collapse:collapse;min-width:38rem}
+td,th{text-align:left;padding:.6rem;border-bottom:1px solid #bfd0e1}
+td img{width:64px;height:48px;object-fit:contain}
+figure{margin:.5rem 0;padding:.6rem;background:#f1f5f8}
+figure img{display:block;width:150px;height:110px;object-fit:contain}
+.drop{padding:1rem;border:2px dashed #718aa4}
+#feedback{position:sticky;bottom:0;background:#011834;color:white;padding:.75rem 1.5rem}
+#feedback:empty{display:none}
+@media(max-width:740px){.workspace{display:block}nav button{width:auto;display:inline-block}header{flex-wrap:wrap}}

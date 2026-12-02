@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "node scripts/build-preview.mjs",
+  "outputDirectory": ".vercel-static",
+  "functions": {
+    "api/cms.mjs": {
+      "includeFiles": "{cms/admin.*,data/site-config.json,legalidades/*.html,node_modules/@supabase/supabase-js/dist/umd/supabase.js}"
+    }
+  },
+  "routes": [
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/api/cms?__cms_path=$1" }
+  ]
+}

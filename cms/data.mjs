@@ -1,0 +1,116 @@
+import { createClient } from '@supabase/supabase-js';
+import { business, mainRoutes } from '../data/site.mjs';
+
+export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
+export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
+export const fallbackImage = '/assets/site/product-fallback.svg';
+
+export function dbClient(url, key, token) {
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    ...(token ? { global: { headers: { Authorization: 'Bearer ' + token } } } : {})
+  });
+}
+
+async function rows(db, table, columns = '*', order = 'id') {
+  const result = [];
+  for (let offset = 0; ; offset += 200) {
+    const { data, error } = await db.from(table).select(columns).order(order).order(table === 'cms_specifications' ? 'key' : order).range(offset, offset + 199);
+    if (error) throw new Error(table + ': ' + error.message);
+    result.push(...data);
+    if (data.length < 200) return result;
+  }
+}
+
+export function productFromRow(row, root, leaf, definitions) {
+  const data = row.data || {};
+  const images = (Array.isArray(data.images) ? data.images : []).flatMap(image => {
+    const storage = typeof image.storagePath === 'string' && /^[a-f0-9-]+\/display\.webp$/.test(image.storagePath);
+    const src = storage ? '/media/' + image.storagePath : safePath(image.src) ? image.src : null;
+    const thumbnailSrc = storage && /^[a-f0-9-]+\/thumb\.webp$/.test(image.thumbnailPath) ? '/media/' + image.thumbnailPath : null;
+    const scale = Math.round(Math.max(60, Math.min(100, Number(image.scale) || 100)) / 10) * 10;
+    return src && typeof image.alt === 'string' ? [{ src, alt: image.alt, thumbnailSrc, scale }] : [];
+  });
+  if (!images.length) images.push({ src: fallbackImage, alt: 'Fotografia indisponível' });
+  const price = { mode: row.price_mode, vatIncluded: row.vat_included,
+    amount: row.price_mode === 'promotion' ? row.promotional_price : ['fixed','from'].includes(row.price_mode) ? row.price : null };
+  const labels = Object.fromEntries(definitions.map(item => [item.key, item.label]));
+  const specs = Object.fromEntries(Object.entries(data.specs || {}).filter(([key]) => Object.hasOwn(labels, key)).map(([key,value]) => {
+    const definition = definitions.find(item => item.key === key);
+    const display = typeof value === 'boolean' ? value ? 'Sim' : 'Não' : Array.isArray(value) ? value.join(definition.value_type === 'range' ? ' – ' : ', ') : String(value);
+    return [key, display + (definition.unit ? ' ' + definition.unit : '')];
+  }));
+  const cards = definitions.filter(item => item.card && Object.hasOwn(specs,item.key)).map(item => [item.key,specs[item.key]]);
+  return {
+    ...data, id: row.id, slug: row.slug, name: row.name, model: row.model, status: row.status,
+    categoryId: root.id, subcategory: leaf === root ? null : leaf.route,
+    additionalSubcategories: Array.isArray(data.additionalSubcategories) ? data.additionalSubcategories : [],
+    price, featured: row.featured, availability: row.availability,
+    mainImage: images[0].src, images, specs, specLabels: labels,
+    specGroups: Object.fromEntries(definitions.map(item => [item.key,item.group_name])),
+    filters: definitions.filter(item => item.filterable && Object.hasOwn(specs,item.key)).map(item=>item.key),
+    compareKeys: definitions.filter(item => item.comparable && Object.hasOwn(specs,item.key)).map(item=>item.key),
+    ...(cards.length ? { cardSpecs: Object.fromEntries(cards) } : {}),
+    shortDescription: data.shortDescription || '', description: data.description || '',
+    seoTitle: data.seoTitle || row.name + ' | Luzion', seoDescription: data.seoDescription || data.shortDescription || '',
+    keyFeatures: Array.isArray(data.keyFeatures) ? data.keyFeatures : [],
+    applications: Array.isArray(data.applications) ? data.applications : [],
+    variants: Array.isArray(data.variants) ? data.variants.filter(variant => variant?.specs) : [],
+    documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url)) : [],
+    videoUrl: /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]+$/.test(data.videoUrl) ? data.videoUrl : null,
+    sourceUrl: safeLink(data.sourceUrl) ? data.sourceUrl : null
+  };
+}
+
+export async function loadSite(db) {
+  const [categoryRows, productRows, definitions, settings, pages] = await Promise.all([
+    rows(db,'cms_categories'), rows(db,'cms_products'), rows(db,'cms_specifications','*','category_id'),
+    rows(db,'cms_settings'), rows(db,'cms_pages','id,title,published')
+  ]);
+  if (!settings.some(row => row.id === 'business')) throw new Error('CMS seed has not been applied');
+  const order = (a,b) => a.display_order-b.display_order || a.id.localeCompare(b.id);
+  const fields = definitions.sort((a,b) => a.display_order-b.display_order || a.key.localeCompare(b.key));
+  const map = new Map(categoryRows.filter(row => row.status === 'published').map(row => [row.id, row]));
+  function attach(row) {
+    if (row.route) return row;
+    const parent = map.get(row.parent_id);
+    row.route = parent ? attach(parent).route + '/' + row.slug : row.slug;
+    row.root = parent ? parent.root : row;
+    return row;
+  }
+  for (const row of map.values()) attach(row);
+  const categoryData = row => ({
+    ...row.data, id: row.id, slug: row.root === row ? row.slug : row.route.slice(row.root.route.length + 1),
+    name: row.name, navigation: row.navigation, homepage: row.homepage, path: '/' + row.route + '/',
+    image: /^[a-f0-9-]+\/display\.webp$/.test(row.data.imageStoragePath)
+      ? '/media/' + row.data.imageStoragePath : safePath(row.data.image) ? row.data.image : null,
+    applications: Array.isArray(row.data.applications) ? row.data.applications : [],
+    faqs: Array.isArray(row.data.faqs) ? row.data.faqs.filter(item => Array.isArray(item)) : [],
+    gallery: Array.isArray(row.data.gallery) ? row.data.gallery.filter(item => safePath(item.src)) : [],
+    resources: Array.isArray(row.data.resources) ? row.data.resources.filter(item => safeLink(item.url)) : []
+  });
+  const categories = [...map.values()].filter(row => !row.parent_id).sort(order).map(row => ({
+    ...categoryData(row), subcategories: [...map.values()].filter(child => child.root === row && child !== row).sort(order).map(categoryData)
+  }));
+  const publishedProducts = productRows.filter(row => row.status === 'published' && map.has(row.category_id)).sort(order).map(row => {
+    const leaf = map.get(row.category_id);
+    const template = leaf.template_id || leaf.root.template_id || leaf.root.id;
+    return productFromRow(row, leaf.root, { ...leaf, route: leaf.route.slice(leaf.root.route.length + 1) }, fields.filter(field => field.category_id === template));
+  });
+  // Root-level products have no subcategory.
+  for (const product of publishedProducts) if (!product.subcategory) product.subcategory = null;
+  const stored = settings.find(row => row.id === 'business').data;
+  const businessValues = { ...business };
+  for (const key of ['name','brand','strapline','streetAddress','postalArea','hours','phone','phoneHref','email','mapCoordinates']) {
+    if (typeof stored[key] === 'string') businessValues[key] = stored[key];
+  }
+  if (!/^[\d+ ]+$/.test(businessValues.phoneHref)) businessValues.phoneHref = business.phoneHref;
+  if (!/^[^\s:/@]+@[^\s:/@]+$/.test(businessValues.email)) businessValues.email = business.email;
+  if (!/^-?[\d.]+,-?[\d.]+$/.test(businessValues.mapCoordinates)) businessValues.mapCoordinates = business.mapCoordinates;
+  businessValues.address = businessValues.streetAddress + ', ' + businessValues.postalArea;
+  return { categories, publishedProducts, business: businessValues,
+    mainRoutes: Array.isArray(stored.mainRoutes) ? stored.mainRoutes.filter(item => Array.isArray(item) && safePath(item[0])) : mainRoutes,
+    content: Object.fromEntries(pages.map(page => [page.id, page.published])),
+    specificationLabels: Object.fromEntries(categories.map(category => [category.id, Object.fromEntries(fields.filter(field => field.category_id === category.id).map(field => [field.key,field.label]))]))
+  };
+}

@@ -4,7 +4,19 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/site.test.mjs supabase/functions/luzion-whatsapp/logic.test.mjs",
-    "check": "node --check assets/site/site.js && node --check assets/site/calculator.js && node --check assets/site/logic.mjs && node --check scripts/build.mjs && node --check data/catalogue.mjs && node --check data/site.mjs"
+    "test": "node --test tests/site.test.mjs tests/cms.test.mjs supabase/functions/luzion-whatsapp/logic.test.mjs",
+    "check": "node --check assets/site/site.js && node --check assets/site/calculator.js && node --check assets/site/logic.mjs && node --check scripts/build.mjs && node --check data/catalogue.mjs && node --check data/site.mjs",
+    "start": "node --env-file-if-exists=.env cms/server.mjs",
+    "seed:cms": "node scripts/seed-cms.mjs",
+    "check:cms": "node --check cms/server.mjs && node --check cms/data.mjs && node --check cms/admin.js && node --check scripts/render-site.mjs && node --check scripts/seed-cms.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }

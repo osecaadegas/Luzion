@@ -151,3 +151,30 @@ body{background:var(--paper)}
 .product-feature-list{list-style:none;padding:0;margin:0 0 1.6rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
 .product-feature-list li{min-width:0;border-left:3px solid var(--blue-bright);background:#0b315d;padding:.7rem .85rem;font-size:.88rem;line-height:1.4}
 @media(max-width:650px){.product-feature-list{grid-template-columns:1fr}}
+
+/* Shared catalogue photography frame. Original photographs retain their proportions. */
+.product-card .product-image {
+  display:block;
+  flex:none;
+  width:100%;
+  height:auto;
+  aspect-ratio:4/3;
+  padding:clamp(10px,2vw,20px);
+  background:#f7f8fa;
+}
+.product-card .product-image img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  object-position:center;
+}
+.product-image img.product-scale-60{scale:.6}
+.product-image img.product-scale-70{scale:.7}
+.product-image img.product-scale-80{scale:.8}
+.product-image img.product-scale-90{scale:.9}
+.product-image:focus-visible{outline-offset:-4px}
+.cms-catalogue-filters{display:flex;flex-wrap:wrap;gap:.8rem;margin-block:1rem}
+.cms-catalogue-filters label{display:grid;gap:.3rem;max-width:100%}
+.cms-catalogue-filters input,.cms-catalogue-filters select{padding:.5rem;max-width:100%}
+.cms-hero-title{position:relative;max-width:20ch;margin-top:clamp(2rem,8vw,7rem);color:white;text-shadow:0 2px 20px #011834}
