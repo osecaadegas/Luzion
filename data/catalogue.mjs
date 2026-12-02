@@ -10,7 +10,7 @@ export const categories = [
     subcategories: [
       { slug: 'microcarros', name: 'Microcarros elétricos' },
       { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas' },
-      { slug: 'scooters-eletricas', name: 'Scooters elétricas' }
+      { slug: 'scooters-eletricas', name: 'Scooters elétricas', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
     faqs: [
@@ -23,7 +23,7 @@ export const categories = [
     eyebrow: 'Trabalho no terreno',
     description: 'Equipamentos para manutenção de vegetação e espaços exteriores.',
     introduction: 'Ajudamos profissionais a identificar equipamentos de corte e manutenção adequados às condições do terreno.',
-    image: null, imageAlt: '',
+    image: '/assets/site/category-garden.jpg', imageAlt: 'Corta-relvas telecomandado a trabalhar num terreno inclinado',
     subcategories: [{ slug: 'corta-relvas-telecomandados', name: 'Corta-relvas telecomandados' }, { slug: 'maquinas-de-rastos', name: 'Máquinas de rastos' }],
     applications: ['Jardinagem profissional', 'Manutenção de terrenos', 'Gestão de vegetação'],
     faqs: [
@@ -49,7 +49,7 @@ export const categories = [
     eyebrow: 'Autonomia no dia a dia',
     description: 'Soluções de mobilidade pessoal para diferentes necessidades de utilização.',
     introduction: 'A escolha de uma solução de mobilidade assistida deve considerar medidas, utilização e conforto individuais.',
-    image: null, imageAlt: '',
+    image: '/assets/site/category-assisted.jpg', imageAlt: 'Pessoa a utilizar uma cadeira de mobilidade numa loja',
     subcategories: [{ slug: 'cadeiras-eletricas', name: 'Cadeiras elétricas' }, { slug: 'veiculos-pessoais', name: 'Veículos de mobilidade pessoal' }],
     applications: ['Mobilidade pessoal', 'Instituições', 'Deslocações acompanhadas'],
     faqs: [

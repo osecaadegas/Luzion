@@ -77,3 +77,11 @@ body{background:var(--paper)}
 @media(max-width:900px){.home-hero,.home-hero-content{min-height:calc(100svh - 68px)}.home-hero-image{object-position:center 55%}}
 @media(max-width:900px){.ev-stats{gap:1rem;padding:1rem 1.2rem}.stat-group{gap:.8rem}.stat .value{font-size:1.3rem}}
 @media(max-width:650px){.home-hero-content{padding-block:1.2rem}.home-hero-image{object-position:49% center}.ev-stats{flex-direction:column;gap:.4rem;padding:.8rem 1rem;width:100%;border-radius:20px}.ev-price{padding:0 0 .4rem;border-right:0;border-bottom:1px solid rgba(79,167,255,.3);width:100%}.price-label{font-size:.55rem;margin-bottom:.1rem}.price-value{font-size:1.25rem}.ev-icon{display:none}.stat-group{width:100%;justify-content:space-around;gap:.5rem}.stat{flex:1;min-width:0;text-align:center}.stat .value{font-size:.95rem;line-height:1.1;margin-bottom:2px;white-space:normal}.stat .label{font-size:.5rem;line-height:1.1;letter-spacing:.02em;white-space:normal}}
+
+/* Category photographs: crop only the new editorial photos, keeping the microcar visible in full. */
+.category-garden .category-visual img,.category-assisted .category-visual img{width:100%;height:100%;max-height:none;object-fit:cover}
+.category-garden .category-visual img{object-position:69% center}
+.category-assisted .category-visual img{object-position:56% center}
+.category-hero.category-garden .category-hero-media img,.category-hero.category-assisted .category-hero-media img,.category-hero-media.category-photo img{width:100%;height:100%;object-fit:cover}
+.category-hero.category-garden .category-hero-media img{object-position:68% center}
+.category-hero.category-assisted .category-hero-media img{object-position:55% center}
