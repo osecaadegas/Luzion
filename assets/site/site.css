@@ -42,21 +42,18 @@ body{background:var(--paper)}
 .button-light:hover,.home-hero .button-light:hover{background:#0b315d;color:#fff}
 .text-link:hover,.mega-intro a:hover{color:#c3e3ff}
 
-/* Restore the original first-screen image composition and compact price panel. */
+/* The original hero lets the car photograph fill the first screen. */
 .home-hero{position:relative;min-height:calc(100svh - 84px);background:#012147;isolation:isolate;overflow:hidden}
-.home-hero-image,.home-hero-shade{position:absolute;inset:0;width:100%;height:100%}
-.home-hero-image{object-fit:cover;object-position:center 55%;z-index:-2}
-.home-hero-shade{z-index:-1;background:linear-gradient(180deg,rgba(0,16,40,.78) 0%,rgba(0,18,42,.35) 34%,rgba(0,15,37,.08) 57%,rgba(0,15,37,.85) 100%)}
-.home-hero-content{min-height:calc(100svh - 84px);display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding-block:clamp(2rem,4vw,4rem) 2.2rem}
-.home-hero-heading{max-width:670px;text-shadow:0 2px 18px rgba(0,12,30,.55)}
-.home-hero-heading .eyebrow{color:#b6dcff}
-.home-hero-heading h1{font-size:clamp(2.6rem,4.6vw,5rem);max-width:630px}
-.home-hero-heading>p{font-size:clamp(1rem,1.35vw,1.18rem);max-width:580px;color:#e3f0ff}
-.home-hero-heading .actions{margin-top:1.35rem}
-.home-hero-offer{display:flex;align-items:center;justify-content:space-between;gap:2rem;width:min(100%,630px);padding:1.15rem 1.5rem;background:rgba(1,33,71,.88);border:1px solid #4fa7ff;box-shadow:0 14px 36px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
-.home-hero-offer-label{display:block;color:#d4e8fb;font-size:.83rem}
-.home-hero-offer strong{display:block;color:#8ecaff;font:700 clamp(1.7rem,2.4vw,2.25rem)/1.2 var(--font-heading)}
+.home-hero-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 55%;z-index:-1}
+.home-hero-content{min-height:calc(100svh - 84px);display:flex;align-items:flex-end;justify-content:center;padding-block:2.5rem}
+.home-hero-offer{display:flex;align-items:center;gap:1.6rem;width:min(100%,760px);padding:1rem 1.7rem;background:linear-gradient(120deg,rgba(1,41,102,.86),rgba(0,39,92,.82));border:1px solid rgba(79,167,255,.65);border-radius:24px;box-shadow:0 20px 40px rgba(0,0,0,.3),0 0 70px rgba(79,167,255,.16);backdrop-filter:blur(12px)}
+.home-hero-price{padding-right:1.6rem;border-right:1px solid rgba(79,167,255,.4)}
+.home-hero-offer-label{display:block;color:#d4e8fb;font-size:.82rem;white-space:nowrap}
+.home-hero-offer strong{display:block;color:#8ecaff;font:700 clamp(1.65rem,2.5vw,2.1rem)/1.2 var(--font-heading);white-space:nowrap}
+.home-hero-bolt{font-size:2rem;color:#79beff}
+.home-hero-offer-actions{display:flex;gap:1.1rem;flex-wrap:wrap}
 .home-hero-offer-link{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:.25em;white-space:nowrap}
+.home-hero-offer-link:hover{color:#bde2ff}
 
 .categories-home,.store-section,.subcategory-section,.product-intro{background:#012147}
 .featured-section,.story-strip,.applications-section,.proposal-section,.video-section,.category-cta,.category-hero{background:#011834;color:var(--ink)}
@@ -75,4 +72,4 @@ body{background:var(--paper)}
 .site-footer{background:#001126}
 
 @media(max-width:900px){.home-hero,.home-hero-content{min-height:calc(100svh - 68px)}.home-hero-image{object-position:center 55%}}
-@media(max-width:650px){.home-hero-content{padding-block:2rem 1.4rem}.home-hero-heading{max-width:100%}.home-hero-heading h1{font-size:clamp(2.45rem,9vw,3.8rem)}.home-hero-heading>p{max-width:35ch}.home-hero-offer{padding:1rem;gap:.8rem;flex-wrap:wrap}.home-hero-offer-link{white-space:normal}.home-hero-image{object-position:49% center}.home-hero-shade{background:linear-gradient(180deg,rgba(0,16,40,.88) 0%,rgba(0,18,42,.55) 34%,rgba(0,15,37,.12) 54%,rgba(0,15,37,.9) 100%)}}
+@media(max-width:650px){.home-hero-content{padding-block:1.2rem}.home-hero-image{object-position:49% center}.home-hero-offer{padding:1rem;gap:.65rem;flex-wrap:wrap;border-radius:16px}.home-hero-price{border:0;padding:0;width:100%}.home-hero-bolt{display:none}.home-hero-offer-actions{gap:.65rem}.home-hero-offer-link{white-space:normal;font-size:.85rem}}
