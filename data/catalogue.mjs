@@ -40,7 +40,7 @@ export const categories = [
     eyebrow: 'Equipamento profissional',
     description: 'Soluções de maquinaria para trabalhos de construção e manutenção.',
     introduction: 'Encontre apoio comercial na seleção de maquinaria compacta e equipamentos profissionais.',
-    image: '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png', imageAlt: 'Mini escavadora de rastos azul',
+    image: '/assets/mini escavadora/Teal Excavator Digging Rural Field.png', imageAlt: 'Mini escavadora de rastos azul a trabalhar num terreno',
     imageNote: 'Equipamento da gama Luzion. Modelo e características técnicas por confirmar.',
     gallery: [
       { src: '/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png', alt: 'Mini escavadora a trabalhar num terreno rural' },
@@ -48,7 +48,7 @@ export const categories = [
       { src: '/assets/mini escavadora/Red Mini Excavator Digging Soil.png', alt: 'Mini escavadora vermelha a escavar solo' },
       { src: '/assets/mini escavadora/Teal Excavator Digging Rural Field.png', alt: 'Mini escavadora azul em trabalho' }
     ],
-    subcategories: [{ slug: 'escavadoras', name: 'Escavadoras compactas', description: 'Conheça as mini escavadoras da gama e contacte a equipa para confirmar modelos e fichas técnicas.', image: '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png', imageAlt: 'Mini escavadora de rastos azul' }, { slug: 'retroescavadoras', name: 'Retroescavadoras' }],
+    subcategories: [{ slug: 'escavadoras', name: 'Escavadoras compactas', description: 'Conheça as mini escavadoras da gama e contacte a equipa para confirmar modelos e fichas técnicas.', image: '/assets/mini escavadora/Teal Excavator Digging Rural Field.png', imageAlt: 'Mini escavadora de rastos azul a trabalhar num terreno' }, { slug: 'retroescavadoras', name: 'Retroescavadoras' }],
     applications: ['Construção civil', 'Empresas de aluguer', 'Obras e manutenção'],
     faqs: [
       ['Qual é a máquina indicada para a minha obra?', 'Descreva a aplicação, as dimensões do local e os trabalhos previstos para receber orientação comercial.'],
