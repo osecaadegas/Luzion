@@ -1,0 +1,5 @@
+-- Keep the WhatsApp assistant's approved facts aligned with the published catalogue.
+-- This follows the original migration so already provisioned databases receive the update.
+update public.luzion_whatsapp_settings
+set approved_facts = 'Luzion — Mobilidade, Tecnologia e Soluções. A Luzion apresenta mobilidade urbana, jardinagem e manutenção, máquinas e equipamentos, e mobilidade assistida. Só confirmar produtos efetivamente publicados no catálogo. O microcarro elétrico Luzion tem preço anunciado desde 7.995 €; IVA e preço final devem ser confirmados pela equipa. O modelo de três rodas e os produtos das outras categorias ainda não têm fichas comerciais publicadas. Não inventar modelos, especificações, disponibilidade, condições de entrega, garantias ou certificações. Test drives e demonstrações estão sujeitos a confirmação pela equipa. Loja: Rua 1º de Janeiro, n.º 2, 4700-112 Ferreiros, Braga. Horário: segunda a sexta-feira, das 10h às 19h. Para preços finais, disponibilidade, financiamento, entrega, garantia, homologação e adequação à utilização, encaminhar à equipa.'
+where id = 1;

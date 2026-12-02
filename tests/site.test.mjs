@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+const read = path => readFileSync(join(root, path), 'utf8');
+const sitemap = read('sitemap.xml');
+
+test('catalogue publishes only complete, uniquely identified products', () => {
+  assert.equal(new Set(products.map(product => product.slug)).size, products.length);
+  assert.equal(new Set(categories.map(category => category.slug)).size, categories.length);
+  for (const product of publishedProducts) {
+    assert.ok(getCategory(product.categoryId));
+    assert.ok(product.name && product.shortDescription && product.seoTitle && product.seoDescription);
+    assert.ok(product.images.length && product.mainImage);
+    assert.ok(existsSync(join(root, product.mainImage.slice(1))));
+    for (const key of Object.keys(product.specs)) assert.ok(specificationLabels[product.categoryId][key], `Unknown specification ${key}`);
+    assert.ok(existsSync(join(root, `produtos/${product.slug}/index.html`)));
+  }
+  assert.ok(!sitemap.includes('/produtos/luzion-tres-rodas/'));
+  assert.ok(!existsSync(join(root, 'produtos/luzion-tres-rodas/index.html')));
+});
+
+test('every internal page link and local media reference resolves', () => {
+  const paths = [...sitemap.matchAll(/<loc>https:\/\/luzion\.pt([^<]+)<\/loc>/g)].map(match => match[1]);
+  const routeFiles = [
+    'index.html', '404.html', ...paths.filter(path => path !== '/').map(path => `${path.slice(1)}index.html`),
+    ...categories.flatMap(category => [
+      `${category.slug}/index.html`,
+      ...category.subcategories.map(subcategory => `${category.slug}/${subcategory.slug}/index.html`)
+    ])
+  ];
+  for (const file of new Set(routeFiles)) {
+    assert.ok(existsSync(join(root, file)), `Missing page ${file}`);
+    const html = read(file);
+    assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, `Expected one h1 in ${file}`);
+    assert.ok(html.includes('lang="pt-PT"'), file);
+    assert.ok(html.includes('rel="canonical"'), file);
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map(match => match[1]);
+    assert.equal(new Set(ids).size, ids.length, `Duplicate id in ${file}`);
+    for (const [, value] of html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => JSON.parse(value), `Invalid structured data in ${file}`);
+    for (const [, href] of html.matchAll(/\bhref="([^"]+)"/g)) {
+      const url = href.replaceAll('&amp;', '&');
+      if (url.startsWith('#')) { assert.ok(html.includes(`id="${url.slice(1)}"`), `Broken fragment ${url} in ${file}`); continue; }
+      if (!url.startsWith('/')) continue;
+      const pathname = url.split(/[?#]/)[0];
+      const target = pathname === '/' ? 'index.html' : pathname.endsWith('/') ? `${pathname.slice(1)}index.html` : pathname.slice(1);
+      assert.ok(existsSync(join(root, target)), `Broken link ${url} in ${file}`);
+    }
+    for (const [, src] of html.matchAll(/\b(?:src|data-src)="([^"]+)"/g)) {
+      if (src.startsWith('/')) assert.ok(existsSync(join(root, src.slice(1))), `Missing asset ${src} in ${file}`);
+    }
+  }
+});
+
+test('unstocked category pages are crawlable from navigation but excluded from index', () => {
+  for (const slug of ['jardinagem', 'maquinaria', 'mobilidade-assistida']) {
+    assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));
+    assert.ok(!sitemap.includes(`<loc>https://luzion.pt/${slug}/</loc>`));
+  }
+});
+
+test('forms preserve the live Web3Forms endpoint without making a network request', () => {
+  for (const file of ['contactos/index.html', 'empresas/index.html']) {
+    const html = read(file);
+    assert.ok(html.includes('action="https://api.web3forms.com/submit"'));
+    assert.ok(html.includes('name="access_key"'));
+    assert.ok(html.includes('id="form-privacy"'));
+    assert.ok(html.includes('id="form-marketing"'));
+  }
+  assert.ok(read('index.html').includes('data-src="https://maps.google.com/'));
+  assert.ok(!read('index.html').includes('iframe title="Mapa da loja Luzion, Rua 1º de Janeiro, n.º 2, Braga" src='));
+  const product = read('produtos/luzion-microcarro-eletrico/index.html');
+  assert.ok(product.includes('youtube-nocookie.com'));
+  assert.ok(!product.includes('"offers"'));
+});
+
+test('calculator keeps signed results and delivery estimates are limited to known regions', () => {
+  const result = estimateSavings({ dailyDistance: 20, daysPerMonth: 22, currentConsumption: 7, fuelPrice: 1.8, electricityPrice: .15, electricConsumption: 10 });
+  assert.equal(result.monthly, 48.84);
+  assert.equal(result.yearly, 586.08);
+  assert.equal(estimateMicrocarDelivery('4700-112').estimatedEuro, 0);
+  assert.equal(estimateMicrocarDelivery('1000-001').estimatedEuro, 365);
+  assert.equal(estimateMicrocarDelivery('9999-999'), null);
+  assert.throws(() => estimateMicrocarDelivery('bad'));
+});
+
+test('enquiry succeeds only after an accepted backend response', async () => {
+  const body = new FormData(); body.set('nome', 'Cliente');
+  const calls = [];
+  const accepted = async (endpoint, options) => { calls.push([endpoint, options]); return { ok: true, json: async () => ({ success: true }) }; };
+  await submitEnquiry('https://api.web3forms.com/submit', body, accepted);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].body, body);
+  await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: false, json: async () => ({ success: true }) })));
+  await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: true, json: async () => ({ success: false }) })));
+});

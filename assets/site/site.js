@@ -1,0 +1,199 @@
+import { categories, publishedProducts, getCategory, specificationLabels } from '../../data/catalogue.mjs';
+import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
+
+const menuToggle = document.getElementById('menu-toggle');
+const nav = document.getElementById('primary-nav');
+const submenuToggle = document.querySelector('.submenu-toggle');
+const megaMenu = document.getElementById('products-menu');
+const closeMenu = () => {
+  menuToggle?.setAttribute('aria-expanded', 'false');
+  menuToggle?.setAttribute('aria-label', 'Abrir menu');
+  nav?.classList.remove('open');
+  submenuToggle?.setAttribute('aria-expanded', 'false');
+  megaMenu?.classList.remove('open');
+};
+menuToggle?.addEventListener('click', () => {
+  const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+  menuToggle.setAttribute('aria-expanded', String(open));
+  menuToggle.setAttribute('aria-label', open ? 'Fechar menu' : 'Abrir menu');
+  nav.classList.toggle('open', open);
+});
+submenuToggle?.addEventListener('click', () => {
+  const open = submenuToggle.getAttribute('aria-expanded') !== 'true';
+  submenuToggle.setAttribute('aria-expanded', String(open));
+  megaMenu.classList.toggle('open', open);
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    if (megaMenu?.classList.contains('open')) submenuToggle?.focus();
+    else if (nav?.classList.contains('open')) menuToggle?.focus();
+    closeMenu();
+  }
+});
+document.addEventListener('click', event => {
+  if (!event.target.closest('.menu-product')) {
+    submenuToggle?.setAttribute('aria-expanded', 'false');
+    megaMenu?.classList.remove('open');
+  }
+});
+document.querySelectorAll('#primary-nav a').forEach(link => link.addEventListener('click', () => closeMenu()));
+document.querySelectorAll('[data-year]').forEach(node => { node.textContent = new Date().getFullYear(); });
+document.querySelectorAll('[data-load-embed]').forEach(button => button.addEventListener('click', () => {
+  const frame = button.parentElement.querySelector('iframe[data-src]');
+  if (!frame) return;
+  frame.src = frame.dataset.src;
+  frame.hidden = false;
+  button.remove();
+}));
+
+// Existing fragment links remain usable after the page split.
+const legacyFragments = {
+  '#models': '/mobilidade-urbana/', '#technology': '/sobre-nos/', '#vantagens': '/sobre-nos/',
+  '#about': '/sobre-nos/', '#awareness': '/calculadora-poupanca/', '#calculator': '/calculadora-poupanca/',
+  '#contact-form': '/contactos/', '#location': '/contactos/#loja', '#new-model': '/mobilidade-urbana/',
+  '#video': '/produtos/luzion-microcarro-eletrico/'
+};
+if (location.pathname === '/' && legacyFragments[location.hash]) location.replace(legacyFragments[location.hash]);
+
+const cards = [...document.querySelectorAll('#product-results .product-card')];
+const search = document.getElementById('catalogue-search') || document.getElementById('category-search');
+const filter = document.getElementById('catalogue-category');
+const count = document.getElementById('result-count');
+const empty = document.getElementById('catalogue-empty');
+const searchText = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-PT');
+function updateResults() {
+  const term = searchText(search?.value.trim() || '');
+  const category = filter?.value || search?.dataset.category || '';
+  let visible = 0;
+  for (const card of cards) {
+    const matches = searchText(card.dataset.search).includes(term) && (!category || card.dataset.category === category);
+    card.hidden = !matches;
+    if (matches) visible++;
+  }
+  if (count) count.textContent = `${visible} ${visible === 1 ? 'produto encontrado' : 'produtos encontrados'}`;
+  if (empty) empty.hidden = visible !== 0;
+}
+search?.addEventListener('input', updateResults);
+filter?.addEventListener('change', updateResults);
+if (cards.length) updateResults();
+
+// Comparison is offered only after at least two published products share a category.
+const comparePanel = document.getElementById('compare-panel');
+document.querySelectorAll('[data-compare]').forEach(control => control.addEventListener('change', () => {
+  const selected = [...document.querySelectorAll('[data-compare]:checked')].map(input => publishedProducts.find(product => product.slug === input.value)).filter(Boolean);
+  if (selected.length > 1 && selected.some(product => product.categoryId !== selected[0].categoryId)) {
+    control.checked = false;
+    comparePanel.hidden = false;
+    comparePanel.textContent = 'Compare apenas produtos da mesma categoria.';
+    return;
+  }
+  if (selected.length < 2) { comparePanel.hidden = true; comparePanel.replaceChildren(); return; }
+  const category = getCategory(selected[0].categoryId);
+  const keys = [...new Set(selected.flatMap(product => Object.keys(product.specs)))];
+  comparePanel.replaceChildren();
+  const title = document.createElement('h2'); title.textContent = `Comparar ${category.name.toLocaleLowerCase('pt-PT')}`; comparePanel.append(title);
+  const wrap = document.createElement('div'); wrap.className = 'compare-scroll';
+  const table = document.createElement('table');
+  const head = document.createElement('thead'); const heading = document.createElement('tr');
+  for (const value of ['Característica', ...selected.map(product => product.name)]) { const cell = document.createElement('th'); cell.scope = 'col'; cell.textContent = value; heading.append(cell); }
+  head.append(heading); table.append(head);
+  const body = document.createElement('tbody');
+  for (const key of keys) {
+    const row = document.createElement('tr');
+    for (const value of [specificationLabels[category.id]?.[key] || key, ...selected.map(product => product.specs[key] || '—')]) { const cell = document.createElement('td'); cell.textContent = value; row.append(cell); }
+    body.append(row);
+  }
+  table.append(body); wrap.append(table); comparePanel.append(wrap); comparePanel.hidden = false;
+}));
+
+const galleryMain = document.querySelector('.gallery-main img');
+document.querySelectorAll('[data-gallery-index]').forEach(button => button.addEventListener('click', () => {
+  const product = publishedProducts.find(item => location.pathname === `/produtos/${item.slug}/`);
+  const item = product?.images[Number(button.dataset.galleryIndex)];
+  if (!item || !galleryMain) return;
+  galleryMain.src = item.src; galleryMain.alt = item.alt;
+  document.querySelector('#image-dialog img')?.setAttribute('src', item.src);
+  document.querySelector('#image-dialog img')?.setAttribute('alt', item.alt);
+  document.querySelectorAll('[data-gallery-index]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+}));
+const dialog = document.getElementById('image-dialog');
+document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
+document.querySelector('.dialog-close')?.addEventListener('click', () => dialog?.close());
+dialog?.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
+
+const form = document.getElementById('enquiry-form');
+if (form) {
+  const params = new URLSearchParams(location.search);
+  const type = form.querySelector('#form-type');
+  const product = form.querySelector('#form-product');
+  const categorySelect = form.querySelector('#form-category-select');
+  const selectedType = params.get('tipo');
+  const selectedProduct = publishedProducts.find(item => item.slug === params.get('produto'));
+  const selectedCategory = categories.find(item => item.id === params.get('categoria'));
+  if (selectedType && [...type.options].some(option => option.value === selectedType)) type.value = selectedType;
+  if (selectedProduct) product.value = selectedProduct.slug;
+  if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
+  form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
+  const updateContext = () => {
+    const selected = publishedProducts.find(item => item.slug === product.value);
+    form.querySelectorAll('#form-product option[data-category]').forEach(option => { option.hidden = Boolean(categorySelect.value && option.dataset.category !== categorySelect.value); });
+    form.querySelector('#form-product-id').value = selected?.id || '';
+    form.querySelector('#form-category').value = selected ? getCategory(selected.categoryId)?.name || '' : getCategory(categorySelect.value)?.name || '';
+    const dateFields = form.querySelector('.date-fields');
+    dateFields.hidden = !['test-drive', 'demonstracao'].includes(type.value);
+    const deliveryFields = form.querySelector('.delivery-fields');
+    deliveryFields.hidden = !(type.value === 'entrega' && selected?.categoryId === 'urban' && selected?.subcategory === 'microcarros');
+    form.querySelectorAll('.b2b-fields').forEach(field => { field.hidden = !['proposta', 'orcamento'].includes(type.value); });
+  };
+  type.addEventListener('change', updateContext);
+  product.addEventListener('change', () => {
+    const selected = publishedProducts.find(item => item.slug === product.value);
+    if (selected) categorySelect.value = selected.categoryId;
+    updateContext();
+  });
+  categorySelect.addEventListener('change', () => {
+    const selected = publishedProducts.find(item => item.slug === product.value);
+    if (selected && selected.categoryId !== categorySelect.value) product.value = '';
+    updateContext();
+  });
+  updateContext();
+  form.querySelector('#form-date').min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  form.querySelector('#estimate-delivery').addEventListener('click', () => {
+    const output = form.querySelector('#delivery-output');
+    try {
+      const estimate = estimateMicrocarDelivery(form.querySelector('#delivery-postcode').value.trim());
+      output.textContent = estimate ? `Distância regional estimada: ${estimate.distanceKm} km. Custo indicativo pelo critério anterior: ${new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR' }).format(estimate.estimatedEuro)}. Valor final sujeito a orçamento.` : 'Não existe estimativa para este código postal. Peça um orçamento à equipa.';
+    } catch (error) { output.textContent = error.message; }
+  });
+  const required = [['form-name', 'error-name'], ['form-email', 'error-email'], ['form-type', 'error-type'], ['form-message', 'error-message']];
+  const validate = () => {
+    let first = null;
+    for (const [id, errorId] of required) {
+      const input = form.querySelector(`#${id}`); const error = form.querySelector(`#${errorId}`);
+      const valid = input.value.trim() && input.checkValidity();
+      error.textContent = valid ? '' : 'Preencha este campo corretamente.';
+      input.setAttribute('aria-invalid', String(!valid));
+      if (!valid && !first) first = input;
+    }
+    const phone = form.querySelector('#form-phone'); const phoneError = form.querySelector('#error-phone');
+    const validPhone = !phone.value.trim() || /^(\+351)?[29]\d{8}$/.test(phone.value.replace(/[\s()-]/g, ''));
+    phoneError.textContent = validPhone ? '' : 'Introduza um número português válido ou deixe o campo vazio.';
+    phone.setAttribute('aria-invalid', String(!validPhone)); if (!validPhone && !first) first = phone;
+    const consent = form.querySelector('#form-privacy');
+    form.querySelector('#error-privacy').textContent = consent.checked ? '' : 'Confirme que leu a Política de Privacidade.';
+    if (!consent.checked && !first) first = consent;
+    first?.focus(); return !first;
+  };
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!validate()) return;
+    const button = form.querySelector('.submit-button'); const status = form.querySelector('#form-status');
+    button.disabled = true; button.textContent = 'A enviar…'; status.textContent = '';
+    try {
+      await submitEnquiry(form.action, new FormData(form));
+      status.textContent = 'Pedido recebido. A equipa entrará em contacto consigo.';
+      form.reset(); updateContext();
+    } catch (error) { status.textContent = `Não foi possível enviar o pedido: ${error.message}`; }
+    finally { button.disabled = false; button.textContent = 'Enviar pedido'; }
+  });
+}
