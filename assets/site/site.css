@@ -85,3 +85,15 @@ body{background:var(--paper)}
 .category-hero.category-garden .category-hero-media img,.category-hero.category-assisted .category-hero-media img,.category-hero-media.category-photo img{width:100%;height:100%;object-fit:cover}
 .category-hero.category-garden .category-hero-media img{object-position:68% center}
 .category-hero.category-assisted .category-hero-media img{object-position:55% center}
+
+/* Show both urban mobility lines on the main category card. */
+.category-visual-duo{grid-template-rows:repeat(2,minmax(0,1fr));place-items:stretch;min-height:310px}
+.category-visual-link{position:relative;display:block;min-height:0;overflow:hidden}
+.category-visual-link+ .category-visual-link{border-top:2px solid #011834}
+.category-visual-duo .category-visual-link img{width:100%;height:100%;max-height:none;object-fit:cover}
+.category-visual-duo .category-visual-link:first-child img{object-position:32% bottom}
+.category-visual-duo .category-visual-link:last-child img{object-position:center 55%}
+.category-visual-link span{position:absolute;left:.7rem;bottom:.7rem;padding:.2rem .55rem;background:rgba(1,24,52,.88);color:#fff;font-size:.72rem;font-weight:600}
+.category-visual-link:hover img{transform:scale(1.035)}
+.category-visual-link img{transition:transform .2s ease}
+@media(max-width:650px){.category-visual-duo{height:280px;min-height:280px}}

@@ -30,6 +30,7 @@ const productUrl = product => `/produtos/${product.slug}/`;
 const imageSizes = {
   '/assets/site/car1-1200.png': [1200, 878],
   '/assets/site/car1-600.png': [600, 439],
+  '/assets/site/category-car-red.jpg': [900, 672],
   '/assets/site/category-garden.jpg': [900, 507],
   '/assets/site/category-assisted.jpg': [900, 675],
   '/assets/site/category-scooter.jpg': [900, 600]
@@ -67,7 +68,10 @@ function layout({ path, title, description, body, noindex = false, imageUrl = '/
 }
 
 function categoryCard(category, index) {
-  return `<article class="category-card category-${esc(category.id)}"><div class="category-visual">${category.image ? image(category.image, category.imageAlt) : `<span class="category-index" aria-hidden="true">0${index + 1}</span>`}</div><div class="category-body"><span class="eyebrow">0${index + 1} / ${esc(category.eyebrow)}</span><h3>${a(categoryUrl(category), esc(category.name))}</h3><p>${esc(category.description)}</p><span class="text-link">Explorar categoria <span aria-hidden="true">↗</span></span></div></article>`;
+  const visual = category.cardImages?.length
+    ? category.cardImages.map(item => `<a href="${esc(`${categoryUrl(category)}${item.subcategory}/`)}" class="category-visual-link">${image(item.image, item.imageAlt)}<span>${esc(item.label)}</span></a>`).join('')
+    : category.image ? image(category.image, category.imageAlt) : `<span class="category-index" aria-hidden="true">0${index + 1}</span>`;
+  return `<article class="category-card category-${esc(category.id)}"><div class="category-visual${category.cardImages?.length ? ' category-visual-duo' : ''}">${visual}</div><div class="category-body"><span class="eyebrow">0${index + 1} / ${esc(category.eyebrow)}</span><h3>${a(categoryUrl(category), esc(category.name))}</h3><p>${esc(category.description)}</p><span class="text-link">Explorar categoria <span aria-hidden="true">↗</span></span></div></article>`;
 }
 
 function productCard(product) {
