@@ -80,13 +80,25 @@ test('urban photos show the red microcar and the separate three-wheel model', ()
 });
 
 test('categories without published products are excluded from index', () => {
-  for (const slug of ['maquinaria', 'mobilidade-urbana/scooters-eletricas', 'mobilidade-assistida/cadeiras-eletricas']) {
+  for (const slug of ['maquinaria', 'mobilidade-assistida/cadeiras-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));
     assert.ok(!sitemap.includes(`<loc>https://luzion.pt/${slug}/</loc>`));
   }
-  for (const slug of ['jardinagem', 'mobilidade-assistida']) {
+  for (const slug of ['jardinagem', 'mobilidade-assistida', 'mobilidade-urbana/scooters-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="index,follow"'));
   }
+});
+
+test('Raider S4 uses its own commercial facts and Vespy stays unpublished', () => {
+  const raider = read('produtos/raider-s4/index.html');
+  assert.ok(raider.includes('50 a 90 km'));
+  assert.ok(raider.includes('1.400 €'));
+  assert.ok(raider.includes('Alarme e segunda chave'));
+  assert.ok(raider.includes('E-scooter.png'));
+  assert.ok(!raider.includes('260 W'));
+  assert.ok(!raider.includes('| Luzion | Luzion'));
+  assert.ok(!existsSync(join(root, 'produtos/vespy/index.html')));
+  assert.ok(!sitemap.includes('/produtos/vespy/'));
 });
 
 test('new manuals are assigned only to their documented product families', () => {

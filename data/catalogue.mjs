@@ -86,7 +86,7 @@ export const products = [
     videoUrl: 'https://www.youtube.com/embed/lPiB1QwdSkc',
     price: { amount: 7995, currency: 'EUR', mode: 'from', vatIncluded: null },
     stockStatus: null, availability: null,
-    specs: { propulsion: 'Elétrica', motorPower: '1500 ou 2000 W, conforme a versão', range: 'Mais de 45 km', maxSpeed: '45 km/h', dimensions: '2300 × 1000 × 1495 mm', seating: '2 lugares (versão Luzion)' },
+    specs: { range: 'Mais de 45 km', maxSpeed: '45 km/h', motorPower: '1500 ou 2000 W, conforme a versão', seating: '2 lugares (versão Luzion)', propulsion: 'Elétrica', dimensions: '2300 × 1000 × 1495 mm', wheelbase: '1540 mm', weightWithoutBatteries: '290 kg', wheelSize: '125/65-12', charger: 'Externo' },
     keyFeatures: ['Formato compacto para a cidade', 'Carregador externo segundo o manual'],
     applications: ['Deslocações urbanas'], documentation: [{ url: '/assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf', label: 'Manual do utilizador JJ2000DBP' }],
     documentationNote: 'O manual contém uma morada antiga da Luzion. Para visitas, utilize a morada atual indicada na página de contactos.',
@@ -107,7 +107,7 @@ export const products = [
     ],
     mediaNote: 'Imagens de apresentação dos equipamentos da gama. Confirme a versão, a motorização e os acessórios antes da compra.',
     videoUrl: null, price: null, stockStatus: null, availability: null,
-    specs: { cuttingWidth: '800 / 1000 / 1200 mm, conforme o modelo', cuttingHeight: '20–200 mm', driveSystem: 'Rastos', fuelOrBattery: 'Motor de combustão com sistema elétrico de 24 V', emergencyStop: 'Botão no comando remoto' },
+    specs: { cuttingWidth: '800 / 1000 / 1200 mm, conforme o modelo', cuttingHeight: '20–200 mm', travelSpeed: '0–5 km/h', bladeType: 'Lâmina de martelo ou lâmina em Y', driveSystem: 'Rastos', fuelOrBattery: 'Motor de combustão com sistema elétrico de 24 V', emergencyStop: 'Botão no comando remoto' },
     keyFeatures: ['Três larguras de corte documentadas', 'Operação por comando remoto', 'Altura de corte ajustável'],
     applications: ['Manutenção de vegetação', 'Trabalhos em terrenos com acesso condicionado'],
     documentation: [
@@ -136,7 +136,7 @@ export const products = [
     ],
     mediaNote: 'Imagens de apresentação. Confirme com a equipa a configuração e o aspeto do modelo MS-03 disponível.',
     videoUrl: null, price: null, stockStatus: null, availability: null,
-    specs: { motorPower: '260 W', batteryCapacity: '24 V · 6,6 Ah (1 ou 2 baterias)', range: '13 km com 1 bateria; até 25 km com 2', maxSpeed: '6 km/h', productWeight: '16,9 kg', foldedDimensions: '755 × 510 × 330 mm', folding: 'Sim', safetyFeatures: 'Travão eletromagnético automático' },
+    specs: { range: '13 km com 1 bateria; até 25 km com 2', maxSpeed: '6 km/h', motorPower: '260 W', batteryCapacity: '24 V · 6,6 Ah (1 ou 2 baterias)', controllerCurrent: '12 A', productWeight: '16,9 kg', foldedDimensions: '755 × 510 × 330 mm', wheelSize: '4 rodas de 7 polegadas', folding: 'Sim', safetyFeatures: 'Travão eletromagnético automático' },
     keyFeatures: ['Dobrável para arrumação e transporte', 'Configuração com uma ou duas baterias', 'Travagem automática ao largar o comando'],
     applications: ['Deslocações em espaços interiores', 'Percursos curtos'],
     documentation: [{ url: '/assets/manuais/Ficha Técnica - Scooter Elétrica Dobrável MS-03 (Luzion).pdf', label: 'Ficha técnica MS-03' }],
@@ -146,14 +146,49 @@ export const products = [
     publishedAt: null, updatedAt: null
   },
   {
+    id: 'raider-s4', slug: 'raider-s4', status: 'published', featured: false,
+    brand: null, model: 'Raider S4', name: 'Scooter elétrica Raider S4', categoryId: 'urban', subcategory: 'scooters-eletricas',
+    shortDescription: 'Scooter elétrica Raider S4 com top case e opção de segunda bateria de lítio.',
+    description: 'O cartaz comercial Luzion fornecido apresenta a Raider S4 com autonomia indicada de 50 a 90 km, alarme, segunda chave, top case, travão de disco e entrada USB. A bateria adicional de lítio é opcional. Confirme a configuração e a autonomia correspondentes antes da compra.',
+    mainImage: '/assets/E-scooters/E-scooter.png', images: [
+      { src: '/assets/E-scooters/E-scooter.png', alt: 'Scooter elétrica Raider S4 branca com top case, vista de frente' },
+      { src: '/assets/E-scooters/E-scooter na estrada.png', alt: 'Scooter elétrica Raider S4 branca em circulação' }
+    ],
+    mediaNote: 'Imagens de apresentação da Raider S4. Confirme a configuração e o equipamento disponíveis com a equipa.',
+    commercialNote: 'Dados e preço indicados no cartaz comercial fornecido pela Luzion. Autonomia, IVA e condições finais a confirmar.',
+    videoUrl: null, price: { amount: 1400, currency: 'EUR', mode: 'fixed', vatIncluded: null }, stockStatus: null, availability: null,
+    specs: { range: '50 a 90 km (indicação comercial)' },
+    keyFeatures: ['Alarme e segunda chave', 'Top case incluído', 'Travão de disco e entrada USB', 'Possibilidade de acrescentar segunda bateria de lítio'],
+    applications: ['Deslocações urbanas'], documentation: [], warranty: null,
+    safety: 'A velocidade máxima, a potência, a homologação e os requisitos de condução não constam do cartaz fornecido. Confirme estes dados antes de circular.',
+    variants: [], relatedProducts: [], seoTitle: 'Scooter elétrica Raider S4 | Luzion',
+    seoDescription: 'Conheça a Raider S4: autonomia indicada de 50 a 90 km, top case incluído e preço anunciado de 1.400 €. Confirme a configuração com a Luzion.',
+    publishedAt: null, updatedAt: null
+  },
+  {
     id: 'luzion-jiaji-l6e', slug: 'luzion-jiaji-l6e', status: 'draft', featured: false,
     brand: 'Luzion', model: 'JIAJI L6E', name: 'Luzion JIAJI L6E', categoryId: 'urban', subcategory: 'microcarros',
-    shortDescription: '', description: '', mainImage: null, images: [], videoUrl: null,
+    shortDescription: 'Microcarro elétrico JIAJI L6E com motor de 3000 W e bateria de chumbo-ácido.',
+    description: 'A ficha técnica JIAJI L6E indica velocidade limitada a 45 km/h e autonomia de 70 a 100 km. As duas configurações de dimensões e o equipamento fornecido devem ser confirmados com a equipa antes da publicação.',
+    mainImage: null, images: [], videoUrl: null,
     price: { amount: 7995, currency: 'EUR', mode: 'from', vatIncluded: null },
     stockStatus: null, availability: null,
-    specs: { motorPower: '3000 W', batteryCapacity: '5 × 12 V · 100 Ah, chumbo-ácido', range: '70–100 km (ficha técnica)', maxSpeed: '45 km/h' },
-    keyFeatures: [], applications: [], documentation: [{ url: '/assets/manuais/FICHA TECNICA LUZION JIA JI.pdf', label: 'Ficha técnica JIAJI L6E' }],
-    warranty: null, safety: null, variants: [], relatedProducts: [], seoTitle: '', seoDescription: '', publishedAt: null, updatedAt: null
+    specs: { motorPower: '3000 W', batteryCapacity: '5 baterias de chumbo-ácido de 12 V / 100 Ah', range: '70–100 km (ficha técnica)', maxSpeed: '45 km/h', wheelbase: '1540 mm', weightWithoutBatteries: '282 kg', weightWithBatteries: '357 kg', brakes: 'Hidráulicos, discos dianteiros e traseiros' },
+    keyFeatures: ['Câmara de marcha-atrás', 'Vidros elétricos', 'Cinto de segurança'], applications: ['Deslocações urbanas'],
+    documentation: [{ url: '/assets/manuais/FICHA TECNICA LUZION JIA JI.pdf', label: 'Ficha técnica JIAJI L6E' }],
+    warranty: null, safety: 'Confirmar a homologação, os lugares autorizados e os requisitos de condução para a versão comercializada.',
+    variants: [], relatedProducts: [], seoTitle: 'Luzion JIAJI L6E | Mobilidade Urbana',
+    seoDescription: 'Ficha técnica do JIAJI L6E: motor de 3000 W, autonomia indicada de 70 a 100 km e bateria de chumbo-ácido.', publishedAt: null, updatedAt: null
+  },
+  {
+    id: 'vespy', slug: 'vespy', status: 'draft', featured: false,
+    brand: null, model: 'Vespy', name: 'Scooter elétrica Vespy', categoryId: 'urban', subcategory: 'scooters-eletricas',
+    shortDescription: '', description: '', mainImage: null, images: [], videoUrl: null,
+    price: { amount: 1200, currency: 'EUR', mode: 'fixed', vatIncluded: null }, stockStatus: null, availability: null,
+    specs: { range: '50 km (cartaz comercial)' },
+    keyFeatures: ['Alarme e segunda chave', 'Top case incluído', 'Travão de disco e entrada USB'],
+    applications: [], documentation: [], warranty: null, safety: null, variants: [], relatedProducts: [],
+    seoTitle: '', seoDescription: '', publishedAt: null, updatedAt: null
   },
   {
     id: 'luzion-tres-rodas', slug: 'luzion-tres-rodas', status: 'draft', featured: false,
@@ -169,10 +204,10 @@ export const products = [
 export const publishedProducts = products.filter(product => product.status === 'published');
 
 export const specificationLabels = {
-  urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
-  garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
+  urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', wheelbase: 'Distância entre eixos', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
+  garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', travelSpeed: 'Velocidade de deslocação', bladeType: 'Tipo de lâmina', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
   machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível' },
-  assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
+  assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', controllerCurrent: 'Corrente do controlador', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', wheelSize: 'Rodas', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
 };
 
 export function getCategory(idOrSlug) { return categories.find(category => category.id === idOrSlug || category.slug === idOrSlug); }

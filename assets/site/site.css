@@ -136,3 +136,14 @@ body{background:var(--paper)}
 /* Category entrances use contextual photographs with a consistent crop. */
 .category-visual img,.category-hero-media img{width:100%;height:100%;max-height:none;object-fit:cover}
 .category-machinery .category-visual img,.category-hero.category-machinery .category-hero-media img{object-position:center 64%}
+
+/* A compact, repeatable sales sheet for each documented product. */
+.product-summary .detail-price{display:flex;flex-direction:column;gap:.2rem;margin:1.5rem 0 .4rem;color:#fff}
+.detail-price-label{font:600 .75rem var(--font-heading);letter-spacing:.1em;text-transform:uppercase;color:var(--blue-bright)}
+.product-summary .summary-specs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;margin:1.5rem 0}
+.product-summary .summary-specs div{display:block;min-width:0;background:#0b315d;border:1px solid var(--line);padding:1rem}
+.product-summary .summary-specs dt{font-size:.77rem;line-height:1.35;color:var(--muted)}
+.product-summary .summary-specs dd{margin:.45rem 0 0;font:700 clamp(1.05rem,2vw,1.35rem)/1.3 var(--font-heading);overflow-wrap:anywhere}
+.product-feature-list{list-style:none;padding:0;margin:0 0 1.6rem;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.product-feature-list li{min-width:0;border-left:3px solid var(--blue-bright);background:#0b315d;padding:.7rem .85rem;font-size:.88rem;line-height:1.4}
+@media(max-width:650px){.product-feature-list{grid-template-columns:1fr}}
