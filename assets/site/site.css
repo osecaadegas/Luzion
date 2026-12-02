@@ -136,6 +136,10 @@ body{background:var(--paper)}
 /* Category entrances use contextual photographs with a consistent crop. */
 .category-visual img,.category-hero-media img{width:100%;height:100%;max-height:none;object-fit:cover}
 .category-machinery .category-visual img,.category-hero.category-machinery .category-hero-media img{object-position:center 64%}
+.category-hero-media.manufacturer-photo{background:#fff}
+.category-hero-media.manufacturer-photo img{object-fit:contain}
+.gallery-thumbs{max-width:100%;overflow-x:auto;padding-bottom:.5rem;scroll-snap-type:x proximity}
+.gallery-thumbs button{flex:0 0 80px;scroll-snap-align:start}
 
 /* A compact, repeatable sales sheet for each documented product. */
 .product-summary .detail-price{display:flex;flex-direction:column;gap:.2rem;margin:1.5rem 0 .4rem;color:#fff}

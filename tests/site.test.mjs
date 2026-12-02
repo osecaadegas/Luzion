@@ -76,7 +76,7 @@ test('urban photos show the red microcar and the separate three-wheel model', ()
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
   const carIntro = car.split('<section class="section detail-body">')[0];
   assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
-  assert.ok(threeWheels.includes('src="/assets/Luzion-carros/luzion-three-wheel-model.jpeg"'));
+  assert.ok(threeWheels.includes('src="/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png"'));
   assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
 });
 
@@ -113,7 +113,7 @@ test('both road scooters have separate pages and source-specific facts', () => {
 test('microcar listing shows the documented four-wheel and separate three-wheel model', () => {
   const microcars = read('mobilidade-urbana/microcarros/index.html');
   const threeWheels = read('produtos/luzion-tres-rodas/index.html');
-  assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-microcarro-eletrico', 'luzion-tres-rodas']);
+  assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-microcarro-eletrico', 'luzion-tres-rodas', 'xiangyuan-sx-sq4']);
   assert.ok(microcars.includes('4 rodas'));
   assert.ok(microcars.includes('3 rodas'));
   assert.ok(threeWheels.includes('Sob consulta'));
@@ -121,8 +121,29 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(!threeWheels.includes('Agendar test drive'));
   assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
   assert.ok(threeWheels.includes('"manufacturer":{'));
-  assert.ok(!threeWheels.includes('60 V / 58 Ah'));
+  assert.ok(threeWheels.includes('AERA-SQ3'));
+  assert.ok(threeWheels.includes('aera-sq3-blue-front.png'));
+  assert.ok(threeWheels.includes('aera-sq3-green-rear.png'));
+  assert.ok(threeWheels.includes('conforme a versão (fabricante)'));
+  assert.ok(threeWheels.includes('ainda não foram confirmados'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
+});
+
+test('all six supplied Xiangyuan models have distinct enquiry pages and manufacturer photos', () => {
+  const slugs = ['luzion-tres-rodas', 'xiangyuan-sx-sq4', 'xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box', 'xiangyuan-triciclo-lazer'];
+  for (const slug of slugs) {
+    const page = read(`produtos/${slug}/index.html`);
+    assert.ok(page.includes('Sob consulta'), slug);
+    assert.ok(page.includes('Pedir informações'), slug);
+    assert.ok(page.includes('/assets/manufacturer/xiangyuan/'), slug);
+    assert.ok(page.includes('Catálogo do fabricante'), slug);
+    assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);
+  }
+  const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
+  assert.ok(miniCar.includes('A correspondência com o JJ2000DBP vendido pela Luzion não está confirmada'));
+  assert.ok(!miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
+  const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
+  assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
 
 test('new manuals are assigned only to their documented product families', () => {
