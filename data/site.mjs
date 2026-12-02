@@ -10,7 +10,8 @@ export const business = {
   postalArea,
   address: `${streetAddress}, ${postalArea}`,
   mapCoordinates: '41.5350596,-8.440873',
-  hours: 'Segunda a sexta-feira, das 10h às 19h',
+  hours: 'Segunda a sexta-feira, das 08h às 19h',
+  openingHours: { dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '19:00' },
   phone: '+351 924 698 832',
   phoneHref: '+351924698832',
   email: 'contato@luzion.pt'

@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -108,6 +109,20 @@ test('forms preserve the live Web3Forms endpoint without making a network reques
   const product = read('produtos/luzion-microcarro-eletrico/index.html');
   assert.ok(product.includes('youtube-nocookie.com'));
   assert.ok(!product.includes('"offers"'));
+});
+
+test('opening hours agree across pages, appointment choices and store metadata', () => {
+  assert.equal(business.openingHours.opens, '08:00');
+  assert.equal(business.openingHours.closes, '19:00');
+  for (const file of ['index.html', 'contactos/index.html', 'empresas/index.html']) {
+    assert.ok(read(file).includes('das 08h às 19h'), file);
+  }
+  for (const file of ['contactos/index.html', 'empresas/index.html']) {
+    assert.ok(read(file).includes('<option value="08:00">08:00</option>'), file);
+  }
+  const storeData = [...read('index.html').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
+    .map(([, value]) => JSON.parse(value)).find(item => item['@type'] === 'Store');
+  assert.deepEqual(storeData.openingHoursSpecification[0], { '@type': 'OpeningHoursSpecification', ...business.openingHours });
 });
 
 test('calculator keeps signed results and delivery estimates are limited to known regions', () => {
