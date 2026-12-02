@@ -47,12 +47,12 @@ test('every internal page link and local media reference resolves', () => {
       const url = href.replaceAll('&amp;', '&');
       if (url.startsWith('#')) { assert.ok(html.includes(`id="${url.slice(1)}"`), `Broken fragment ${url} in ${file}`); continue; }
       if (!url.startsWith('/')) continue;
-      const pathname = url.split(/[?#]/)[0];
+      const pathname = decodeURI(url.split(/[?#]/)[0]);
       const target = pathname === '/' ? 'index.html' : pathname.endsWith('/') ? `${pathname.slice(1)}index.html` : pathname.slice(1);
       assert.ok(existsSync(join(root, target)), `Broken link ${url} in ${file}`);
     }
     for (const [, src] of html.matchAll(/\b(?:src|data-src)="([^"]+)"/g)) {
-      if (src.startsWith('/')) assert.ok(existsSync(join(root, src.slice(1))), `Missing asset ${src} in ${file}`);
+      if (src.startsWith('/')) assert.ok(existsSync(join(root, decodeURI(src.slice(1)))), `Missing asset ${src} in ${file}`);
     }
   }
 });
@@ -70,11 +70,29 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
   }
 });
 
-test('unstocked category pages are crawlable from navigation but excluded from index', () => {
-  for (const slug of ['jardinagem', 'maquinaria', 'mobilidade-assistida']) {
+test('categories without published products are excluded from index', () => {
+  for (const slug of ['maquinaria', 'mobilidade-urbana/scooters-eletricas', 'mobilidade-assistida/cadeiras-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));
     assert.ok(!sitemap.includes(`<loc>https://luzion.pt/${slug}/</loc>`));
   }
+  for (const slug of ['jardinagem', 'mobilidade-assistida']) {
+    assert.ok(read(`${slug}/index.html`).includes('content="index,follow"'));
+  }
+});
+
+test('new manuals are assigned only to their documented product families', () => {
+  const car = read('produtos/luzion-microcarro-eletrico/index.html');
+  const mower = read('produtos/corta-relvas-amd/index.html');
+  const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
+  assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
+  assert.ok(read('index.html').includes('Mais de 45 km'));
+  assert.ok(!read('index.html').includes('Até 100km'));
+  assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
+  assert.ok(mower.includes(encodeURI('MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf')));
+  assert.ok(!mower.includes('45°'));
+  assert.ok(assisted.includes('MS-03') && assisted.includes(encodeURI('Scooter Elétrica Dobrável MS-03')));
+  assert.ok(!read('mobilidade-urbana/scooters-eletricas/index.html').includes('MS-03'));
+  assert.ok(!sitemap.includes('/produtos/luzion-jiaji-l6e/'));
 });
 
 test('forms preserve the live Web3Forms endpoint without making a network request', () => {

@@ -6,14 +6,14 @@ This repository is a static GitHub Pages site. `npm run build` pre-renders the h
 
 - `data/site.mjs`: brand, address, opening hours, phone, email and map pin.
 - `data/site-config.json`: the existing public Web3Forms access key. It is used in the generated contact forms; it is not a server secret. Check form delivery with the account owner before publishing.
-- `data/catalogue.mjs`: four categories, subcategories, product records and category-specific specification labels.
+- `data/catalogue.mjs`: four categories, subcategories, product records, variant data, documentation links and category-specific specification labels.
 - `scripts/build.mjs`: reusable static templates and sitemap generation.
 - `assets/site/site.css`, `assets/site/site.js`: visual system and interactions.
 - `assets/site/logic.mjs`: savings and microcar delivery estimates.
 
 ## Add a product
 
-1. Add approved product photographs to `assets/`. Do not reuse the existing Gemini-generated lifestyle images as documentary product photographs. Record the photograph source and rights in your product records outside this repository if needed.
+1. Add approved product images to `assets/`. Distinguish presentation imagery from documentary photographs, and confirm the depicted model and image rights before publication.
 2. Add a record to `products` in `data/catalogue.mjs` with a unique `id` and `slug`. Start with `status: 'draft'`.
 3. Assign `categoryId` and a matching `subcategory` slug. Fill `name`, `brand`, `model`, descriptions, image gallery and verified specification keys only. Use the `specificationLabels` for that category; add a label there for a new verified technical field.
 4. Set `price: null` if no price is confirmed. A numeric price needs its VAT treatment checked; `vatIncluded` must be `true`, `false` or `null` until confirmed. Never copy the microcar price to other models.
@@ -23,13 +23,20 @@ This repository is a static GitHub Pages site. `npm run build` pre-renders the h
 
 Draft products are excluded from listings, search, product pages and the sitemap. Category and subcategory pages with no published products are generated with `noindex,follow` until inventory is ready. Comparison controls appear only when at least two published products share the same category.
 
+## Current product evidence
+
+- The published microcar page is the JJ2000DBP version. Its technical figures come from `assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf`. The manual contains Luzion's former address; the current address is in `data/site.mjs`. The JIAJI L6E has a separate draft record and technical sheet; it remains unpublished until its own product images are supplied.
+- The AMD mower page covers R80, R100 and R120 variants. Width, weight, dimensions and indicative cutting area per hour come from the technical table in `assets/manuais/MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf` and the supplied table image. The manual's prose and table disagree on maximum operating slope, so the site does not publish a slope limit.
+- The MS-03 sheet documents a foldable four-wheel assisted-mobility scooter. Its page is under Mobilidade Assistida, not the road e-scooter category. A conformity certificate, maximum user weight and price have not been supplied.
+- Excavator images are shown in the machinery category. No matching model identifiers or technical sheets were supplied, so no excavator product or technical specification is published yet.
+
 ## Commercial details requiring review before deployment
 
 - Confirm the shop's street address and postcode together. The Google Maps point for n.º 2 is `41.5350596,-8.440873`; the postcode supplied by the owner is `4700-112`.
 - Confirm the current phone number, email address and hours in `data/site.mjs`.
-- Confirm whether the advertised **desde 7.995 €** microcar price includes VAT and which version it covers. The page labels VAT as unconfirmed and omits an Offer from Product structured data.
-- The gardening, assisted mobility and scooter category photographs were supplied in `assets/`; optimised display copies live in `assets/site/`. Confirm that each photograph accurately represents the products Luzion intends to sell before using it as a product listing. No machinery photograph was supplied, so that category keeps its typographic panel.
-- Provide confirmed model names, technical sheets, prices, VAT treatment, availability and warranty terms for three-wheel vehicles, scooters, lawn mowers, machinery and assisted mobility products. Those categories currently have no published inventory.
+- Confirm whether the advertised **desde 7.995 €** price includes VAT for both JJ2000DBP and JIAJI L6E. The owner has identified both models as covered by the starting price; the JIAJI page remains a draft pending photographs. The public page labels VAT as unconfirmed and omits an Offer from Product structured data.
+- Confirm the exact model and delivered appearance represented by every supplied image, particularly the presentation imagery. The user identified the mower and excavator images as their actual models, but the machinery model numbers are still missing.
+- Confirm mower operating slope, MS-03 conformity documents and user weight limit, and excavator model identifiers and technical sheets before adding these claims. Confirm all product availability and warranty terms separately.
 - Review the existing business registration and consumer information, all legal copy, retention practices, service providers and contact details with the business/legal owner. Do not publish unsupported certification or environmental claims.
 - Confirm the Web3Forms account still accepts the existing access key and forwards to the intended inbox. Local tests intentionally do not submit customer emails.
 - Review the microcar delivery estimate assumptions (regional distance and 1 €/km outside the local area) before presenting them as commercial terms. The site labels these figures indicative and never applies them to machinery.

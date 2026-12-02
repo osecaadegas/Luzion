@@ -9,10 +9,14 @@ export const categories = [
     image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade',
     subcategories: [
       { slug: 'microcarros', name: 'Microcarros elétricos', eyebrow: 'Mobilidade Urbana', description: 'O microcarro Luzion em destaque para as suas deslocações urbanas.', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade' },
-      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas' },
+      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Uma nova opção de mobilidade urbana em preparação. Peça informações sobre a futura gama.', image: '/assets/Luzion-carros/Luzion Microcars at Dusk.png', imageAlt: 'Imagem ilustrativa de veículos de três rodas junto a uma loja', imageNote: 'Imagem de apresentação. O modelo de três rodas ainda não tem ficha técnica confirmada.' },
       { slug: 'scooters-eletricas', name: 'Scooters elétricas', eyebrow: 'Mobilidade Urbana', description: 'Descubra uma opção de mobilidade para as suas deslocações.', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
+    resources: [
+      { url: '/assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf', label: 'Manual do utilizador JJ2000DBP', note: 'Aplica-se apenas à versão indicada e contém uma morada antiga da Luzion.' },
+      { url: '/assets/manuais/FICHA TECNICA LUZION JIA JI.pdf', label: 'Ficha técnica JIAJI L6E', note: 'Especificações exclusivas do modelo JIAJI L6E; confirme a versão antes de as utilizar.' }
+    ],
     faqs: [
       ['Posso experimentar um veículo?', 'Pode pedir um test drive. A equipa confirmará o modelo disponível e a data.'],
       ['Como sei qual é o modelo adequado?', 'Indique-nos o tipo de utilização pretendida para receber aconselhamento comercial.']
@@ -36,8 +40,15 @@ export const categories = [
     eyebrow: 'Equipamento profissional',
     description: 'Soluções de maquinaria para trabalhos de construção e manutenção.',
     introduction: 'Encontre apoio comercial na seleção de maquinaria compacta e equipamentos profissionais.',
-    image: null, imageAlt: '',
-    subcategories: [{ slug: 'escavadoras', name: 'Escavadoras compactas' }, { slug: 'retroescavadoras', name: 'Retroescavadoras' }],
+    image: '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png', imageAlt: 'Mini escavadora de rastos azul',
+    imageNote: 'Equipamento da gama Luzion. Modelo e características técnicas por confirmar.',
+    gallery: [
+      { src: '/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png', alt: 'Mini escavadora a trabalhar num terreno rural' },
+      { src: '/assets/mini escavadora/Red Mini Digger Excavating Field Soil.png', alt: 'Mini escavadora vermelha em trabalho' },
+      { src: '/assets/mini escavadora/Red Mini Excavator Digging Soil.png', alt: 'Mini escavadora vermelha a escavar solo' },
+      { src: '/assets/mini escavadora/Teal Excavator Digging Rural Field.png', alt: 'Mini escavadora azul em trabalho' }
+    ],
+    subcategories: [{ slug: 'escavadoras', name: 'Escavadoras compactas', description: 'Conheça as mini escavadoras da gama e contacte a equipa para confirmar modelos e fichas técnicas.', image: '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png', imageAlt: 'Mini escavadora de rastos azul' }, { slug: 'retroescavadoras', name: 'Retroescavadoras' }],
     applications: ['Construção civil', 'Empresas de aluguer', 'Obras e manutenção'],
     faqs: [
       ['Qual é a máquina indicada para a minha obra?', 'Descreva a aplicação, as dimensões do local e os trabalhos previstos para receber orientação comercial.'],
@@ -50,7 +61,7 @@ export const categories = [
     description: 'Soluções de mobilidade pessoal para diferentes necessidades de utilização.',
     introduction: 'A escolha de uma solução de mobilidade assistida deve considerar medidas, utilização e conforto individuais.',
     image: '/assets/site/category-assisted.jpg', imageAlt: 'Pessoa a utilizar uma cadeira de mobilidade numa loja',
-    subcategories: [{ slug: 'cadeiras-eletricas', name: 'Cadeiras elétricas' }, { slug: 'veiculos-pessoais', name: 'Veículos de mobilidade pessoal' }],
+    subcategories: [{ slug: 'cadeiras-eletricas', name: 'Cadeiras elétricas' }, { slug: 'veiculos-pessoais', name: 'Veículos de mobilidade pessoal', description: 'Soluções de mobilidade pessoal para percursos curtos e utilização em espaços interiores.', image: '/assets/cadeiras de mobilidade/cadeira mobilidade.png', imageAlt: 'Imagem de apresentação de uma scooter de mobilidade de quatro rodas' }],
     applications: ['Mobilidade pessoal', 'Instituições', 'Deslocações acompanhadas'],
     faqs: [
       ['Como escolher o equipamento adequado?', 'A equipa pode ajudar a comparar dimensões e características documentadas. Para questões clínicas, procure aconselhamento de um profissional de saúde.'],
@@ -62,20 +73,87 @@ export const categories = [
 export const products = [
   {
     id: 'luzion-microcarro-eletrico', slug: 'luzion-microcarro-eletrico',
-    status: 'published', featured: true, brand: 'Luzion', model: null,
-    name: 'Microcarro elétrico Luzion', categoryId: 'urban', subcategory: 'microcarros',
-    shortDescription: 'Um microcarro compacto para deslocações urbanas.',
-    description: 'Conheça o microcarro elétrico Luzion e fale com a nossa equipa para confirmar versões, equipamentos e condições comerciais.',
-    mainImage: '/assets/site/car1-1200.png', images: [{ src: '/assets/site/car1-1200.png', alt: 'Microcarro elétrico Luzion, imagem de apresentação existente' }],
+    status: 'published', featured: true, brand: 'Luzion', model: 'JJ2000DBP',
+    name: 'Microcarro elétrico Luzion JJ2000DBP', categoryId: 'urban', subcategory: 'microcarros',
+    shortDescription: 'Microcarro elétrico compacto para deslocações urbanas, com dois lugares na versão Luzion.',
+    description: 'O manual da versão JJ2000DBP documenta um microcarro elétrico de dois lugares, com velocidade máxima de 45 km/h e autonomia superior a 45 km. Confirme a versão, o equipamento e as condições comerciais com a nossa equipa.',
+    mainImage: '/assets/site/car1-1200.png', images: [
+      { src: '/assets/site/car1-1200.png', alt: 'Microcarro elétrico Luzion, imagem de apresentação existente' },
+      { src: '/assets/Luzion-carros/luzion-red-city.jpeg', alt: 'Microcarro vermelho em Braga' },
+      { src: '/assets/Luzion-carros/luzion-green-side.jpeg', alt: 'Microcarro verde visto de lado' }
+    ],
+    mediaNote: 'Imagens de apresentação da gama Luzion. A cor e a configuração disponíveis devem ser confirmadas com a equipa.',
     videoUrl: 'https://www.youtube.com/embed/lPiB1QwdSkc',
     price: { amount: 7995, currency: 'EUR', mode: 'from', vatIncluded: null },
     stockStatus: null, availability: null,
-    specs: { propulsion: 'Elétrica' }, keyFeatures: ['Formato compacto para a cidade'],
-    applications: ['Deslocações urbanas'], documentation: [], warranty: null, safety: null,
+    specs: { propulsion: 'Elétrica', motorPower: '1500 ou 2000 W, conforme a versão', range: 'Mais de 45 km', maxSpeed: '45 km/h', dimensions: '2300 × 1000 × 1495 mm', seating: '2 lugares (versão Luzion)' },
+    keyFeatures: ['Formato compacto para a cidade', 'Carregador externo segundo o manual'],
+    applications: ['Deslocações urbanas'], documentation: [{ url: '/assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf', label: 'Manual do utilizador JJ2000DBP' }],
+    documentationNote: 'O manual contém uma morada antiga da Luzion. Para visitas, utilize a morada atual indicada na página de contactos.',
+    warranty: null, safety: 'Consulte o manual antes de conduzir. Os requisitos de carta de condução e homologação devem ser confirmados para a versão fornecida.',
     variants: [], relatedProducts: [],
-    seoTitle: 'Microcarro elétrico Luzion | Mobilidade Urbana',
+    seoTitle: 'Microcarro elétrico Luzion JJ2000DBP | Mobilidade Urbana',
     seoDescription: 'Conheça o microcarro elétrico Luzion. Preço anunciado desde 7.995 €. Peça informações ou agende um test drive em Braga.',
     publishedAt: null, updatedAt: null
+  },
+  {
+    id: 'corta-relvas-amd', slug: 'corta-relvas-amd', status: 'published', featured: false,
+    brand: 'AMD', model: 'R80 / R100 / R120', name: 'Corta-relvas telecomandados AMD', categoryId: 'garden', subcategory: 'corta-relvas-telecomandados',
+    shortDescription: 'Série de corta-relvas de rastos telecomandados em três larguras de corte.',
+    description: 'Os modelos AMD-R80, AMD-R100 e AMD-R120 destinam-se à manutenção de vegetação. A largura de corte e a produtividade indicativa variam por modelo; a motorização e a configuração devem ser confirmadas na proposta.',
+    mainImage: '/assets/site/category-garden.jpg', images: [
+      { src: '/assets/site/category-garden.jpg', alt: 'Corta-relvas telecomandado a trabalhar num terreno inclinado' },
+      { src: '/assets/corta relvas/corta relvas e comando.png', alt: 'Corta-relvas de rastos com comando remoto' }
+    ],
+    mediaNote: 'Imagens de apresentação dos equipamentos da gama. Confirme a versão, a motorização e os acessórios antes da compra.',
+    videoUrl: null, price: null, stockStatus: null, availability: null,
+    specs: { cuttingWidth: '800 / 1000 / 1200 mm, conforme o modelo', cuttingHeight: '20–200 mm', driveSystem: 'Rastos', fuelOrBattery: 'Motor de combustão com sistema elétrico de 24 V', emergencyStop: 'Botão no comando remoto' },
+    keyFeatures: ['Três larguras de corte documentadas', 'Operação por comando remoto', 'Altura de corte ajustável'],
+    applications: ['Manutenção de vegetação', 'Trabalhos em terrenos com acesso condicionado'],
+    documentation: [
+      { url: '/assets/manuais/MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf', label: 'Manual de operação da série AMD' },
+      { url: '/assets/manuais/Especificaçoes tecnicas ROÇADEIRA.png', label: 'Tabela de especificações AMD-R80/R100/R120' }
+    ],
+    warranty: null,
+    safety: 'O manual apresenta valores diferentes para a inclinação máxima na descrição e na tabela técnica. Confirme o limite aplicável à versão fornecida antes de trabalhar em declives.',
+    variants: [
+      { name: 'AMD-R80', specs: { cuttingWidth: '800 mm', productivity: '0,4 ha/h', weight: '338 kg', dimensions: '1560 × 980 × 820 mm' } },
+      { name: 'AMD-R100', specs: { cuttingWidth: '1000 mm', productivity: '0,5 ha/h', weight: '346 kg', dimensions: '1560 × 1170 × 820 mm' } },
+      { name: 'AMD-R120', specs: { cuttingWidth: '1200 mm', productivity: '0,6 ha/h', weight: '356 kg', dimensions: '1560 × 1380 × 820 mm' } }
+    ],
+    relatedProducts: [], seoTitle: 'Corta-relvas telecomandados AMD | Luzion',
+    seoDescription: 'Conheça os corta-relvas telecomandados AMD-R80, R100 e R120. Consulte larguras de corte, documentação e peça uma proposta à Luzion.',
+    publishedAt: null, updatedAt: null
+  },
+  {
+    id: 'scooter-mobilidade-ms03', slug: 'scooter-mobilidade-ms03', status: 'published', featured: false,
+    brand: 'Luzion', model: 'MS-03', name: 'Scooter de mobilidade dobrável MS-03', categoryId: 'assisted', subcategory: 'veiculos-pessoais',
+    shortDescription: 'Scooter de mobilidade de quatro rodas, dobrável e pensada para percursos curtos.',
+    description: 'A ficha técnica MS-03 descreve uma scooter de mobilidade dobrável com uma ou duas baterias de lítio. A autonomia depende da configuração escolhida; confirme a adequação às suas necessidades com a equipa.',
+    mainImage: '/assets/cadeiras de mobilidade/cadeira mobilidade.png', images: [
+      { src: '/assets/cadeiras de mobilidade/cadeira mobilidade.png', alt: 'Imagem de apresentação de scooter de mobilidade dobrável de quatro rodas' },
+      { src: '/assets/cadeiras de mobilidade/cadeira mobilidade no supermercado.png', alt: 'Imagem ilustrativa da utilização de uma scooter de mobilidade em loja' }
+    ],
+    mediaNote: 'Imagens de apresentação. Confirme com a equipa a configuração e o aspeto do modelo MS-03 disponível.',
+    videoUrl: null, price: null, stockStatus: null, availability: null,
+    specs: { motorPower: '260 W', batteryCapacity: '24 V · 6,6 Ah (1 ou 2 baterias)', range: '13 km com 1 bateria; até 25 km com 2', maxSpeed: '6 km/h', productWeight: '16,9 kg', foldedDimensions: '755 × 510 × 330 mm', folding: 'Sim', safetyFeatures: 'Travão eletromagnético automático' },
+    keyFeatures: ['Dobrável para arrumação e transporte', 'Configuração com uma ou duas baterias', 'Travagem automática ao largar o comando'],
+    applications: ['Deslocações em espaços interiores', 'Percursos curtos'],
+    documentation: [{ url: '/assets/manuais/Ficha Técnica - Scooter Elétrica Dobrável MS-03 (Luzion).pdf', label: 'Ficha técnica MS-03' }],
+    warranty: null, safety: 'A ficha técnica não substitui aconselhamento individual. Confirme dimensões, capacidade de carga e documentação de conformidade antes da compra.',
+    variants: [], relatedProducts: [], seoTitle: 'Scooter de mobilidade dobrável MS-03 | Luzion',
+    seoDescription: 'Conheça a scooter de mobilidade dobrável MS-03: motor de 260 W, até 25 km com duas baterias e ficha técnica disponível. Preço sob consulta.',
+    publishedAt: null, updatedAt: null
+  },
+  {
+    id: 'luzion-jiaji-l6e', slug: 'luzion-jiaji-l6e', status: 'draft', featured: false,
+    brand: 'Luzion', model: 'JIAJI L6E', name: 'Luzion JIAJI L6E', categoryId: 'urban', subcategory: 'microcarros',
+    shortDescription: '', description: '', mainImage: null, images: [], videoUrl: null,
+    price: { amount: 7995, currency: 'EUR', mode: 'from', vatIncluded: null },
+    stockStatus: null, availability: null,
+    specs: { motorPower: '3000 W', batteryCapacity: '5 × 12 V · 100 Ah, chumbo-ácido', range: '70–100 km (ficha técnica)', maxSpeed: '45 km/h' },
+    keyFeatures: [], applications: [], documentation: [{ url: '/assets/manuais/FICHA TECNICA LUZION JIA JI.pdf', label: 'Ficha técnica JIAJI L6E' }],
+    warranty: null, safety: null, variants: [], relatedProducts: [], seoTitle: '', seoDescription: '', publishedAt: null, updatedAt: null
   },
   {
     id: 'luzion-tres-rodas', slug: 'luzion-tres-rodas', status: 'draft', featured: false,
@@ -94,7 +172,7 @@ export const specificationLabels = {
   urban: { propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', seating: 'Lugares', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
   garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
   machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível' },
-  assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', seatDimensions: 'Dimensões do assento', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
+  assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
 };
 
 export function getCategory(idOrSlug) { return categories.find(category => category.id === idOrSlug || category.slug === idOrSlug); }
