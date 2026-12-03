@@ -41,6 +41,7 @@ function loadLibrary(name,global) {
 export function createProcurement(ui) {
   const {db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,requireClean}=ui;
   const storage=db.storage.from(bucket);
+  const supplierFiles=db.storage.from('luzion-supplier-orders');
   const browse={term:'',supplier:'',category:'',manufacturer:'',model:'',colour:'',available:'active',sort:'name',layout:'cards',page:0};
   const list=async operation=>{
     const result=[];
@@ -188,12 +189,35 @@ export function createProcurement(ui) {
       const cell=element('td',null,line);
       const item=people[index];
       button('Editar',cell,()=>supplierEditor(item));
+      button('Acesso ao portal',cell,()=>supplierAccess(item));
       if(item.private_data.active!==false)button('Arquivar',cell,async()=>{
         if(!confirm('Arquivar '+item.name+'? O histórico das encomendas fica disponível.'))return;
         await query(db.from('cms_partners').update({private_data:{...item.private_data,active:false}}).eq('id',item.id).eq('kind','supplier'));
         done('Fornecedor arquivado.');await supplierList();
       });
     });
+  }
+  async function supplierAccess(item) {
+    layout('Acesso de fornecedor',item.name);
+    const accounts=await query(db.from('cms_supplier_accounts').select('email').eq('supplier_id',item.id).order('email'));
+    const form=panel('Autorizar conta do fornecedor');
+    element('p','O fornecedor deve iniciar sessão primeiro em /parceiros/ com a conta Google que pretende utilizar.',form);
+    const email=field(form,'Email da conta Google','','email');email.required=true;email.maxLength=254;
+    submitButton(form,'Autorizar acesso',async()=>{
+      await rpc('cms_set_supplier_access',{p_supplier:item.id,p_email:trim(email),p_enabled:true});
+      done('Acesso autorizado.');await supplierAccess(item);
+    });
+    const list=section('Contas autorizadas');
+    if(!accounts.length) element('p','Este fornecedor ainda não tem contas autorizadas.',list);
+    for(const account of accounts) {
+      const actions=toolbar(list);
+      element('span',account.email,actions);
+      button('Revogar acesso',actions,async()=>{
+        if(!confirm('Revogar o acesso de '+account.email+'?'))return;
+        await rpc('cms_set_supplier_access',{p_supplier:item.id,p_email:account.email,p_enabled:false});
+        done('Acesso revogado.');await supplierAccess(item);
+      });
+    }
   }
   function supplierEditor(item) {
     layout(item?'Editar fornecedor':'Adicionar fornecedor');
@@ -711,16 +735,40 @@ export function createProcurement(ui) {
 
   async function orderDetails(id) {
     layout('Encomenda a fornecedor');
-    const [order,lines,history,files]=await Promise.all([
+    const [order,lines,history,files,shared]=await Promise.all([
       one('cms_purchase_orders',id),itemRows(id),
       list(()=>db.from('cms_purchase_order_history').select('id,actor,action,old_status,new_status,occurred_at,reason:details->>reason').eq('order_id',id).order('id',{ascending:false})),
-      list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',id).order('added_at').order('id'))
+      list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',id).order('added_at').order('id')),
+      query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle())
     ]);
     layout(order.number,[order.supplier_snapshot.name,states[order.status],order.order_date].join(' · '));
     const commands=toolbar();
     if(order.status==='draft')button('Editar rascunho',commands,()=>orderEditor(order,lines),true);
     button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
+    const shareable=!['draft','pending_approval','cancelled'].includes(order.status);
+    if(shareable)button(shared?'Atualizar Excel no portal':'Disponibilizar Excel ao fornecedor',commands,async()=>{
+      if(!confirm('Disponibilizar este Excel às contas autorizadas do fornecedor?'))return;
+      const {blob,filename,version}=await buildOrderFile(id);
+      if(version!==order.version)throw Error('Reabra a encomenda antes de publicar o Excel.');
+      const path=id+'/'+version+'/'+crypto.randomUUID()+'.xlsx';
+      await query(supplierFiles.upload(path,blob,{contentType:fileTypes[3]}));
+      let previous;
+      try {
+        previous=await rpc('cms_publish_supplier_order',{p_order:id,p_version:version,p_path:path,p_filename:filename});
+      }catch(error) {
+        await supplierFiles.remove([path]).catch(()=>{});
+        throw error;
+      }
+      if(previous)await supplierFiles.remove([previous]).catch(()=>{});
+      done('Excel disponível no portal do fornecedor.');await orderDetails(id);
+    });
+    if(shared)button('Retirar Excel do portal',commands,async()=>{
+      if(!confirm('Retirar o acesso a este ficheiro de encomenda?'))return;
+      const previous=await rpc('cms_publish_supplier_order',{p_order:id,p_version:order.version,p_path:null,p_filename:null});
+      if(previous)await supplierFiles.remove([previous]).catch(()=>{});
+      done('Excel retirado do portal.');await orderDetails(id);
+    });
     const totals=orderTotals(lines,order);
     const summary=section('Resumo');
     element('p',totals.units+' unidades de '+order.target+' previstas · '+totals.models+' modelos',summary);
@@ -732,7 +780,7 @@ export function createProcurement(ui) {
     table(section('Linhas guardadas'),['Modelo','Cor','Quantidade','Configuração','Preço por unidade','Notas internas'],
       lines.map(line=>[line.snapshot.model,[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · '),
         line.quantity,Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
-          [label+': '+[line.configuration[key]].flat().join(', ')]:[]).join(' · '),money(line.unit_price,order.currency),line.notes]));
+          [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]).join(' · '),money(line.unit_price,order.currency),line.notes]));
     if(transitions[order.status]?.length) {
       const form=panel('Alterar estado');
       const status=field(form,'Novo estado','','text',optionList([], 'Escolha o estado'));
@@ -761,7 +809,7 @@ export function createProcurement(ui) {
           item.action==='created'?'Encomenda criada':'Rascunho guardado',item.reason || '—']));
   }
 
-  async function exportOrder(id) {
+  async function buildOrderFile(id) {
     const [data,Excel,logoResponse]=await Promise.all([rpc('cms_procurement_export',{p_order:id}),
       loadLibrary('procurement-excel.js','ExcelJS'),fetch('/assets/logo.avif')]);
     if(!data)throw Error('Encomenda indisponível.');
@@ -781,7 +829,11 @@ export function createProcurement(ui) {
     }});
     const filename='Luzion_'+order.number.replace(/^LUZ-/,'').replace(/-/g,'_')+'_'+
       normalize(order.supplier_snapshot.name).replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'')+'.xlsx';
-    download(new Blob([await workbook.xlsx.writeBuffer()],{type:fileTypes[3]}),filename);
+    return {blob:new Blob([await workbook.xlsx.writeBuffer()],{type:fileTypes[3]}),filename,version:order.version};
+  }
+  async function exportOrder(id) {
+    const {blob,filename}=await buildOrderFile(id);
+    download(blob,filename);
     done('Ficheiro Excel preparado.');
   }
 

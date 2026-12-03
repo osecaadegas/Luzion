@@ -312,7 +312,13 @@ if (form) {
         requestId ??= crypto.randomUUID();
         payload.set('request_id',requestId);
       }
-      const confirmation=await submitEnquiry(form.action,payload);
+      let send=fetch;
+      if(new URL(form.action).pathname==='/api/enquiries' && document.querySelector('[data-luzion-account]')) {
+        const {websiteSession}=await import('./account-auth.mjs');
+        const session=await websiteSession();
+        if(session) send=(endpoint,options)=>fetch(endpoint,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});
+      }
+      const confirmation=await submitEnquiry(form.action,payload,send);
       if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
       requestId=null;
       track('contact_form_submitted',enquiryContext());

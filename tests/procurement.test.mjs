@@ -64,10 +64,12 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     `);
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows','20261203143000_luzion_vehicle_configurations',
-      '20261203145150_luzion_procurement'];
+      '20261203145150_luzion_procurement','20261203180000_luzion_supplier_portal'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
-    const [admin,commercial,external,supplier,otherSupplier,orderKey]=Array.from({length:6},randomUUID);
+    const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
+    await db.query("update auth.users set email='supplier@example.invalid',email_confirmed_at=now() where id=$1",[external]);
+    await db.query("insert into auth.users(id,email,email_confirmed_at) values($1,'other@example.invalid',now())",[otherAccount]);
     await db.query("insert into public.cms_users(user_id,role) values($1,'admin'),($2,'commercial')",[admin,commercial]);
     const as=async(role,id='')=>{
       await db.exec('reset role; set role '+role);
@@ -79,6 +81,10 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     };
     const json=value=>JSON.stringify(value);
     await as('authenticated',admin);
+    await call('cms_set_staff_access',[commercial,'editor',true,'Colaborador']);
+    await assert.rejects(call('cms_set_staff_access',[commercial,'admin',true,'Colaborador']),{code:'42501'});
+    await assert.rejects(call('cms_set_staff_access',[admin,'editor',true,'Administrador']),{code:'42501'});
+    await call('cms_set_staff_access',[commercial,'commercial',true,'Colaborador']);
     await db.query(`insert into public.cms_partners(id,kind,name,private_data) values
       ($1,'supplier','Supplier under test','{"currency":"EUR","email":"sales@example.invalid"}'),
       ($2,'supplier','Another supplier','{"currency":"USD"}')`,[supplier,otherSupplier]);
@@ -92,6 +98,9 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(data.catalogue[0].options.examples.length,5);
     assert.deepEqual(data.lines.map(line=>line.snapshot.colour_reference),initialReferences);
     assert.ok(data.lines.every(line=>line.quantity===0));
+    const draftPath=orderKey+'/1/'+randomUUID()+'.xlsx';
+    await db.query("insert into storage.objects(bucket_id,name) values('luzion-supplier-orders',$1)",[draftPath]);
+    await assert.rejects(call('cms_publish_supplier_order',[orderKey,1,draftPath,'Luzion_PO.xlsx']),/pronta a enviar/);
     const before=data.catalogue[0].colours.find(item=>item.reference==='30').name;
     const order={supplier_id:supplier,currency:'EUR',target:14,discount:50,shipping:120,expenses:20,expected_date:data.order.order_date};
     const [base,next]=data.lines;
@@ -149,6 +158,31 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(purchase.views[0].ySplit,8);
     assert.equal((await db.query('select count(*)::integer as count from public.cms_purchase_order_history where order_id=$1',[orderKey])).rows[0].count,12);
     await db.query("insert into storage.objects(bucket_id,name) values('luzion-procurement','supplier-private')");
+    const path=orderKey+'/'+data.order.version+'/'+randomUUID()+'.xlsx';
+    await db.query("insert into storage.objects(bucket_id,name) values('luzion-supplier-orders',$1)",[path]);
+    await call('cms_set_supplier_access',[supplier,'Supplier@example.invalid',true]);
+    await call('cms_set_supplier_access',[otherSupplier,'other@example.invalid',true]);
+    await assert.rejects(call('cms_publish_supplier_order',[orderKey,data.order.version-1,path,'Luzion_PO.xlsx']),/Reabra/);
+    await call('cms_publish_supplier_order',[orderKey,data.order.version,path,'Luzion_PO.xlsx']);
+    const visibleFiles=async()=>(await db.query("select name from storage.objects where bucket_id='luzion-supplier-orders' order by name")).rows;
+    await as('authenticated',external);
+    assert.deepEqual(await call('cms_supplier_portal'),{enabled:true,orders:[
+      {number:data.order.number,order_date:data.order.order_date,status:'completed',path,filename:'Luzion_PO.xlsx'}
+    ]});
+    assert.deepEqual(await visibleFiles(),[{name:path}]);
+    assert.equal((await db.query('select * from public.cms_supplier_order_files')).rows.length,0);
+    assert.equal((await db.query('select * from public.cms_purchase_order_items')).rows.length,0);
+    await assert.rejects(call('cms_publish_supplier_order',[orderKey,data.order.version,null,null]),{code:'42501'});
+    await assert.rejects(call('cms_set_supplier_access',[otherSupplier,'supplier@example.invalid',true]),{code:'42501'});
+    await assert.rejects(call('cms_set_staff_access',[external,'editor',true,'Fornecedor']),{code:'42501'});
+    await as('authenticated',otherAccount);
+    assert.deepEqual(await call('cms_supplier_portal'),{enabled:true,orders:[]});
+    assert.deepEqual(await visibleFiles(),[]);
+    await as('authenticated',admin);
+    await call('cms_set_supplier_access',[supplier,'supplier@example.invalid',false]);
+    await as('authenticated',external);
+    assert.deepEqual(await call('cms_supplier_portal'),{enabled:false,orders:[]});
+    assert.deepEqual(await visibleFiles(),[]);
     for(const user of [commercial,external,randomUUID()]){
       await as('authenticated',user);
       assert.equal(await call('cms_procurement_export',[orderKey]),null);
@@ -157,6 +191,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       await assert.rejects(call('cms_save_purchase_order',[orderKey,null,json(order),json([black])]),{code:'42501'});
     }
     await as('anon');
+    await assert.rejects(call('cms_supplier_portal'),{code:'42501'});
     await assert.rejects(call('cms_procurement_export',[orderKey]),{code:'42501'});
     await assert.rejects(db.exec('select * from public.cms_supplier_colours'),{code:'42501'});
   }finally{await db.close();}

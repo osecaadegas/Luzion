@@ -10,6 +10,7 @@ import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './tra
 import { googleReport } from './google-reports.mjs';
 import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
+import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -79,6 +80,12 @@ function acceptAttempt(ip, records = rate, limit = 5, ttl = 600000) {
   records.set(ip,entry);
   return entry.count <= limit;
 }
+const referralRate=new Map();
+const referrals=referralHandlers({db,service,send,origin:PUBLIC_ORIGIN,fromSite,
+  allow:req=>{
+    const ip=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
+    return typeof ip!=='string' || acceptAttempt(createHmac('sha256',trafficSalt).update(ip).digest('hex'),referralRate,50,60000);
+  }});
 async function submit(req,res) {
   if (!fromSite(req)) return json(res,403,{success:false,message:'Origem inválida.'});
   const address=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
@@ -126,16 +133,30 @@ async function submit(req,res) {
   const requestId=get('request_id');
   const advertisingConsent=get('advertising_consent')==='sim';
   const id=visitId.test(requestId)?requestId:randomUUID();
-  const {error} = await service.from('cms_enquiries').insert({
+  const enquiryRow={
     id,
     ...(campaign?{campaign_id:campaign}:{}),
     name,email,message,phone,company,details,product_id:productId,source:get('source_page').slice(0,500) || '/contactos/'
-  });
+  };
+  const explicitCode=get('codigo_referencia');
+  if(explicitCode && !referralCode(explicitCode)) return json(res,400,{success:false,message:'Código de referência inválido.'});
+  const referral=get('referral_consent')==='sim' ? referralVisit(req) : null;
+  const verified=await referralIdentity(req,db);
+  const customer=verified && verified.email?.toLowerCase()===email.toLowerCase() ? verified.id : null;
+  let error;
+  if(explicitCode || referral || customer) {
+    const result=await service.rpc('cms_referral_enquiry',{p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer});
+    error=result.error;
+    if(error?.code==='P0001') return json(res,400,{success:false,message:error.message});
+    if(!error && result.data===false) return json(res,200,{success:true,leadId:id});
+  } else {
+    ({error}=await service.from('cms_enquiries').insert(enquiryRow));
+  }
   if(error?.code==='23505' && visitId.test(requestId)) return json(res,200,{success:true,leadId:id});
   if (error) throw error;
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
-    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent']) form.delete(field);
+    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);
     try {
       const result = await fetch('https://api.web3forms.com/submit',{method:'POST',body:form,signal:AbortSignal.timeout(5000)});
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');
@@ -265,6 +286,9 @@ async function reportIntegration(req,res,provider) {
 export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
+    if(req.method==='POST' && /^\/api\/referrals\/(validate|visit|clear|bind|contact)$/.test(path)) {
+      return service ? await referrals.post(req,res,path) : json(res,503,{message:'Referências indisponíveis.'});
+    }
     if (req.method === 'POST' && path === '/api/traffic') return await recordTraffic(req,res);
     if (req.method === 'POST' && path === '/admin/product-preview') return await productPreview(req,res);
     if (req.method === 'POST' && path === '/api/enquiries') {
@@ -272,6 +296,10 @@ export async function handleRequest(req,res,rewrittenPath) {
       return await submit(req,res);
     }
     if (req.method !== 'GET') return send(res,405,'Método indisponível.');
+    const referralQr=/^\/r\/([A-Za-z0-9-]{3,40})\/qr\.svg$/.exec(path);
+    if(referralQr && service) return await referrals.qr(res,referralQr[1]);
+    const referralLink=/^\/r\/([A-Za-z0-9-]{3,40})\/?$/.exec(path);
+    if(referralLink && service) return await referrals.redirect(req,res,referralLink[1]);
     if (path === '/politica-cookies' || path === '/politica-cookies/') {
       res.writeHead(308,{Location:cookiePolicyPath});return res.end();
     }
@@ -283,6 +311,7 @@ export async function handleRequest(req,res,rewrittenPath) {
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
     if (path === '/admin/admin.analytics.mjs') return await serveFile(res,'cms/admin.analytics.mjs',adminHeaders);
     if (path === '/admin/admin.commerce.mjs') return await serveFile(res,'cms/admin.commerce.mjs',adminHeaders);
+    if (path === '/admin/admin.referrals.mjs') return await serveFile(res,'cms/admin.referrals.mjs',adminHeaders);
     if (path === '/admin/admin.procurement.mjs') return await serveFile(res,'cms/admin.procurement.mjs',adminHeaders);
     if (path === '/admin/admin.procurement-xlsx.mjs') return await serveFile(res,'cms/admin.procurement-xlsx.mjs',adminHeaders);
     if (path === '/admin/procurement-excel.js') return await serveFile(res,'node_modules/exceljs/dist/exceljs.min.js',adminHeaders);
@@ -300,6 +329,13 @@ export async function handleRequest(req,res,rewrittenPath) {
     }
     if (path === '/robots.txt') return send(res,200,preview ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nDisallow: /admin\nSitemap: ' + PUBLIC_ORIGIN + '/sitemap.xml\n','text/plain; charset=utf-8');
     const config = await publicSite();
+    const categoryAlias=/^\/categorias\/([a-z0-9-]+)\/?$/.exec(path);
+    if(categoryAlias) {
+      const matched=config.categories.find(category=>category.slug===categoryAlias[1]);
+      if(safeReferralDestination(matched?.path)) {
+        return send(res,308,'','text/plain; charset=utf-8',{Location:matched.path+new URL(req.url,PUBLIC_ORIGIN).search});
+      }
+    }
     const business=preview || process.env.PUBLIC_ORIGIN?{...config.business,domain:PUBLIC_ORIGIN}:config.business;
     const vendors=preview?{}:{...config.vendors,
       ...(config.vendors.metaPixel && metaConversionsConfigured() && service?{metaConversions:true}:{})};
@@ -310,9 +346,11 @@ export async function handleRequest(req,res,rewrittenPath) {
     if(oldProduct && !pages.has(path) && !pages.has(path+'/')) {
       const {data:redirect}=await db.from('cms_product_redirects').select('product_id').eq('slug',oldProduct[1]).maybeSingle();
       const published=config.publishedProducts.find(product=>product.id===redirect?.product_id);
-      if(published) {res.writeHead(308,{Location:'/produtos/'+published.slug+'/'});return res.end();}
+      if(published) {res.writeHead(308,{Location:'/produtos/'+published.slug+'/'+new URL(req.url,PUBLIC_ORIGIN).search});return res.end();}
     }
-    if (!path.endsWith('/') && !path.startsWith('//') && pages.has(path+'/')) { res.writeHead(308,{Location:path+'/'}); return res.end(); }
+    if (!path.endsWith('/') && !path.startsWith('//') && pages.has(path+'/')) {
+      res.writeHead(308,{Location:path+'/'+new URL(req.url,PUBLIC_ORIGIN).search});return res.end();
+    }
     return send(res,pages.has(path)?200:404,await (pages.get(path) || renderer.notFoundPage)(),'text/html; charset=utf-8',{'Cache-Control':'no-cache'});
   } catch (error) {
     console.error('CMS request failed:',error.code || error.name || 'unknown');

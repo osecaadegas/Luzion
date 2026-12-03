@@ -19,6 +19,9 @@
 
 ## Acesso e conservação
 
+- **Atribuir acesso.** Peça ao fornecedor que entre em `/parceiros/` com a sua conta Google. Depois use **Compras → Fornecedores → Acesso ao portal** para autorizar o email confirmado. Pode revogar uma conta sem alterar a ficha do fornecedor.
+- **Partilhar encomendas.** Abra uma encomenda pronta a enviar e escolha **Disponibilizar Excel ao fornecedor**. O portal serve uma cópia privada do Excel publicado. Use **Atualizar Excel no portal** para substituir essa cópia ou **Retirar Excel do portal** para revogar o acesso ao ficheiro. Inclua o bucket privado `luzion-supplier-orders` no backup.
+
 As tabelas usam segurança ao nível das linhas e o mesmo controlo de papéis do CMS. A exportação só é disponibilizada para uma sessão autorizada. Os originais ficam no bucket privado luzion-procurement. A visualização usa ligações temporárias. Inclua o bucket no backup juntamente com o Postgres. Para recuar na publicação, use o deploy anterior e conserve as tabelas e os objetos para recuperação. As encomendas e a numeração histórica devem ser preservadas.
 
 ## Validação

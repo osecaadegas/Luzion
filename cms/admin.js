@@ -1,5 +1,6 @@
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { createCommerce } from './admin.commerce.mjs';
+import { createReferralAdmin, uploadCommercialPdf } from './admin.referrals.mjs';
 import { createProcurement } from './admin.procurement.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
@@ -28,10 +29,11 @@ let activeArea = null, openingArea = false;
 const productFilters = { search: '', category: '', status: '', stock: '', sort: 'name', page: 0 };
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT');
 const euro = new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
-const stage = {new:'Novo contacto',contacted:'Contactado',qualified:'Interessado',proposal:'Proposta enviada',finance:'Financiamento em análise',negotiation:'Negociação',won:'Venda concluída',lost:'Perdido'};
+const stage = {new:'Novo contacto',contacted:'Contactado',qualified:'Interessado',test_drive:'Test drive agendado',proposal:'Proposta enviada',finance:'Financiamento em análise',negotiation:'Negociação',won:'Venda concluída',lost:'Perdido'};
 const status = {draft:'Rascunho',published:'Publicado',archived:'Arquivado'};
 const priceModes = {request:'Sob consulta',fixed:'Preço fixo',from:'Desde',promotion:'Promoção',unavailable:'Indisponível'};
-const roles = {super:'Super administrador',admin:'Administrador',manager:'Gestor',commercial:'Colaborador comercial',editor:'Editor de conteúdo',analyst:'Analista'};
+const roles = {super:'Super administrador',admin:'Administrador',manager:'Gestor',commercial:'Colaborador comercial',editor:'Editor de conteúdo',analyst:'Analista',
+  affiliate_manager:'Gestor de parceiros',finance_manager:'Gestor financeiro'};
 const canManage = () => ['super','admin','manager'].includes(member?.role);
 const canViewReports = () => canManage() || member?.role==='analyst';
 const canViewLeads = () => canManage() || member?.role==='commercial';
@@ -167,8 +169,10 @@ const text = input => input.value.trim();
 const number = input => input.value === '' ? null : Number(input.value);
 const slugify = input => input.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100);
 const commerce=createCommerce({db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,
-  text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage,publicOrigin:publicOrigin || location.origin});
-
+  text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage});
+const referrals=createReferralAdmin({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,downloadCsv,
+  role:()=>member?.role,publicOrigin:publicOrigin || location.origin,
+  showLeads:code=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage(code)})});
 const procurement=createProcurement({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,requireClean});
 
 function preference(key,value) {
@@ -1440,7 +1444,7 @@ function downloadCsv(filename,headers,rows) {
   const blob=URL.createObjectURL(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');link.href=blob;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
 }
-async function enquiriesPage() {
+async function enquiriesPage(initialCode='') {
   heading('Contactos comerciais');
   const commands=toolbar();
   button('Adicionar contacto',commands,commerce.manualLead,true);
@@ -1450,15 +1454,30 @@ async function enquiriesPage() {
   const filter=field(controls,'Estado','','text',{'':'Todos',...stage});
   const display=field(controls,'Vista','table','text',{table:'Tabela',board:'Quadro de seguimento'});
   const due=field(controls,'Seguimento até hoje',false,'checkbox');
+  const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros de referência',advanced);
+  const filters=element('div',null,advanced);filters.className='list-controls';
+  const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users'):[],list('cms_products','name'),
+    list('cms_categories','name'),list('cms_campaigns','name')]);
+  const selections=items=>({'':'Todos',...Object.fromEntries(items.map(item=>[item.id,item.name]))});
+  const refCode=field(filters,'Código de referência',typeof initialCode==='string'?initialCode:'');
+  const affiliate=field(filters,'Nome do parceiro');
+  const product=field(filters,'Produto','','text',selections(products));
+  const category=field(filters,'Categoria','','text',selections(categories));
+  const campaign=field(filters,'Campanha','','text',selections(campaigns));
+  const employee=field(filters,'Colaborador','','text',selections(people.map(person=>({id:person.user_id,name:person.display_name || person.user_id.slice(0,8)}))));
+  const from=field(filters,'Recebido desde','','date'),until=field(filters,'Recebido até','','date');
   const result=element('p',null,main);result.setAttribute('role','status');
   const content=element('div',null,main);
-  const params=page=>({p_search:text(search),p_stage:filter.value||null,p_page:page,p_due:due.checked});
+  const params=page=>({p_search:text(search),p_stage:filter.value||null,p_page:page,p_due:due.checked,p_filters:{
+    code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
+    campaign:campaign.value||null,employee:employee.value||null,from:from.value||null,until:until.value||null
+  }});
   let version=0,timer;
   async function paint(page=0) {
     const request=++version;
     result.textContent='A carregar contactos…';content.replaceChildren();
     try {
-      const {items,total}=await query(db.rpc('cms_search_leads',params(page)));
+      const {items,total}=await query(db.rpc('cms_search_referral_leads',params(page)));
       if(request!==version || !content.isConnected) return;
       result.textContent=total===1?'1 contacto encontrado':total+' contactos encontrados';
       if(!items.length) {element('p','Sem contactos para os filtros atuais.',content);return;}
@@ -1472,14 +1491,15 @@ async function enquiriesPage() {
           for(const item of matches) {
             const card=element('article',null,lane);
             button(item.name,card,()=>edit(item.id));
+            if(item.code)element('p',item.affiliate+' · '+item.code,card);
             if(item.follow_up) element('p','Seguimento '+item.follow_up,card);
           }
           if(!matches.length) element('p','Sem contactos nesta página.',lane);
         }
       } else {
-        const table=makeTable(['Nome','Email','Telefone','Estado','Seguimento','Ações'],content);
+        const table=makeTable(['Nome','Email','Telefone','Estado','Referência','Seguimento','Ações'],content);
         for(const item of items) {
-          const tr=row(table,[item.name,item.email,item.phone,stage[item.status],item.follow_up || '—']);
+          const tr=row(table,[item.name,item.email,item.phone,stage[item.status],item.code?item.affiliate+' · '+item.code:'—',item.follow_up || '—']);
           button('Abrir contacto',element('td',null,tr),()=>edit(item.id));
         }
       }
@@ -1494,13 +1514,25 @@ async function enquiriesPage() {
     }
   }
   async function edit(id) {
-    const [item,users,activity,campaigns]=await Promise.all([
+    const [item,users,activity,campaigns,attribution]=await Promise.all([
       query(db.from('cms_enquiries').select().eq('id',id).single()),
       canManage()?list('cms_users'):[],
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
-      canManage()?query(db.from('cms_campaigns').select('id,name').order('name').limit(500)):[]
+      canManage()?query(db.from('cms_campaigns').select('id,name').order('name').limit(500)):[],
+      db.rpc('cms_lead_referral',{p_id:id})
     ]);
     heading(item.name);
+    const whatsappNumber=String(item.phone || '').replace(/^\+/,'');
+    if(item.source==='whatsapp' && /^\d{7,15}$/.test(whatsappNumber)) {
+      const actions=toolbar();
+      const link=element('a','Abrir conversa no WhatsApp ↗',actions);
+      link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
+      if(item.details?.whatsapp_assistant===true) button('Retomar assistente',actions,async()=>{
+        if(!confirm('Reativar as respostas automáticas para futuras mensagens deste contacto?')) return;
+        await query(db.rpc('cms_resume_whatsapp_assistant',{p_enquiry:item.id}));
+        done('O assistente voltará a responder às próximas mensagens.');
+      });
+    }
     if(canManage()) button('Registar venda deste contacto',toolbar(),async()=>{
       if(!requireClean()) return;
       await openArea({...areas.get('Vendas'),action:()=>commerce.sales(item)});
@@ -1513,7 +1545,18 @@ async function enquiriesPage() {
     }
     element('p',item.message,form);
     element('p','Origem: '+item.source,form);
-    for(const [key,value] of Object.entries(item.details || {})) if(value) element('p',key+': '+value,form);
+    if(attribution.data?.code) {
+      element('p','Referência: '+attribution.data.code+' · '+attribution.data.affiliate,form);
+      if(attribution.data.date)element('p','Atribuição: '+new Date(attribution.data.date).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),form);
+    }
+    if(item.customer_id)element('p','Conta do cliente: '+item.customer_id,form);
+    else if(item.email)button('Ligar conta por email verificado',form,async()=>{
+      if(!confirm('Confirmas que este pedido pertence ao titular do email indicado?'))return;
+      await query(db.rpc('cms_link_customer_enquiry',{p_lead:id}));
+      done('Conta ligada.');await edit(id);
+    });
+    const detailLabels={tipo_pedido:'Tipo de pedido',purchase_timing:'Prazo indicado'};
+    for(const [key,value] of Object.entries(item.details || {})) if(value && key!=='whatsapp_assistant') element('p',(detailLabels[key] || key)+': '+value,form);
     const state=field(form,'Estado',item.status,'text',stage);
     const notes=field(form,'Notas internas',item.notes,'textarea');
     const follow=field(form,'Próximo contacto',item.follow_up,'date');
@@ -1528,6 +1571,26 @@ async function enquiriesPage() {
       else await query(db.rpc('cms_update_assigned_enquiry',{enquiry_id:item.id,new_status:updates.status,new_notes:updates.notes,new_follow_up:updates.follow_up}));
       done();await enquiriesPage();
     });
+    if(canManage()) {
+      const review=panel('Rever atribuição de referência');
+      const code=field(review,'Código de referência',attribution.data?.code || '');code.maxLength=40;
+      const reference=field(review,'Referência recebida no WhatsApp',attribution.data?.reference || '');reference.maxLength=36;
+      const reason=field(review,'Motivo da alteração');reason.required=true;reason.minLength=3;reason.maxLength=500;
+      submitButton(review,'Guardar atribuição',async()=>{
+        if(!confirm('Confirmar esta atribuição comercial?'))return;
+        await query(db.rpc('cms_reassign_referral',{p_lead:id,p_code:text(code) || null,p_reference:text(reference) || null,p_reason:text(reason)}));
+        done('Atribuição guardada.');await edit(id);
+      });
+      if(item.customer_id) {
+        const documentForm=panel('Publicar documento na conta do cliente');
+        const label=field(documentForm,'Título do documento');label.required=true;label.maxLength=150;
+        const file=field(documentForm,'Ficheiro PDF','','file');file.accept='application/pdf';file.required=true;
+        submitButton(documentForm,'Disponibilizar documento',async()=>{
+          if(!confirm('Disponibilizar este documento ao titular da conta ligada?'))return;
+          await uploadCommercialPdf(db,'enquiries',id,file.files[0],text(label));done('Documento disponibilizado.');await edit(id);
+        });
+      }
+    }
     const timeline=element('section',null,main);timeline.className='panel';
     element('h2','Histórico do contacto',timeline);
     if(!activity.length) element('p','Sem alterações registadas.',timeline);
@@ -1543,15 +1606,15 @@ async function enquiriesPage() {
     const entries=[];
     const criteria=params(0);
     for(let page=0;;page++) {
-      const {items,total}=await query(db.rpc('cms_search_leads',{...criteria,p_page:page}));
+      const {items,total}=await query(db.rpc('cms_search_referral_leads',{...criteria,p_page:page}));
       entries.push(...items);
       if(entries.length>=total || items.length<25) break;
     }
-    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Recebido','Seguimento'],
-      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.created_at,item.follow_up]));
+    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento'],
+      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up]));
   });
   search.oninput=()=>{version++;clearTimeout(timer);timer=setTimeout(paint,220);};
-  for(const control of [filter,display,due]) control.onchange=()=>{clearTimeout(timer);void paint();};
+  for(const control of [filter,display,due,refCode,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{clearTimeout(timer);void paint();};
   void paint();
 }
 async function mediaPage() {
@@ -1621,21 +1684,27 @@ async function partnersPage(kind) {
 }
 async function usersPage() {
   heading('Utilizadores');
+  const access=toolbar();
+  button('Acesso de influenciadores',access,referrals.dashboard);
+  button('Acesso de fornecedores',access,procurement.suppliers);
   const users=await list('cms_users','user_id');
-  const form=panel('Aprovar conta existente na Supabase');
-  const id=field(form,'Identificador da conta (UUID)');id.required=true;
+  const form=panel('Permissões de colaboradores');
+  const id=field(form,'Email confirmado ou identificador da conta (UUID)');id.required=true;id.maxLength=254;
   const name=field(form,'Nome a apresentar');name.maxLength=120;
-  const role=field(form,'Papel','editor','text',roles);
+  const availableRoles=member.role==='super'?roles:Object.fromEntries(
+    ['commercial','editor','analyst'].map(key=>[key,roles[key]]));
+  const role=field(form,'Papel','editor','text',availableRoles);
   const active=field(form,'Acesso ativo',true,'checkbox');
   submitButton(form,'Guardar permissões',async()=>{
     if(!confirm('Alterar permissões desta conta?')) return;
-    await save('cms_users',{user_id:text(id),role:role.value,enabled:active.checked,display_name:text(name)||null});
+    await query(db.rpc('cms_set_staff_access',{p_account:text(id),p_role:role.value,p_enabled:active.checked,p_name:text(name)}));
     done();await usersPage();
   });
   const table=makeTable(['Conta','Nome','Papel','Ativa','Ações'],main);
   for(const user of users) {
     const tr=row(table,[user.user_id,user.display_name || '—',roles[user.role],user.enabled?'Sim':'Não']);
-    button('Editar',element('td',null,tr),()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
+    const actions=element('td',null,tr);
+    if(Object.hasOwn(availableRoles,user.role))button('Editar',actions,()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
   }
 }
 async function settingsPage() {
@@ -1694,7 +1763,7 @@ async function initialize() {
   const groups = [
     ['Início',[['Visão geral',dashboard],...(canViewReports()?[['Analytics',commerce.intelligence]]:[]),
       ...(canManage()?[['Tráfego do site',trafficPage],['Analytics comercial',analyticsPage]]:[])]],
-    ['Catálogo',member.role!=='analyst'?[
+    ['Catálogo',canManage() || ['editor','commercial'].includes(member.role)?[
       ['Produtos',productsPage],
       ...(canManage()?[['Categorias',categoriesPage],['Inventário',commerce.inventory],['Especificações',specificationsPage]]:[]),
       ...(canEditContent()?[['Multimédia',mediaPage]]:[])
@@ -1703,9 +1772,11 @@ async function initialize() {
       ...(canViewReports()?[['Integrações',integrationsPage]]:[])]],
     ['Comercial',[
       ...(canViewLeads()?[['Contactos comerciais',enquiriesPage]]:[]),
-      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')],['Compras',procurement.overview]]:[])
+      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')],['Compras',procurement.overview]]:[]),
+      ...(canManage() || ['affiliate_manager','finance_manager'].includes(member.role)?[['Referências e parceiros',referrals.dashboard]]:[])
     ]],
-    ['Administração',[...(member.role==='super'?[['Utilizadores',usersPage],['Histórico de alterações',auditPage]]:[]),
+    ['Administração',[...(['super','admin'].includes(member.role)?[['Utilizadores',usersPage]]:[]),
+      ...(member.role==='super'?[['Histórico de alterações',auditPage]]:[]),
       ...(canManage()?[['Definições',settingsPage]]:[])]]
   ];
   sidebar.hidden=false;
@@ -1724,8 +1795,8 @@ async function initialize() {
       if(!activeArea) activeArea=area;
     }
   }
-  activeArea.control.setAttribute('aria-current','page');
-  await dashboard(version);
+  if(['affiliate_manager','finance_manager'].includes(member.role)) await openArea(areas.get('Referências e parceiros'));
+  else {activeArea.control.setAttribute('aria-current','page');await dashboard(version);}
 }
 function showUnavailable(error) {
   resetNavigation(); member=null;
