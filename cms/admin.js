@@ -2,6 +2,7 @@ import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { createCommerce } from './admin.commerce.mjs';
 import { createProcurement } from './admin.procurement.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
+import { studioCover } from '/assets/site/product-studio.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
 
 const main = document.querySelector('#main');
@@ -707,11 +708,12 @@ async function productsPage() {
   }
   function card(product,metrics,grid) {
     const block=element('article',null,grid);block.className='stock-card';
-    const initial=product.data.images?.[0];
+    const cover=studioCover(product,product.data.images?.[0]);
+    const initial=cover || product.data.images?.[0];
     const thumb=initial?.thumbnailPath || initial?.storagePath;
     const photo=initial?.src?.startsWith('/assets/')?initial.src:
       thumb && product.status==='published'?'/media/'+thumb:null;
-    const model=catalogueCard({name:product.name,slug:product.slug,images:product.data.images,
+    const model=catalogueCard({name:product.name,slug:product.slug,images:cover?[cover]:product.data.images,
       shortDescription:product.data.shortDescription,price:{mode:product.price_mode,amount:product.price_mode==='promotion'?product.promotional_price:product.price}},
       {imagePath:photo,categoryName:categoryNames[product.category_id]});
     const picture=element('img',null,block);picture.className='stock-card-image';picture.alt=model.alt;picture.loading='lazy';picture.src=model.image;

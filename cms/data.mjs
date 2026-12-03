@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
+import { withStudioCover } from '../assets/site/product-studio.mjs';
 
 export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
 export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
@@ -45,7 +46,7 @@ export function productFromRow(row, root, leaf, definitions) {
     return [key, display + (definition.unit ? ' ' + definition.unit : '')];
   }));
   const cards = definitions.filter(item => item.card && Object.hasOwn(specs,item.key)).map(item => [item.key,specs[item.key]]);
-  return {
+  return withStudioCover({
     ...data, id: row.id, slug: row.slug, name: row.name, model: row.model, status: row.status,
     categoryId: root.id, subcategory: leaf === root ? null : leaf.route,
     additionalSubcategories: Array.isArray(data.additionalSubcategories) ? data.additionalSubcategories : [],
@@ -64,7 +65,7 @@ export function productFromRow(row, root, leaf, definitions) {
     documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url)) : [],
     videoUrl: /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]+$/.test(data.videoUrl) ? data.videoUrl : null,
     sourceUrl: safeLink(data.sourceUrl) ? data.sourceUrl : null
-  };
+  });
 }
 
 export async function loadSite(db) {

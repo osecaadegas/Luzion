@@ -1,5 +1,6 @@
 // Public catalogue source. A draft never appears in generated customer pages.
 // Add specifications only when supported by a product sheet or the supplier.
+import {withStudioCover} from '../assets/site/product-studio.mjs';
 export const categories = [
   {
     id: 'urban', slug: 'mobilidade-urbana', name: 'Mobilidade Urbana',
@@ -305,7 +306,7 @@ export const products = [
     safety: 'A versão, a homologação e os requisitos de condução devem ser confirmados. As opções da ficha do fabricante não descrevem uma unidade Luzion já definida.',
     seoDescription: 'Veja o triciclo elétrico AERA Leisure de três rodas, com fotografias e opções técnicas do fabricante. Preço Luzion sob consulta.'
   })
-];
+].map(withStudioCover);
 
 export const publishedProducts = products.filter(product => product.status === 'published');
 
