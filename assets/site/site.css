@@ -38,6 +38,10 @@ body{background:var(--paper)}
 .brand-copy,.submenu-toggle{color:var(--muted)}
 .menu-toggle,.search-link{background:#092a52;border-color:var(--line);color:var(--ink)}
 .menu-toggle span{background:var(--ink)}
+.header-login{display:inline-flex;align-items:center;min-height:44px;padding-inline:.8rem;border:1px solid var(--line);border-radius:4px;background:#092a52;color:var(--ink);font-weight:600;font-size:.88rem;white-space:nowrap}
+.header-login:hover{border-color:var(--blue);color:var(--blue)}
+@media(max-width:650px){.header-login{padding-inline:.55rem;font-size:.81rem}}
+@media(max-width:380px){.header-inner:has(.header-login) .brand-logo{width:88px}.header-actions:has(.header-login){gap:.35rem}}
 .mega-menu,.primary-nav.open{background:#012147;border-color:var(--line)}
 .mega-menu li a,.subcategory-links a{border-color:var(--line)}
 .mega-menu li a:hover,.subcategory-links a:hover{background:#0b315d}

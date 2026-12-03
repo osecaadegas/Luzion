@@ -917,6 +917,7 @@ async function productEditor(source,categories,definitions,duplicate) {
   const form=panel('Ficha de produto');
   form.classList.add('product-form');
   const general=group(form,'Informação geral');
+  general.classList.add('editor-field-grid');
   const name=field(general,'Nome',duplicate?'':initial.name);name.required=true;
   const slug=field(general,'Endereço',duplicate?'':initial.slug);
   if(source&&!duplicate) element('small','Ao mudar o endereço, o anterior redireciona para a nova ficha publicada.',general);
@@ -932,6 +933,7 @@ async function productEditor(source,categories,definitions,duplicate) {
   const benefits=field(general,'Benefícios (um por linha)',(data.keyFeatures || []).join('\n'),'textarea');
   const deliveryInfo=field(general,'Informação de entrega',data.deliveryInfo,'textarea');
   const pricing=group(form,'Preços e disponibilidade');
+  pricing.classList.add('editor-field-grid');
   const mode=field(pricing,'Apresentação do preço',initial.price_mode || 'request','text',priceModes);
   const price=field(pricing,'Preço (€)',initial.price,'number'); price.step='.01';price.min='0';
   const promotion=field(pricing,'Preço promocional (€)',initial.promotional_price,'number');promotion.step='.01';promotion.min='0';
