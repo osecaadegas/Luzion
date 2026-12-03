@@ -1687,7 +1687,7 @@ async function usersPage() {
   heading('Utilizadores');
   const access=toolbar();
   button('Acesso de influenciadores',access,referrals.dashboard);
-  button('Acesso de fornecedores',access,procurement.suppliers);
+  button('Acesso de fornecedores',access,()=>openArea(areas.get('Fornecedores')));
   const users=await list('cms_users','user_id');
   const form=panel('Permissões de colaboradores');
   const id=field(form,'Email confirmado ou identificador da conta (UUID)');id.required=true;id.maxLength=254;
@@ -1779,9 +1779,10 @@ async function initialize() {
       ...(canViewReports()?[['Integrações',integrationsPage]]:[])]],
     ['Comercial',[
       ...(canViewLeads()?[['Contactos comerciais',enquiriesPage]]:[]),
-      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')],['Compras',procurement.overview]]:[]),
+      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')]]:[]),
       ...(canManage() || ['affiliate_manager','finance_manager'].includes(member.role)?[['Referências e parceiros',referrals.dashboard]]:[])
     ]],
+    ['',canManage()?[['Fornecedores',procurement.suppliers]]:[]],
     ['Administração',[...(['super','admin'].includes(member.role)?[['Utilizadores',usersPage]]:[]),
       ...(member.role==='super'?[['Histórico de alterações',auditPage]]:[]),
       ...(canManage()?[['Definições',settingsPage]]:[])]]
@@ -1793,7 +1794,7 @@ async function initialize() {
   for(const [title,sections] of groups) {
     if(!sections.length) continue;
     const group=element('div',null,nav); group.className='nav-group';
-    element('p',title,group).className='nav-title';
+    if(title) element('p',title,group).className='nav-title';
     for(const [label,action] of sections) {
       const area={label,action};
       areas.set(label,area);

@@ -44,9 +44,9 @@ h3 { margin: 0; font-size: 1rem; }
 #navigation-toggle { display: none; }
 .nav-group { margin: 0 0 1.1rem; }
 .nav-title { margin: .2rem .65rem; color: #b6cbe2; font-size: .76rem; font-weight: 700; }
-nav button { width: 100%; display: block; text-align: left; background: transparent; color: #eef6ff; border: 1px solid transparent; padding: .55rem .65rem; }
-nav button:hover { color: white; background: #244663; }
-nav button[aria-current] { color: white; background: #1d5482; border-color: #5482a9; font-weight: 700; }
+#navigation button { width: 100%; display: block; text-align: left; background: transparent; color: #eef6ff; border: 1px solid transparent; padding: .55rem .65rem; }
+#navigation button:hover { color: white; background: #244663; }
+#navigation button[aria-current] { color: white; background: #1d5482; border-color: #5482a9; font-weight: 700; }
 
 main { min-width: 0; width: 100%; padding: clamp(1rem, 3vw, 2.5rem); }
 .page-header { margin-bottom: 1.4rem; }
@@ -158,7 +158,7 @@ pre { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   #navigation-toggle[aria-expanded="false"] + nav { display: none; }
   .nav-group { margin: .7rem 0; display: flex; flex-wrap: wrap; gap: .2rem; }
   .nav-title { width: 100%; }
-  nav button { width: auto; }
+  #navigation button { width: auto; }
   table { min-width: 33rem; }
   .editor-actions { position: static; }
   .editor-actions .save-state { width: 100%; }
@@ -223,7 +223,10 @@ pre { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   gap: .45rem;
   margin-bottom: 1.25rem;
 }
-.proc-tabs [aria-current="page"] {
+.proc-tabs button { color: #111; }
+[data-theme=dark] .proc-tabs button { color: var(--ink); }
+.proc-tabs button[aria-current="page"],
+[data-theme=dark] .proc-tabs button[aria-current="page"] {
   background: #135c95;
   border-color: #135c95;
   color: #fff;

@@ -4,9 +4,9 @@
 
 1. Aplique a migração de compras numa base de teste com o esquema comercial da Luzion. A migração reutiliza os fornecedores em cms_partners e cria o catálogo privado e a área de encomendas. Pode ser avaliada independentemente das migrações de WhatsApp e referências.
 2. Publique o código do CMS nesse ambiente. O Vercel inclui as bibliotecas do importador e do exportador no ambiente de execução, através de vercel.json. São reutilizadas a autenticação e as variáveis Supabase existentes.
-3. Entre com uma conta ativa de superadministração, administração ou gestão. Abra **Compras → Definições** e confirme os dados da Luzion destinados aos fornecedores.
-4. Em **Compras → Fornecedores**, selecione um registo existente ou crie o fornecedor pretendido. Confirme a moeda do pedido e as condições acordadas com o fornecedor.
-5. Em **Compras → Catálogo de cores → Importar catálogo inicial SX-SQ4**, escolha Luzion_Master_Vehicle_Catalogue.xlsx. Selecione a folha **Colour Catalogue** e confirme a correspondência entre as colunas A (referência), B (nome sugerido) e C (fotografia). Clique em **Gerar pré-visualização** e confirme as 30 referências.
+3. Entre com uma conta ativa de superadministração, administração ou gestão. Abra **Fornecedores → Definições** e confirme os dados da Luzion destinados aos fornecedores.
+4. Em **Fornecedores**, selecione um registo existente ou crie o fornecedor pretendido. Confirme a moeda do pedido e as condições acordadas com o fornecedor.
+5. Em **Fornecedores → Catálogo de cores → Importar catálogo inicial SX-SQ4**, escolha Luzion_Master_Vehicle_Catalogue.xlsx. Selecione a folha **Colour Catalogue** e confirme a correspondência entre as colunas A (referência), B (nome sugerido) e C (fotografia). Clique em **Gerar pré-visualização** e confirme as 30 referências.
 6. A importação inicial cria o JIAJI SX-SQ4, as 30 referências, os cinco exemplos ilustrados e uma encomenda em rascunho com meta de 14 veículos. A ficha do fornecedor conserva uma cópia privada do Excel de origem. O rascunho começa com as referências 30, 29, 28, 27, 26, 2, 9, 5, 7 e 6 e quantidades a zero. Preencha as quantidades e os interiores antes de enviar.
 
 ## Operação
@@ -19,7 +19,7 @@
 
 ## Acesso e conservação
 
-- **Atribuir acesso.** Peça ao fornecedor que entre em `/parceiros/` com a sua conta Google. Depois use **Compras → Fornecedores → Acesso ao portal** para autorizar o email confirmado. Pode revogar uma conta sem alterar a ficha do fornecedor.
+- **Atribuir acesso.** Peça ao fornecedor que entre em `/parceiros/` com a sua conta Google. Depois use **Fornecedores → Acesso ao portal** para autorizar o email confirmado. Pode revogar uma conta sem alterar a ficha do fornecedor.
 - **Partilhar encomendas.** Abra uma encomenda pronta a enviar e escolha **Disponibilizar Excel ao fornecedor**. O portal serve uma cópia privada do Excel publicado. Use **Atualizar Excel no portal** para substituir essa cópia ou **Retirar Excel do portal** para revogar o acesso ao ficheiro. Inclua o bucket privado `luzion-supplier-orders` no backup.
 
 As tabelas usam segurança ao nível das linhas e o mesmo controlo de papéis do CMS. A exportação só é disponibilizada para uma sessão autorizada. Os originais ficam no bucket privado luzion-procurement. A visualização usa ligações temporárias. Inclua o bucket no backup juntamente com o Postgres. Para recuar na publicação, use o deploy anterior e conserve as tabelas e os objetos para recuperação. As encomendas e a numeração histórica devem ser preservadas.
