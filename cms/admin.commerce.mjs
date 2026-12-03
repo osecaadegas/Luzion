@@ -15,13 +15,15 @@ const amount=value=>value==null?'—':money.format(value);
 const numeric=value=>value==null?'—':count.format(value);
 const today=()=>day.format(new Date());
 const dateText=value=>value?(value.length===10?shortDay:shortLisbonDay).format(new Date(value)):'—';
+const configurationLabel=item=>item?.exterior && item.interior ? `${item.exterior} / ${item.interior}` : 'Sem combinação registada';
 
 export function createCommerce(ui) {
   const {db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,text,number,
     slugify,validatedSlug,downloadCsv,memberId}=ui;
   const select=(table,columns)=>db.from(table).select(columns);
   const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
-  const productOptions=()=>query(select('cms_products','id,name,stock_quantity').order('name').limit(1000));
+  const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status').order('name').limit(1000));
+  const configurations=()=>query(select('cms_vehicle_configurations','id,product_id,exterior,interior,stock_quantity').order('exterior').order('interior'));
   const campaignOptions=()=>query(select('cms_campaigns','id,name').order('name').limit(500));
 
   function labelledValues(parent, items) {
@@ -60,17 +62,24 @@ export function createCommerce(ui) {
 
   async function inventory() {
     heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
-    const [products,settings,reservations]=await Promise.all([
+    const [products,settings,reservations,combinations]=await Promise.all([
       productOptions(),query(select('cms_product_operations','*')),
-      query(select('cms_reservations','id,product_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false}))
+      query(select('cms_reservations','id,product_id,configuration_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false})),
+      configurations()
     ]);
     const metadata=new Map(settings.map(x=>[x.product_id,x]));
     const reserved=new Map();
-    for(const entry of reservations) reserved.set(entry.product_id,(reserved.get(entry.product_id) || 0)+entry.quantity);
+    const byCombination=new Map();
+    for(const entry of reservations) {
+      reserved.set(entry.product_id,(reserved.get(entry.product_id) || 0)+entry.quantity);
+      if(entry.configuration_id) byCombination.set(entry.configuration_id,(byCombination.get(entry.configuration_id) || 0)+entry.quantity);
+    }
     const filters=toolbar();
+    const search=field(filters,'Pesquisar modelo','','search');
     const onlyLow=field(filters,'Apenas stock baixo',false,'checkbox');
+    const showInactive=field(filters,'Incluir produtos sem publicação e sem stock',false,'checkbox');
     const summary=section('Stock por produto');
-    const table=makeTable(['Produto','Stock físico','Reservado','Disponível','Alerta','Ações'],summary);
+    const table=makeTable(['Produto','Disponibilidade','Cor exterior / interior','Ações'],summary);
     function render() {
       table.replaceChildren();
       for(const product of products) {
@@ -78,20 +87,30 @@ export function createCommerce(ui) {
         const available=product.stock_quantity==null?null:product.stock_quantity-held;
         const limit=metadata.get(product.id)?.low_stock ?? 0;
         const low=available!=null && available<=limit;
-        if(onlyLow.checked && !low) continue;
-        const tr=row(table,[product.name,numeric(product.stock_quantity),held,numeric(available),low?'Stock baixo':available==null?'Stock por confirmar':'—']);
+        if(!showInactive.checked && product.status!=='published' && !held && !product.stock_quantity) continue;
+        if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(search.value.trim().toLocaleLowerCase('pt-PT'))) continue;
+        const variants=combinations.filter(item=>item.product_id===product.id);
+        const tr=row(table,[product.name,available==null?'Por confirmar':`${numeric(available)} disponíveis${held?' · '+numeric(held)+' reservadas':''}${low?' · Stock baixo':''}`]);
+        const variantsCell=element('td',null,tr);
+        if(variants.length) {
+          const list=element('ul',null,variantsCell);
+          for(const variant of variants) element('li',`${configurationLabel(variant)} · ${numeric(variant.stock_quantity-(byCombination.get(variant.id) || 0))} disponíveis`,list);
+          const unassigned=available==null?0:available-variants.reduce((total,item)=>total+item.stock_quantity-(byCombination.get(item.id) || 0),0);
+          if(unassigned>0) element('li',`${numeric(unassigned)} ainda sem combinação`,list);
+        } else element('span','—',variantsCell);
         button('Gerir',element('td',null,tr),()=>editStock(product));
       }
-      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=6;
+      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=4;
     }
-    onlyLow.onchange=render;
+    search.oninput=render;onlyLow.onchange=render;showInactive.onchange=render;
     render();
     const active=section('Reservas ativas');
     if(!reservations.length) element('p','Sem reservas ativas.',active);
     else {
-      const list=makeTable(['Produto','Unidades','Data','Estado','Ação'],active);
+      const list=makeTable(['Produto','Combinação','Unidades','Data','Estado','Ação'],active);
       for(const entry of reservations) {
-        const tr=row(list,[products.find(product=>product.id===entry.product_id)?.name || entry.product_id,entry.quantity,dateText(entry.created_at),stockStates[entry.status]]);
+        const tr=row(list,[products.find(product=>product.id===entry.product_id)?.name || entry.product_id,
+          configurationLabel(combinations.find(item=>item.id===entry.configuration_id)),entry.quantity,dateText(entry.created_at),stockStates[entry.status]]);
         button('Libertar',element('td',null,tr),async()=>{
           if(!confirm('Libertar as unidades desta reserva?')) return;
           await query(db.rpc('cms_release_stock',{p_id:entry.id}));
@@ -102,6 +121,7 @@ export function createCommerce(ui) {
     }
     async function editStock(product) {
       heading(product.name,'Stock físico, custo de compra e reservas.');
+      button('Voltar ao inventário',toolbar(),inventory);
       const saved=metadata.get(product.id);
       const configuration=panel('Stock e custo interno');
       const physical=pricedField(configuration,'Stock físico (unidades)',product.stock_quantity,'1');
@@ -114,12 +134,43 @@ export function createCommerce(ui) {
         done();
         await inventory();
       });
+      const variants=combinations.filter(item=>item.product_id===product.id);
+      const details=section('Cor exterior e interior');
+      element('p','Distribua pelas combinações as unidades já incluídas no stock físico do produto.',details);
+      const variantTable=makeTable(['Cor exterior','Interior','Stock físico','Reservado','Disponível','Ações'],details);
+      if(!variants.length) details.append(element('p','Ainda não existem combinações.'));
+      for(const variant of variants) {
+        const held=byCombination.get(variant.id) || 0;
+        const tr=row(variantTable,[variant.exterior,variant.interior,variant.stock_quantity,held,variant.stock_quantity-held]);
+        button('Editar unidades',element('td',null,tr),()=>editCombination(variant));
+      }
+      const editor=element('div',null,details);
+      button('Adicionar combinação',toolbar(details),()=>editCombination(null));
+      function editCombination(variant) {
+        editor.replaceChildren();
+        const form=panel(variant ? configurationLabel(variant) : 'Nova combinação',editor);
+        form.oninput=null;
+        const exterior=variant ? null : field(form,'Cor exterior');
+        const interior=variant ? null : field(form,'Interior');
+        if(exterior) for(const input of [exterior,interior]) {input.required=true;input.maxLength=80;}
+        const units=pricedField(form,'Unidades físicas',variant?.stock_quantity ?? 0,'1');units.required=true;
+        submitButton(form,'Guardar combinação',async()=>{
+          await query(db.rpc('cms_save_vehicle_configuration',{p_product:product.id,p_id:variant?.id ?? null,
+            p_exterior:exterior?.value ?? null,p_interior:interior?.value ?? null,p_quantity:number(units),p_expected:variant?.stock_quantity ?? null}));
+          done('Combinação guardada.');await inventory();
+        });
+        (exterior || units).focus();
+      }
       const reserve=panel('Criar reserva');
       const quantity=pricedField(reserve,'Quantidade a reservar',1,'1');quantity.min='1';quantity.required=true;
       const leads=await query(select('cms_enquiries','id,name').eq('product_id',product.id).order('created_at',{ascending:false}).limit(150));
       const lead=field(reserve,'Pedido associado','','text',options(leads,'id','name','Sem pedido associado'));
+      const variant=field(reserve,'Cor exterior / interior','','text',{'':'Unidades sem combinação',
+        ...Object.fromEntries(variants.map(item=>[item.id,configurationLabel(item)]))});
+      variant.parentElement.hidden=!variants.length;
       submitButton(reserve,'Reservar unidades',async()=>{
-        await query(db.rpc('cms_reserve_stock',{p_product:product.id,p_quantity:number(quantity),p_lead:lead.value || null}));
+        await query(db.rpc('cms_reserve_configured_stock',{p_product:product.id,p_quantity:number(quantity),
+          p_lead:lead.value || null,p_configuration:variant.value || null}));
         done('Reserva criada.');
         await inventory();
       });
@@ -148,7 +199,7 @@ export function createCommerce(ui) {
     const until=field(filter,'Data final',date.end,'date');
     const output=element('div',null,main);
     let version=0;
-    const columns='id,sold_on,product_id,quantity,net_revenue,vat_amount,gross_profit,payment_status,salesperson';
+    const columns='id,sold_on,product_id,exterior,interior,quantity,net_revenue,vat_amount,gross_profit,payment_status,salesperson';
     const statement=()=>select('cms_sales',columns).gte('sold_on',from.value).lte('sold_on',until.value)
       .order('sold_on',{ascending:false}).order('id');
     async function load(page=0) {
@@ -165,9 +216,9 @@ export function createCommerce(ui) {
         if(error) throw error;
         output.replaceChildren();
         if(!entries.length) {element('p','Sem vendas neste período.',output);return;}
-        const list=makeTable(['Data','Produto','Colaborador','Unidades','Receita sem IVA','IVA','Lucro bruto','Pagamento','Detalhes'],output);
+        const list=makeTable(['Data','Produto','Combinação','Colaborador','Unidades','Receita sem IVA','IVA','Lucro bruto','Pagamento','Detalhes'],output);
         for(const entry of entries) {
-          const tr=row(list,[dateText(entry.sold_on),names[entry.product_id] || entry.product_id,salespersonNames[entry.salesperson] || '—',entry.quantity,amount(entry.net_revenue),amount(entry.vat_amount),amount(entry.gross_profit)]);
+          const tr=row(list,[dateText(entry.sold_on),names[entry.product_id] || entry.product_id,configurationLabel(entry),salespersonNames[entry.salesperson] || '—',entry.quantity,amount(entry.net_revenue),amount(entry.vat_amount),amount(entry.gross_profit)]);
           const cell=element('td',null,tr);
           const payment=field(cell,'Estado',entry.payment_status,'text',payments);
           button('Guardar',cell,async()=>{
@@ -182,7 +233,7 @@ export function createCommerce(ui) {
             ]);
             heading('Venda — '+(names[sale.product_id] || sale.product_id));
             const detail=section('Condições da venda');
-            labelledValues(detail,[['Data',dateText(sale.sold_on)],['Quantidade',sale.quantity],['Colaborador',salespersonNames[sale.salesperson] || '—'],
+            labelledValues(detail,[['Data',dateText(sale.sold_on)],['Combinação',configurationLabel(sale)],['Quantidade',sale.quantity],['Colaborador',salespersonNames[sale.salesperson] || '—'],
               ['Cliente associado',lead?.name || '—'],['Campanha',campaign?.name || '—'],['Preço unitário sem IVA',amount(sale.unit_price_net)],
               ['Desconto',amount(sale.discount_net)],['Receita sem IVA',amount(sale.net_revenue)],['IVA',amount(sale.vat_amount)],
               ['Custo unitário',amount(sale.unit_cost)],['Custos adicionais',amount(sale.additional_cost)],['Lucro bruto',amount(sale.gross_profit)],
@@ -207,22 +258,23 @@ export function createCommerce(ui) {
         entries.push(...batch);
         if(batch.length<500) break;
       }
-      downloadCsv('vendas-luzion.csv',['Data','Produto','Colaborador','Quantidade','Receita sem IVA','IVA','Lucro bruto','Pagamento'],
-        entries.map(entry=>[entry.sold_on,names[entry.product_id],salespersonNames[entry.salesperson],entry.quantity,entry.net_revenue,entry.vat_amount,entry.gross_profit,payments[entry.payment_status]]));
+      downloadCsv('vendas-luzion.csv',['Data','Produto','Cor exterior','Interior','Colaborador','Quantidade','Receita sem IVA','IVA','Lucro bruto','Pagamento'],
+        entries.map(entry=>[entry.sold_on,names[entry.product_id],entry.exterior,entry.interior,salespersonNames[entry.salesperson],entry.quantity,entry.net_revenue,entry.vat_amount,entry.gross_profit,payments[entry.payment_status]]));
     });
 
     async function edit(leadRecord) {
       heading('Registar venda','O stock e o pedido associado são atualizados quando a venda é guardada.');
-      const [campaigns,leads,reservations]=await Promise.all([
+      const [campaigns,leads,reservations,combinations]=await Promise.all([
         campaignOptions(),
         query(select('cms_enquiries','id,name,product_id').order('created_at',{ascending:false}).limit(150)),
-        query(select('cms_reservations','id,product_id,quantity,lead_id').eq('status','active').limit(500))
+        query(select('cms_reservations','id,product_id,configuration_id,quantity,lead_id').eq('status','active').limit(500)),configurations()
       ]);
       const form=panel('Dados da venda');
       const product=field(form,'Produto',leadRecord?.product_id || '','text',names);product.required=true;
       const lead=field(form,'Pedido ou cliente associado',leadRecord?.id || '','text',options(leads,'id','name','Sem pedido associado'));
       const campaign=field(form,'Campanha','','text',options(campaigns,'id','name','Usar campanha do pedido, se disponível'));
       const reservation=field(form,'Reserva a utilizar','','text',{'':'Sem reserva'});
+      const combination=field(form,'Cor exterior / interior','','text',{'':'Unidades sem combinação'});
       const seller=field(form,'Colaborador responsável','','text',{'':'A minha conta',...Object.fromEntries(
         employees.filter(item=>item.enabled && ['super','admin','manager','commercial'].includes(item.role))
           .map(item=>[item.user_id,salespersonNames[item.user_id]]))});
@@ -243,24 +295,39 @@ export function createCommerce(ui) {
       function updateReservations() {
         reservation.replaceChildren();
         element('option','Sem reserva',reservation).value='';
-        for(const entry of reservations.filter(item=>item.product_id===product.value)) {
-          element('option',entry.quantity+' unidades · '+(leads.find(item=>item.id===entry.lead_id)?.name || 'Sem pedido'),reservation).value=entry.id;
+        const active=reservations.filter(item=>item.product_id===product.value);
+        for(const entry of active) {
+          element('option',entry.quantity+' unidades · '+configurationLabel(combinations.find(item=>item.id===entry.configuration_id))+
+            ' · '+(leads.find(item=>item.id===entry.lead_id)?.name || 'Sem pedido'),reservation).value=entry.id;
         }
+        combination.replaceChildren();
+        element('option','Unidades sem combinação',combination).value='';
+        const variants=combinations.filter(item=>item.product_id===product.value);
+        for(const item of variants) {
+          const held=active.filter(entry=>entry.configuration_id===item.id).reduce((total,entry)=>total+entry.quantity,0);
+          element('option',configurationLabel(item)+' · '+numeric(item.stock_quantity-held)+' disponíveis',combination).value=item.id;
+        }
+        combination.parentElement.hidden=!variants.length;
+        combination.disabled=false;
       }
       product.onchange=updateReservations;
       reservation.onchange=()=>{
         const chosen=reservations.find(item=>item.id===reservation.value);
-        if(chosen) {quantity.value=chosen.quantity;if(chosen.lead_id) lead.value=chosen.lead_id;updateTotal();}
+        combination.disabled=Boolean(chosen);
+        if(chosen) {
+          combination.value=chosen.configuration_id || '';
+          quantity.value=chosen.quantity;if(chosen.lead_id) lead.value=chosen.lead_id;updateTotal();
+        }
       };
       for(const field of [quantity,price,discount,vat]) field.addEventListener('input',updateTotal);
       updateReservations();updateTotal();
       const id=crypto.randomUUID();
       submitButton(form,'Confirmar venda',async()=>{
         if(!confirm('Registar a venda e abater as unidades ao stock?')) return;
-        await query(db.rpc('cms_register_sale',{p_id:id,p_product:product.value,p_lead:lead.value || null,p_campaign:campaign.value || null,
+        await query(db.rpc('cms_register_configured_sale',{p_id:id,p_product:product.value,p_lead:lead.value || null,p_campaign:campaign.value || null,
           p_reservation:reservation.value || null,p_sold_on:sold.value,p_quantity:number(quantity),p_unit_price:number(price),
           p_discount:number(discount) ?? 0,p_vat:number(vat),p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
-          p_salesperson:seller.value || null}));
+          p_salesperson:seller.value || null,p_configuration:combination.value || null}));
         done('Venda registada.');
         await sales();
       });
@@ -361,9 +428,11 @@ export function createCommerce(ui) {
       try {
         const range={p_start:from.value,p_end:to.value};
         const [type,id]=compare.value.split(':');
-        const [data,other]=await Promise.all([
-          query(db.rpc('cms_business_report',{...range,p_product:product.value || null,p_category:category.value || null})),
-          id?query(db.rpc('cms_business_report',{...range,p_product:type==='p'?id:null,p_category:type==='c'?id:null})):null
+        const scope={...range,p_product:product.value || null,p_category:category.value || null};
+        const [data,other,configurationSales]=await Promise.all([
+          query(db.rpc('cms_business_report',scope)),
+          id?query(db.rpc('cms_business_report',{...range,p_product:type==='p'?id:null,p_category:type==='c'?id:null})):null,
+          query(db.rpc('cms_configuration_sales_report',scope))
         ]);
         if(request!==version || !body.isConnected) return;
         status.textContent='Datas em Portugal continental. O histórico de tráfego dos últimos 90 dias inclui apenas navegação com autorização para estatísticas.';
@@ -419,6 +488,13 @@ export function createCommerce(ui) {
         breakdown(distribution,'Dispositivos',data.devices,x=>devices[x.label] || x.label);
         breakdown(distribution,'Países',data.countries,x=>x.label?countries.of(x.label):'Indisponível');
         breakdown(distribution,'Vendas por categoria',data.categories);
+        const colours=section('Vendas por cor exterior e interior',body);
+        const {items,configuredUnits,unassignedUnits}=configurationSales;
+        if(items.length) {
+          const ranking=makeTable(['Modelo','Cor exterior','Interior','Unidades vendidas','Quota das unidades classificadas','Receita sem IVA'],colours);
+          for(const item of items) row(ranking,[item.name,item.exterior,item.interior,numeric(item.units),ratio(item.units,configuredUnits),amount(item.revenue)]);
+        } else element('p','Sem vendas com combinação registada neste período.',colours);
+        if(unassignedUnits) element('p',`${numeric(unassignedUnits)} unidades vendidas sem combinação registada nos modelos com combinações.`,colours);
         breakdown(distribution,'Etapas de contacto',[
           {label:'Cliques de contacto',value:data.contactClicks},{label:'Formulários iniciados',value:data.formStarts},
           {label:'Envios aceites',value:data.formSubmissions},{label:'Contactos registados',value:data.leads},
