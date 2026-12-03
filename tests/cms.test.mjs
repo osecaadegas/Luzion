@@ -97,7 +97,8 @@ async function isolatedCmsHttp(t,db) {
   const database='https://supabase-qa.invalid';
   const env={PUBLIC_ORIGIN:origin,SUPABASE_URL:database,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_qa',
     SUPABASE_SERVICE_ROLE_KEY:'isolated-service',WEB3FORMS_NOTIFY:'false',LUZION_TRAFFIC_ENABLED:'true',
-    LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0'};
+    LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0',
+    VERCEL_URL:'luzion-deployment.invalid'};
   const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(saved)) {
@@ -242,11 +243,12 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
       request_id:requestId,source_page:'/produtos/raider-s4/',utm_campaign:'teste'});
     const options={method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form.toString()};
     assert.equal((await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://outside.invalid'}})).status,403);
+    assert.equal((await http('/api/enquiries',{...options,headers:{...options.headers,'sec-fetch-site':'cross-site'}})).status,403);
     const accepted=await http('/api/enquiries',options);
     assert.equal(accepted.status,201);
     const {leadId:lead}=JSON.parse(accepted.body);
     assert.equal(lead,requestId);
-    const retry=await http('/api/enquiries',options);
+    const retry=await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://luzion-deployment.invalid','sec-fetch-site':'same-origin'}});
     assert.equal(retry.status,200);
     assert.equal(JSON.parse(retry.body).leadId,lead);
     const stored=await db.query('select id,campaign_id,product_id,source,details from public.cms_enquiries');

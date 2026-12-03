@@ -32,6 +32,15 @@ const origin = new URL(PUBLIC_ORIGIN);
 if (origin.origin !== PUBLIC_ORIGIN || (origin.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(origin.hostname))) {
   throw new Error('PUBLIC_ORIGIN deve ser a origem pública HTTPS, sem barra final.');
 }
+const requestOrigins = new Set([PUBLIC_ORIGIN]);
+if (process.env.VERCEL_URL) requestOrigins.add('https://' + process.env.VERCEL_URL);
+if (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
+  requestOrigins.add('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL);
+}
+function fromSite(req) {
+  const fetchSite = req.headers['sec-fetch-site'];
+  return requestOrigins.has(req.headers.origin) && (!fetchSite || fetchSite === 'same-origin');
+}
 const db = dbClient(url, key);
 const service = secret ? dbClient(url, secret) : null;
 const trafficEnabled = Boolean(service && process.env.LUZION_TRAFFIC_ENABLED === 'true' &&
@@ -67,7 +76,7 @@ function acceptAttempt(ip, records = rate, limit = 5, ttl = 600000) {
   return entry.count <= limit;
 }
 async function submit(req,res) {
-  if (req.headers.origin !== PUBLIC_ORIGIN) return json(res,403,{success:false,message:'Origem inválida.'});
+  if (!fromSite(req)) return json(res,403,{success:false,message:'Origem inválida.'});
   const address=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
   if (typeof address==='string' && !acceptAttempt(createHmac('sha256',trafficSalt).update(address).digest('hex'))) {
     return json(res,429,{success:false,message:'Aguarde antes de repetir o pedido.'});
@@ -148,9 +157,7 @@ async function serveFile(res,relative, headers = {}) {
 async function recordTraffic(req,res) {
   if (!trafficEnabled) return json(res,503,{success:false});
   const requestOrigin=req.headers.origin;
-  const deploymentOrigin=process.env.VERCEL_URL ? 'https://'+process.env.VERCEL_URL : null;
-  if (!requestOrigin || ![PUBLIC_ORIGIN,deploymentOrigin].includes(requestOrigin) ||
-      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin')) return json(res,403,{success:false});
+  if (!fromSite(req)) return json(res,403,{success:false});
   if (req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,415,{success:false});
   const chunks=[];
   let length=0;
