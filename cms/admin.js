@@ -893,7 +893,7 @@ function variantEditor(parent,initial) {
       facts.push(fact);
       button('Retirar valor',area,()=>{facts.splice(facts.indexOf(fact),1);area.remove();dirty=true;});
     }
-    for(const [key,value] of Object.entries(value.specs || {})) addFact(key,value);
+    for(const [key,detail] of Object.entries(value.specs || {})) addFact(key,detail);
     button('Adicionar valor técnico',section,()=>{addFact();dirty=true;});
     const editor={name,facts};
     editors.push(editor);

@@ -453,3 +453,24 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await assert.rejects(db.exec("insert into public.cms_categories(id,slug,name) values ('revoked','revoked','Sem acesso')"),/row-level security/);
   } finally {await db.close();}
 });
+
+test('product editor loads and retains existing variant specifications', async () => {
+  const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
+  const source=script.slice(script.indexOf('function variantEditor('),script.indexOf('async function productEditor('));
+  const variantEditor=runInNewContext(source+'\nvariantEditor;',{
+    element:()=>({}),
+    group:()=>({}),
+    field:(_parent,_label,value)=>({value}),
+    button:()=>{},
+    text:input=>input.value.trim()
+  });
+  const variants=[
+    {name:'AMD-R80',specs:{cutWidth:'80 cm',control:'Telecomando'}},
+    {name:'AMD-R120',specs:{cutWidth:'120 cm'}},
+    {name:'Outra configuração'}
+  ];
+  assert.equal(JSON.stringify(variantEditor({},variants)()),JSON.stringify([
+    ...variants.slice(0,2),
+    {name:'Outra configuração',specs:{}}
+  ]));
+});
