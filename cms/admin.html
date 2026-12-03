@@ -5,13 +5,39 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
   <title>Administração | Luzion</title>
+  <link rel="icon" href="/assets/logo.avif">
   <link rel="stylesheet" href="/admin/admin.css">
   <script defer src="/admin/supabase.js"></script>
   <script type="module" src="/admin/admin.js"></script>
 </head>
 <body>
-  <header><a href="/"><img src="/assets/logo.avif" alt="Luzion" width="110"></a><span>Administração</span><button id="logout" hidden>Terminar sessão</button></header>
-  <div class="workspace"><nav id="navigation" aria-label="Administração" hidden></nav><main id="main"><p>A verificar a sessão…</p></main></div>
+  <a class="skip-link" href="#main">Saltar para o conteúdo</a>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Luzion — Página inicial"><img src="/assets/logo.avif" alt="Luzion" width="106"></a>
+    <span class="topbar-title">Administração</span>
+    <button id="sidebar-toggle" type="button" aria-controls="navigation" aria-expanded="true" hidden>Recolher menu</button>
+    <div class="topbar-actions">
+      <button id="global-search" type="button" hidden>Pesquisar</button>
+      <button id="notifications" type="button" hidden>Notificações</button>
+      <button id="theme-toggle" type="button" aria-pressed="false" hidden>Modo escuro</button>
+      <a href="/produtos/" target="_blank" rel="noopener">Ver catálogo ↗</a>
+      <details id="account" hidden>
+        <summary id="account-role">A minha conta</summary>
+        <div class="account-menu"><button id="logout" type="button">Terminar sessão</button></div>
+      </details>
+    </div>
+  </header>
+  <div class="workspace">
+    <aside id="sidebar" hidden>
+      <button id="navigation-toggle" type="button" aria-controls="navigation" aria-expanded="false">Áreas do painel</button>
+      <nav id="navigation" aria-label="Áreas do painel"></nav>
+    </aside>
+    <main id="main" tabindex="-1"><p>A verificar a sessão…</p></main>
+  </div>
+  <dialog id="admin-dialog" aria-labelledby="admin-dialog-title">
+    <div id="admin-dialog-content"></div>
+    <form method="dialog" class="dialog-actions"><button>Fechar</button></form>
+  </dialog>
   <div id="feedback" role="status" aria-live="polite"></div>
 </body>
 </html>

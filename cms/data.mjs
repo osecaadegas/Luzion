@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
+import { vendorConfig } from '../assets/site/vendor-config.mjs';
 
 export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
 export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
@@ -25,11 +26,14 @@ async function rows(db, table, columns = '*', order = 'id') {
 export function productFromRow(row, root, leaf, definitions) {
   const data = row.data || {};
   const images = (Array.isArray(data.images) ? data.images : []).flatMap(image => {
+    if(!image || typeof image!=='object') return [];
     const storage = typeof image.storagePath === 'string' && /^[a-f0-9-]+\/display\.webp$/.test(image.storagePath);
     const src = storage ? '/media/' + image.storagePath : safePath(image.src) ? image.src : null;
     const thumbnailSrc = storage && /^[a-f0-9-]+\/thumb\.webp$/.test(image.thumbnailPath) ? '/media/' + image.thumbnailPath : null;
     const scale = Math.round(Math.max(60, Math.min(100, Number(image.scale) || 100)) / 10) * 10;
-    return src && typeof image.alt === 'string' ? [{ src, alt: image.alt, thumbnailSrc, scale }] : [];
+    const position=value=>Math.round(Math.max(0,Math.min(100,Number.isFinite(value)?value:50))/10)*10;
+    return src && typeof image.alt === 'string' ? [{ src, alt: image.alt, thumbnailSrc, scale,
+      crop:image.fit==='cover',x:position(image.x),y:position(image.y) }] : [];
   });
   if (!images.length) images.push({ src: fallbackImage, alt: 'Fotografia indisponível' });
   const price = { mode: row.price_mode, vatIncluded: row.vat_included,
@@ -52,7 +56,8 @@ export function productFromRow(row, root, leaf, definitions) {
     compareKeys: definitions.filter(item => item.comparable && Object.hasOwn(specs,item.key)).map(item=>item.key),
     ...(cards.length ? { cardSpecs: Object.fromEntries(cards) } : {}),
     shortDescription: data.shortDescription || '', description: data.description || '',
-    seoTitle: data.seoTitle || row.name + ' | Luzion', seoDescription: data.seoDescription || data.shortDescription || '',
+    seoTitle: typeof data.seoTitle==='string' && data.seoTitle ? data.seoTitle : row.name + ' | Luzion',
+    seoDescription: typeof data.seoDescription==='string' ? data.seoDescription : typeof data.shortDescription==='string' ? data.shortDescription : '',
     keyFeatures: Array.isArray(data.keyFeatures) ? data.keyFeatures : [],
     applications: Array.isArray(data.applications) ? data.applications : [],
     variants: Array.isArray(data.variants) ? data.variants.filter(variant => variant?.specs) : [],
@@ -94,7 +99,9 @@ export async function loadSite(db) {
   }));
   const publishedProducts = productRows.filter(row => row.status === 'published' && map.has(row.category_id)).sort(order).map(row => {
     const leaf = map.get(row.category_id);
-    const template = leaf.template_id || leaf.root.template_id || leaf.root.id;
+    let current=leaf;
+    while(!current.template_id && map.has(current.parent_id)) current=map.get(current.parent_id);
+    const template = current.template_id || current.id;
     return productFromRow(row, leaf.root, { ...leaf, route: leaf.route.slice(leaf.root.route.length + 1) }, fields.filter(field => field.category_id === template));
   });
   // Root-level products have no subcategory.
@@ -104,11 +111,20 @@ export async function loadSite(db) {
   for (const key of ['name','brand','strapline','streetAddress','postalArea','hours','phone','phoneHref','email','mapCoordinates']) {
     if (typeof stored[key] === 'string') businessValues[key] = stored[key];
   }
+  if(typeof stored.footerNote==='string') businessValues.footerNote=stored.footerNote.slice(0,600);
+  if(typeof stored.whatsapp==='string' && /^\+?[1-9]\d{7,14}$/.test(stored.whatsapp)) businessValues.whatsapp=stored.whatsapp.replace('+','');
+  for(const [key,host] of [['instagram','instagram.com'],['facebook','facebook.com']]) {
+    if(typeof stored[key]!=='string') continue;
+    try {
+      const link=new URL(stored[key]);
+      if(link.protocol==='https:' && !link.username && !link.password && [host,'www.'+host].includes(link.hostname)) businessValues[key]=link.href;
+    } catch { /* Invalid social links are not rendered. */ }
+  }
   if (!/^[\d+ ]+$/.test(businessValues.phoneHref)) businessValues.phoneHref = business.phoneHref;
   if (!/^[^\s:/@]+@[^\s:/@]+$/.test(businessValues.email)) businessValues.email = business.email;
   if (!/^-?[\d.]+,-?[\d.]+$/.test(businessValues.mapCoordinates)) businessValues.mapCoordinates = business.mapCoordinates;
   businessValues.address = businessValues.streetAddress + ', ' + businessValues.postalArea;
-  return { categories, publishedProducts, business: businessValues,
+  return { categories, publishedProducts, business: businessValues, vendors:vendorConfig(stored.integrations),
     mainRoutes: Array.isArray(stored.mainRoutes) ? stored.mainRoutes.filter(item => Array.isArray(item) && safePath(item[0])) : mainRoutes,
     content: Object.fromEntries(pages.map(page => [page.id, page.published])),
     specificationLabels: Object.fromEntries(categories.map(category => [category.id, Object.fromEntries(fields.filter(field => field.category_id === category.id).map(field => [field.key,field.label]))]))

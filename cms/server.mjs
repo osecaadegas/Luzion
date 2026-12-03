@@ -1,9 +1,15 @@
 import { createServer } from 'node:http';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRenderer } from '../scripts/render-site.mjs';
-import { dbClient, loadSite } from './data.mjs';
+import { dbClient, loadSite, productFromRow } from './data.mjs';
+import { business as publicBusiness } from '../data/site.mjs';
+import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './traffic.mjs';
+import { googleReport } from './google-reports.mjs';
+import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
+import { vendorConfig } from '../assets/site/vendor-config.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -28,7 +34,18 @@ if (origin.origin !== PUBLIC_ORIGIN || (origin.protocol !== 'https:' && !['local
 }
 const db = dbClient(url, key);
 const service = secret ? dbClient(url, secret) : null;
+const trafficEnabled = Boolean(service && process.env.LUZION_TRAFFIC_ENABLED === 'true' &&
+  (!preview || process.env.LUZION_TRAFFIC_PREVIEW_ENABLED === 'true'));
 const formConfig = JSON.parse(await readFile(resolve(root,'data/site-config.json'),'utf8'));
+let publicCache, publicLoad;
+async function publicSite() {
+  if (process.env.VERCEL_ENV!=='production') return loadSite(db);
+  if(publicCache?.expires>Date.now()) return publicCache.data;
+  publicLoad ??= loadSite(db).then(data=>{
+    publicCache={data,expires:Date.now()+10000};return data;
+  }).finally(()=>{publicLoad=null;});
+  return publicLoad;
+}
 const mime = { '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8','.png':'image/png','.jpeg':'image/jpeg','.jpg':'image/jpeg','.avif':'image/avif',
   '.webp':'image/webp','.svg':'image/svg+xml','.pdf':'application/pdf','.mp4':'video/mp4','.ico':'image/x-icon' };
@@ -38,18 +55,23 @@ const send = (res, code, body, type = 'text/html; charset=utf-8', headers = {}) 
 };
 const json = (res, code, payload) => send(res,code,JSON.stringify(payload),'application/json; charset=utf-8',{'Cache-Control':'no-store'});
 const rate = new Map();
-function acceptAttempt(ip) {
+const trafficRate = new Map();
+const trafficSalt = randomBytes(32);
+function acceptAttempt(ip, records = rate, limit = 5, ttl = 600000) {
   const now = Date.now();
-  for (const [key, record] of rate) if (record.until <= now) rate.delete(key);
-  if (!rate.has(ip) && rate.size >= 10000) return false;
-  const entry = rate.get(ip) || { count: 0, until: now + 600000 };
+  for (const [key, record] of records) if (record.until <= now) records.delete(key);
+  if (!records.has(ip) && records.size >= 10000) return false;
+  const entry = records.get(ip) || { count: 0, until: now + ttl };
   entry.count++;
-  rate.set(ip,entry);
-  return entry.count <= 5;
+  records.set(ip,entry);
+  return entry.count <= limit;
 }
 async function submit(req,res) {
   if (req.headers.origin !== PUBLIC_ORIGIN) return json(res,403,{success:false,message:'Origem inválida.'});
-  if (!acceptAttempt(req.socket.remoteAddress)) return json(res,429,{success:false,message:'Aguarde antes de repetir o pedido.'});
+  const address=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
+  if (typeof address==='string' && !acceptAttempt(createHmac('sha256',trafficSalt).update(address).digest('hex'))) {
+    return json(res,429,{success:false,message:'Aguarde antes de repetir o pedido.'});
+  }
   const chunks = [];
   let length = 0;
   for await (const chunk of req) {
@@ -79,19 +101,42 @@ async function submit(req,res) {
     if (error) throw error;
     productId = data?.id || null;
   }
+  const code=campaignCode(get('utm_campaign'));
+  let campaign;
+  if(code) {
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+    const {data,error}=await service.from('cms_campaigns').select('id').eq('code',code).lte('starts_on',today)
+      .or('ends_on.is.null,ends_on.gte.'+today).maybeSingle();
+    if(error) console.error('Lead attribution unavailable',error.code);
+    else campaign=data?.id;
+  }
+  const requestId=get('request_id');
+  const advertisingConsent=get('advertising_consent')==='sim';
+  const id=visitId.test(requestId)?requestId:randomUUID();
   const {error} = await service.from('cms_enquiries').insert({
+    id,
+    ...(campaign?{campaign_id:campaign}:{}),
     name,email,message,phone,company,details,product_id:productId,source:get('source_page').slice(0,500) || '/contactos/'
   });
+  if(error?.code==='23505' && visitId.test(requestId)) return json(res,200,{success:true,leadId:id});
   if (error) throw error;
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
-    for (const field of ['email_to','redirect','subject','from_name']) form.delete(field);
+    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent']) form.delete(field);
     try {
       const result = await fetch('https://api.web3forms.com/submit',{method:'POST',body:form,signal:AbortSignal.timeout(5000)});
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');
     } catch { console.error('Web3Forms notification failed'); }
   }
-  return json(res,201,{success:true});
+  if(!preview && metaConversionsConfigured() && advertisingConsent) {
+    try {
+      const {data}=await db.from('cms_settings').select('data').eq('id','business').maybeSingle();
+      const {metaPixel}=vendorConfig(data?.data?.integrations);
+      if(metaPixel && !await sendMetaLead({pixel:metaPixel,id,email,userAgent:String(req.headers['user-agent'] || ''),
+        eventUrl:new URL('/contactos/',PUBLIC_ORIGIN).href})) console.error('Meta conversion not confirmed');
+    } catch {console.error('Meta conversion unavailable');}
+  }
+  return json(res,201,{success:true,leadId:id});
 }
 async function serveFile(res,relative, headers = {}) {
   const file = resolve(root,relative);
@@ -100,18 +145,130 @@ async function serveFile(res,relative, headers = {}) {
   catch (error) { if (error.code === 'ENOENT') return send(res,404,'Não encontrado.'); throw error; }
 }
 
+async function recordTraffic(req,res) {
+  if (!trafficEnabled) return json(res,503,{success:false});
+  const requestOrigin=req.headers.origin;
+  const deploymentOrigin=process.env.VERCEL_URL ? 'https://'+process.env.VERCEL_URL : null;
+  if (!requestOrigin || ![PUBLIC_ORIGIN,deploymentOrigin].includes(requestOrigin) ||
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site']!=='same-origin')) return json(res,403,{success:false});
+  if (req.headers['content-type']?.split(';')[0]!=='application/json') return json(res,415,{success:false});
+  const chunks=[];
+  let length=0;
+  for await (const chunk of req) {
+    length+=chunk.length;
+    if(length>2048) return json(res,413,{success:false});
+    chunks.push(chunk);
+  }
+  let body;
+  try { body=JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { return json(res,400,{success:false}); }
+  const event=trafficEvent(body,req.headers,{vercel:process.env.VERCEL==='1',origin:requestOrigin});
+  if (!event) return send(res,204,'','text/plain',{'Cache-Control':'no-store'});
+  const address=process.env.VERCEL==='1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
+  if (typeof address==='string') {
+    const bucket=createHmac('sha256',trafficSalt).update(address).digest('hex');
+    if(!acceptAttempt(bucket,trafficRate,120,60000)) return json(res,429,{success:false});
+  }
+  const extended=body.eventId ? extendedTrafficEvent(body,event) : null;
+  if(body.eventId && !extended) return json(res,400,{success:false});
+  const {error}=await service.rpc(extended?'cms_ingest_event':'cms_record_visit',extended || event);
+  if(error) {
+    console.error('Traffic recording failed',error.code);
+    return json(res,503,{success:false});
+  }
+  return send(res,204,'','text/plain',{'Cache-Control':'no-store'});
+}
+
+async function readAdminMember(req) {
+  const auth=/^Bearer ([\w.-]+)$/.exec(req.headers.authorization || '');
+  if(!auth) return {status:401};
+  const authenticated=dbClient(url,key,auth[1]);
+  const {data:identity,error}=await authenticated.auth.getUser(auth[1]);
+  if(error || !identity.user) return {status:401};
+  const {data:member}=await authenticated.from('cms_users').select('role').eq('user_id',identity.user.id).eq('enabled',true).maybeSingle();
+  return {status:member?200:403,authenticated,role:member?.role,user:identity.user.id};
+}
+
+async function productPreview(req,res) {
+  const {status,authenticated,role}=await readAdminMember(req);
+  if(!['super','admin','manager'].includes(role)) return json(res,status===401?401:403,{message:'Acesso recusado.'});
+  const chunks=[];
+  let length=0;
+  for await (const chunk of req) {
+    length+=chunk.length;
+    if(length>100000) return json(res,413,{message:'A pré-visualização excede o tamanho permitido.'});
+    chunks.push(chunk);
+  }
+  let draft;
+  try {draft=JSON.parse(Buffer.concat(chunks).toString('utf8'));}
+  catch {return json(res,400,{message:'Dados de pré-visualização inválidos.'});}
+  if(!draft || typeof draft.name!=='string' || typeof draft.category_id!=='string' ||
+    !/^[a-z0-9][a-z0-9-]{0,99}$/.test(draft.slug) || typeof draft.data!=='object' || !draft.data) {
+    return json(res,400,{message:'Indique um nome, uma categoria e um endereço válidos.'});
+  }
+  const [{data:categories,error:categoryError},site]=await Promise.all([
+    authenticated.from('cms_categories').select('id,parent_id,name,slug,template_id').limit(1000),loadSite(db)
+  ]);
+  if(categoryError) throw categoryError;
+  const map=new Map(categories.map(item=>[item.id,item]));
+  const category=map.get(draft.category_id);
+  if(!category) return json(res,400,{message:'Selecione uma categoria existente.'});
+  let root=category, template=category.template_id, route='';
+  while(map.has(root.parent_id)) {
+    route=root.slug+(route?'/'+route:'');
+    root=map.get(root.parent_id);
+    template ||= root.template_id;
+  }
+  const {data:definitions,error:definitionError}=await authenticated.from('cms_specifications').select().eq('category_id',template || root.id);
+  if(definitionError) throw definitionError;
+  if(!site.categories.some(item=>item.id===root.id)) {
+    site.categories.push({id:root.id,slug:root.slug,name:root.name,description:'',subcategories:[]});
+  }
+  const product=productFromRow(draft,root,{...category,route},definitions);
+  await Promise.all(product.images.slice(0,20).map(async image=>{
+    if(!image.src.startsWith('/media/')) return;
+    const {data}=await authenticated.storage.from('luzion-derivatives').createSignedUrl(image.src.slice('/media/'.length),180);
+    if(data?.signedUrl) image.src=data.signedUrl;
+  }));
+  product.mainImage=product.images[0].src;
+  const renderer=createRenderer({...site,dynamic:true});
+  return send(res,200,renderer.productPage(product),'text/html; charset=utf-8',{'Cache-Control':'no-store','X-Robots-Tag':'noindex,nofollow'});
+}
+
+async function reportIntegration(req,res,provider) {
+  const {status,role,user}=await readAdminMember(req);
+  if(!['super','admin','manager','analyst'].includes(role)) return json(res,status===401?401:403,{message:'Acesso recusado.'});
+  if(provider!=='status' && !acceptAttempt('report:'+user,rate,30,60000)) return json(res,429,{message:'Aguarde antes de repetir a verificação.'});
+  try {
+    const report=await googleReport(provider);
+    if(provider==='status') {
+      const {data}=await db.from('cms_settings').select('data').eq('id','business').maybeSingle();
+      report.tags=vendorConfig(data?.data?.integrations);
+      report.metaConversions=Boolean(report.tags.metaPixel && metaConversionsConfigured());
+    }
+    return json(res,200,report);
+  }
+  catch(error) {return json(res,502,{message:error.message});}
+}
+
 export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
+    if (req.method === 'POST' && path === '/api/traffic') return await recordTraffic(req,res);
+    if (req.method === 'POST' && path === '/admin/product-preview') return await productPreview(req,res);
     if (req.method === 'POST' && path === '/api/enquiries') {
       if (!service) return json(res,503,{success:false,message:'O envio de pedidos está desativado neste ambiente.'});
       return await submit(req,res);
     }
     if (req.method !== 'GET') return send(res,405,'Método indisponível.');
     const adminHeaders = { 'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store','X-Frame-Options':'DENY' };
-    if (path === '/admin/config.json') return json(res,200,{url,key});
+    if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain});
+    const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);
+    if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
+    if (path === '/admin/admin.analytics.mjs') return await serveFile(res,'cms/admin.analytics.mjs',adminHeaders);
+    if (path === '/admin/admin.commerce.mjs') return await serveFile(res,'cms/admin.commerce.mjs',adminHeaders);
     if (path === '/admin/admin.css') return await serveFile(res,'cms/admin.css',adminHeaders);
     if (path === '/admin/supabase.js') return await serveFile(res,'node_modules/@supabase/supabase-js/dist/umd/supabase.js',adminHeaders);
     if (/^\/media\/[a-f0-9-]+\/(?:display|thumb)\.webp$/.test(path)) {
@@ -124,11 +281,19 @@ export async function handleRequest(req,res,rewrittenPath) {
       return await serveFile(res,decoded.slice(1));
     }
     if (path === '/robots.txt') return send(res,200,preview ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nDisallow: /admin\nSitemap: ' + PUBLIC_ORIGIN + '/sitemap.xml\n','text/plain; charset=utf-8');
-    const config = await loadSite(db);
-    if (preview || process.env.PUBLIC_ORIGIN) config.business.domain = PUBLIC_ORIGIN;
-    const renderer = createRenderer({...config,enquiryEndpoint:service || preview ? '/api/enquiries' : null,dynamic:true});
+    const config = await publicSite();
+    const business=preview || process.env.PUBLIC_ORIGIN?{...config.business,domain:PUBLIC_ORIGIN}:config.business;
+    const vendors=preview?{}:{...config.vendors,
+      ...(config.vendors.metaPixel && metaConversionsConfigured() && service?{metaConversions:true}:{})};
+    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true});
     if (path === '/sitemap.xml') return send(res,200,renderer.sitemapFor(await renderer.getPages()).sitemap,'application/xml; charset=utf-8');
     const pages = renderer.routes();
+    const oldProduct=/^\/produtos\/([a-z0-9-]{1,100})\/?$/.exec(path);
+    if(oldProduct && !pages.has(path) && !pages.has(path+'/')) {
+      const {data:redirect}=await db.from('cms_product_redirects').select('product_id').eq('slug',oldProduct[1]).maybeSingle();
+      const published=config.publishedProducts.find(product=>product.id===redirect?.product_id);
+      if(published) {res.writeHead(308,{Location:'/produtos/'+published.slug+'/'});return res.end();}
+    }
     if (!path.endsWith('/') && !path.startsWith('//') && pages.has(path+'/')) { res.writeHead(308,{Location:path+'/'}); return res.end(); }
     return send(res,pages.has(path)?200:404,await (pages.get(path) || renderer.notFoundPage)(),'text/html; charset=utf-8',{'Cache-Control':'no-cache'});
   } catch (error) {

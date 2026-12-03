@@ -2,11 +2,171 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { runInNewContext } from 'node:vm';
+import { Readable } from 'node:stream';
 import { PGlite } from '@electric-sql/pglite';
 import { createRenderer } from '../scripts/render-site.mjs';
 import { loadSite } from '../cms/data.mjs';
+import { analyticsPeriod, summariseEnquiries } from '../cms/admin.analytics.mjs';
+import { trafficEvent } from '../cms/traffic.mjs';
 
-test('CMS migration, repeated import, role isolation and dynamic publication', async () => {
+test('traffic records approximate provider geography, device type and only the origin host', () => {
+  const body={id:'399c4728-b82e-4e8c-ac35-51d6b27dc94a',path:'/produtos/vespy/',source:'www.google.com'};
+  const headers={'user-agent':'Mozilla/5.0 (Android 13; Mobile)','x-vercel-ip-country':'PT',
+    'x-vercel-ip-country-region':'03','x-vercel-ip-city':'Vila%20Nova'};
+  const origin='https://luzion.pt';
+  assert.deepEqual(trafficEvent(body,headers,{vercel:true,origin}),{
+    p_id:body.id,p_path:body.path,p_source:'google.com',p_country:'PT',p_region:'03',p_city:'Vila Nova',p_device:'mobile'
+  });
+  assert.equal(trafficEvent(body,{...headers,'user-agent':'Mozilla/5.0 (iPad)'},{origin}).p_device,'tablet');
+  assert.equal(trafficEvent(body,headers,{origin}).p_country,null);
+  assert.equal(trafficEvent({...body,source:'www.luzion.pt'},headers,{origin}).p_source,null);
+  assert.equal(trafficEvent({...body,path:'/admin/'},headers,{origin}),null);
+  assert.equal(trafficEvent({...body,path:'/contactos/?email=a'},headers,{origin}),null);
+  assert.equal(trafficEvent(body,{'user-agent':'Googlebot'},{origin}),null);
+});
+
+test('public analytics requires consent and clears the visit when consent is withdrawn', async () => {
+  const script=await readFile(new URL('../assets/site/traffic.js',import.meta.url),'utf8');
+  const handlers=new Map();
+  const storage=()=>{
+    const values=new Map();
+    return {getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key),values};
+  };
+  const localStorage=storage(), sessionStorage=storage();
+  const control=name=>({addEventListener:(type,fn)=>handlers.set(name+type,fn),setAttribute(){},focus(){}});
+  const panel={dataset:{trafficPage:'/produtos/vespy/'},contains:()=>false,querySelector:control};
+  const settings=control('settings');
+  const requests=[];
+  runInNewContext(script,{
+    window:{localStorage,sessionStorage,addEventListener(){}},
+    document:{
+      visibilityState:'visible', referrer:'https://google.com/search?q=informacao',
+      querySelector:selector=>selector==='[data-traffic-page]'?panel:settings,
+      addEventListener:(type,fn)=>handlers.set(type,fn)
+    },
+    location:{origin:'https://luzion.pt',search:''},URL,URLSearchParams,crypto:{randomUUID:()=> '399c4728-b82e-4e8c-ac35-51d6b27dc94a'},
+    fetch:(path,options)=>{requests.push([path,JSON.parse(options.body)]);return Promise.resolve({ok:true});}
+  });
+  assert.equal(panel.hidden,false);
+  assert.equal(requests.length,0);
+  assert.equal(sessionStorage.values.size,0);
+  handlers.get('[data-traffic-accept]click')();
+  assert.equal(panel.hidden,true);
+  const id='399c4728-b82e-4e8c-ac35-51d6b27dc94a';
+  assert.deepEqual(requests,[['/api/traffic',{id,path:'/produtos/vespy/',source:'google.com',visitor:id,eventId:id,
+    event:'page_view',page:'/produtos/vespy/',attribution:{}}]]);
+  handlers.get('settingsclick')();
+  handlers.get('[data-traffic-reject]click')();
+  handlers.get('visibilitychange')();
+  assert.equal(requests.length,1);
+  assert.equal(sessionStorage.values.size,0);
+});
+
+test('commercial analytics groups requests by Lisbon date, current stage and product', () => {
+  const period = analyticsPeriod(7, new Date('2026-07-14T01:00:00Z'));
+  const result = summariseEnquiries([
+    { created_at: '2026-07-07T22:59:59Z', status: 'new', product_id: 'outside' },
+    { created_at: '2026-07-07T23:00:00Z', status: 'new', product_id: 'microcar' },
+    { created_at: '2026-07-14T00:55:00Z', status: 'won', product_id: 'microcar' },
+    { created_at: '2026-07-14T01:00:00Z', status: 'proposal', product_id: null },
+    { created_at: '2026-07-14T01:00:01Z', status: 'new', product_id: 'future' }
+  ], period);
+  assert.equal(period.start, '2026-07-08');
+  assert.equal(period.end, '2026-07-14');
+  assert.equal(result.total, 3);
+  assert.deepEqual(result.intervals.map(item => item.count), [1, 0, 0, 0, 0, 0, 2]);
+  assert.deepEqual(Object.fromEntries(result.stages), { new: 1, won: 1, proposal: 1 });
+  assert.deepEqual([...result.products], [['microcar', 2], [null, 1]]);
+});
+
+test('commercial analytics includes today and groups empty 30- and 90-day periods without inventing totals', () => {
+  const now = new Date('2026-01-02T00:30:00Z');
+  for (const days of [30, 90]) {
+    const period = analyticsPeriod(days, now);
+    const summary = summariseEnquiries([], period);
+    assert.equal(period.end, '2026-01-02');
+    assert.equal(summary.intervals.length, 6);
+    assert.equal(summary.total, 0);
+    assert.ok(summary.intervals.every(item => item.count === 0));
+  }
+});
+
+async function isolatedCmsHttp(t,db) {
+  const origin='https://luzion-qa.invalid';
+  const database='https://supabase-qa.invalid';
+  const env={PUBLIC_ORIGIN:origin,SUPABASE_URL:database,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_qa',
+    SUPABASE_SERVICE_ROLE_KEY:'isolated-service',WEB3FORMS_NOTIFY:'false',LUZION_TRAFFIC_ENABLED:'true',
+    LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0'};
+  const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
+  Object.assign(process.env,env);
+  t.after(()=>{for(const [key,value] of Object.entries(saved)) {
+    if(value===undefined) delete process.env[key];else process.env[key]=value;
+  }});
+  const relations=new Set(['cms_categories','cms_products','cms_specifications','cms_settings','cms_pages']);
+  const eventKeys=['p_event_id','p_event','p_id','p_visitor','p_entry','p_path','p_source','p_country','p_region','p_city',
+    'p_device','p_attribution','p_product','p_category'];
+  const reply=(body,status=200)=>Response.json(body,{status});
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    const request=new Request(url,options);
+    const target=new URL(request.url);
+    assert.equal(target.origin,database,'unexpected external request during isolated QA');
+    const table=target.pathname.split('/').at(-1);
+    const credential=request.headers.get('authorization');
+    const service=credential==='Bearer isolated-service';
+    const run=fn=>db.transaction(async tx=>{
+      await tx.exec(service?'set local role service_role':'set local role anon');
+      return fn(tx);
+    });
+    const eq=key=>target.searchParams.get(key)?.slice(3);
+    try {
+      if(table==='cms_products' && target.searchParams.has('slug') && !service) {
+        return reply((await run(tx=>tx.query('select id from public.cms_products where slug=$1',[eq('slug')]))).rows);
+      }
+      if(table==='cms_campaigns' && service) {
+        return reply((await run(tx=>tx.query('select id from public.cms_campaigns where code=$1 and starts_on <= current_date and (ends_on is null or ends_on >= current_date)',[eq('code')]))).rows);
+      }
+      if(table==='cms_enquiries' && service && request.method==='POST') {
+        const row=await request.json();
+        await run(tx=>tx.query(`insert into public.cms_enquiries (id,name,email,message,phone,company,details,product_id,source,campaign_id)
+          values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [row.id,row.name,row.email,row.message,row.phone,row.company,row.details,row.product_id,row.source,row.campaign_id || null]));
+        return new Response(null,{status:201});
+      }
+      if(table==='cms_ingest_event' && service && request.method==='POST') {
+        const row=await request.json();
+        await run(tx=>tx.query('select public.cms_ingest_event('+eventKeys.map((_,index)=>'$'+(index+1)).join(',')+')',
+          eventKeys.map(key=>row[key])));
+        return new Response(null,{status:204});
+      }
+      if(table==='cms_product_redirects' && !service) {
+        return reply((await run(tx=>tx.query('select product_id from public.cms_product_redirects where slug=$1',[eq('slug')]))).rows);
+      }
+      if(relations.has(table) && request.method==='GET' && !service) {
+        const columns=table==='cms_pages'?'id,title,published':'*';
+        const order=table==='cms_specifications'?'category_id,key':'id';
+        return reply((await run(tx=>tx.query('select '+columns+' from public.'+table+' order by '+order))).rows);
+      }
+    } catch (error) {
+      if (!error.code) throw error;
+      return reply({code:error.code,message:error.message},error.code==='23505'?409:400);
+    }
+    assert.fail('Unexpected test transport request '+target.pathname);
+  });
+  const {default:handler}=await import('../api/cms.mjs');
+  return async (url,{method='GET',body='',headers={}}={})=>{
+    const request=Readable.from(body ? [Buffer.from(body)] : []);
+    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:url.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
+    let response;
+    await handler(request,{
+      writeHead(status,values){response={status,headers:values};},
+      end(value){response.body=String(value ?? '');}
+    });
+    return response;
+  };
+}
+
+test('CMS migration, role isolation and website enquiry through to sale and reporting', async t => {
   const db = new PGlite();
   try {
     await db.exec(`
@@ -27,16 +187,129 @@ test('CMS migration, repeated import, role isolation and dynamic publication', a
       grant select,insert on storage.objects to anon,authenticated;
     `);
     await db.exec(await readFile(new URL('../supabase/migrations/20261202193511_luzion_cms.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261202231000_luzion_traffic.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261203100000_luzion_commerce.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261203101000_luzion_business_intelligence.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261203102000_luzion_catalogue_workflows.sql',import.meta.url),'utf8'));
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
     assert.equal(count,12);
     const admin='00000000-0000-0000-0000-000000000001';
     const outsider='00000000-0000-0000-0000-000000000002';
-    await db.exec(`insert into auth.users values ('${admin}'),('${outsider}'); insert into public.cms_users values ('${admin}','admin',true)`);
+    const analyst='00000000-0000-0000-0000-000000000003';
+    const agent='00000000-0000-0000-0000-000000000004';
+    await db.exec(`insert into auth.users values ('${admin}'),('${outsider}'),('${analyst}'),('${agent}');
+      insert into public.cms_users(user_id,role,enabled) values ('${admin}','admin',true),('${analyst}','analyst',true),('${agent}','commercial',true)`);
+    const visitArgs=['399c4728-b82e-4e8c-ac35-51d6b27dc94a','/produtos/vespy/','google.com','PT','03','Braga','mobile'];
+    const recorder='select public.cms_record_visit($1,$2,$3,$4,$5,$6,$7)';
+    await db.exec('set role service_role');
+    await db.query(recorder,visitArgs);
+    await db.query(recorder,[visitArgs[0],'/contactos/',null,null,null,null,'desktop']);
+    await db.exec('set role anon');
+    await assert.rejects(db.query(recorder,visitArgs),/permission denied/);
+    await assert.rejects(db.exec('select * from public.cms_traffic_visits'),/permission denied/);
     await db.exec(`set role authenticated; set request.jwt.claim.sub='${outsider}'`);
+    assert.equal((await db.query('select * from public.cms_traffic_visits')).rows.length,0);
+    await assert.rejects(db.exec('select public.cms_traffic_report(7,0,null)'),/Permission denied/);
     assert.equal((await db.query("select id from public.cms_products where status='draft'")).rows.length,0);
     await assert.rejects(db.exec("insert into public.cms_categories(id,slug,name) values ('blocked','blocked','Bloqueado')"),/row-level security/);
+    await db.exec(`set request.jwt.claim.sub='${admin}'`);
+    await assert.rejects(db.query(recorder,visitArgs),/permission denied/);
+    const {report}=(await db.query("select public.cms_traffic_report(7,0,'mobile') as report")).rows[0];
+    assert.equal(report.total,1);
+    assert.equal(report.pageViews,2);
+    assert.equal(report.daily.length,7);
+    assert.equal(report.visits[0].entry_path,'/produtos/vespy/');
+    assert.equal(report.locations[0].city,'Braga');
+    assert.equal(report.origins[0].label,'google.com');
+    assert.equal(Object.hasOwn(report.visits[0],'visit_id'),false);
+    assert.equal((await db.query("select public.cms_traffic_report(7,0,'desktop') as report")).rows[0].report.total,0);
+    assert.equal((await db.query("select public.cms_traffic_report(7,1,null) as report")).rows[0].report.visits.length,0);
+    const http=await isolatedCmsHttp(t,db);
+    const scooter=(await db.query("update public.cms_products set status='draft' where id='raider-s4' returning *")).rows[0];
+    assert.equal((await http('/produtos/raider-s4/')).status,404);
+    await db.query('select public.cms_save_product_form($1,$2,$3)',[{...scooter,status:'published',stock_quantity:3},scooter.updated_at,500]);
+    const liveScooter=await http('/produtos/raider-s4/');
+    assert.equal(liveScooter.status,200);
+    assert.match(liveScooter.body,/Raider S4/);
+    const stockBefore=(await db.query("select stock_quantity from public.cms_products where id='raider-s4'")).rows[0].stock_quantity;
+    assert.equal(stockBefore,3);
+    const campaign=(await db.query("insert into public.cms_campaigns(name,code,channel,starts_on) values('Campanha de teste','teste','paid',current_date-1) returning id")).rows[0].id;
+    const requestId='4a18c731-583b-4c13-82f6-96bd6bd7f7e5';
+    const form=new URLSearchParams({nome:'Contacto de teste',email:'teste@example.invalid',telefone:'910000000',
+      produto:'raider-s4',mensagem:'Pedido de validação',tipo_pedido:'test-drive',privacidade_confirmada:'sim',
+      request_id:requestId,source_page:'/produtos/raider-s4/',utm_campaign:'teste'});
+    const options={method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:form.toString()};
+    assert.equal((await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://outside.invalid'}})).status,403);
+    const accepted=await http('/api/enquiries',options);
+    assert.equal(accepted.status,201);
+    const {leadId:lead}=JSON.parse(accepted.body);
+    assert.equal(lead,requestId);
+    const retry=await http('/api/enquiries',options);
+    assert.equal(retry.status,200);
+    assert.equal(JSON.parse(retry.body).leadId,lead);
+    const stored=await db.query('select id,campaign_id,product_id,source,details from public.cms_enquiries');
+    assert.equal(stored.rows.length,1);
+    assert.equal(stored.rows[0].campaign_id,campaign);
+    assert.equal(stored.rows[0].product_id,'raider-s4');
+    assert.equal(stored.rows[0].details.tipo_pedido,'test-drive');
+    await db.query("update public.cms_enquiries set status='qualified' where id=$1",[lead]);
+    const reservation=(await db.query("select public.cms_reserve_stock('raider-s4',2,$1) as id",[lead])).rows[0].id;
+    await assert.rejects(db.exec("update public.cms_products set stock_quantity=1 where id='raider-s4'"),/unidades reservadas/);
+    const saleArgs=['5a009953-3c36-4425-a25e-a811b033383f','raider-s4',lead,null,reservation];
+    const register="select public.cms_register_sale($1,$2,$3,$4,$5,(now() at time zone 'Europe/Lisbon')::date,2,1000,100,23,500,40,'pending')";
+    await db.query(register,saleArgs);
+    await db.query(register,saleArgs);
+    assert.equal((await db.query("select stock_quantity from public.cms_products where id='raider-s4'")).rows[0].stock_quantity,1);
+    assert.deepEqual((await db.query("select net_revenue::int,vat_amount::int,gross_profit::int from public.cms_sales")).rows,
+      [{net_revenue:1900,vat_amount:437,gross_profit:860}]);
+    assert.equal((await db.query('select status from public.cms_reservations')).rows[0].status,'consumed');
+    assert.equal((await db.query('select status from public.cms_enquiries')).rows[0].status,'won');
+    const visit='cc7db4fe-af4f-4fdb-b8be-004a9234fb39';
+    const visitor='8cf02cb3-b0e6-4086-b6b1-38aecb847eb9';
+    const event=(name,eventId)=>http('/api/traffic',{method:'POST',headers:{'content-type':'application/json','user-agent':'Mozilla/5.0 (Android; Mobile)'},
+      body:JSON.stringify({id:visit,visitor,eventId,event:name,path:'/',page:'/produtos/raider-s4/',source:'google.com',product:'raider-s4',attribution:{utm_campaign:'teste'}})});
+    const pageEvent='f9548ee2-d35d-41c5-8ac9-50b1ab514e4a';
+    assert.equal((await event('page_view',pageEvent)).status,204);
+    assert.equal((await event('page_view',pageEvent)).status,204);
+    assert.equal((await event('product_view','b7953ef7-d5ef-4e31-b980-cb332d8b63ad')).status,204);
+    const reportQuery="select public.cms_business_report((now() at time zone 'Europe/Lisbon')::date-1,(now() at time zone 'Europe/Lisbon')::date,null) as bi";
+    const {bi}=(await db.query(reportQuery)).rows[0];
+    assert.equal(bi.visitors,1);
+    assert.equal(bi.sessions,1);
+    assert.equal(bi.pageViews,1);
+    assert.equal(bi.productViews,1);
+    assert.equal(bi.leads,1);
+    assert.equal(bi.qualified,1);
+    assert.equal(bi.testDrives,1);
+    assert.equal(bi.sales,1);
+    assert.equal(bi.revenue,1900);
+    assert.equal(bi.profit,860);
+    assert.equal(bi.linkedLeadsSold,1);
+    assert.equal(bi.campaigns[0].revenue,1900);
+    const productsReport=await db.query("select public.cms_catalogue_metrics(array['raider-s4']) as metric");
+    assert.deepEqual(productsReport.rows[0].metric.products,[{id:'raider-s4',views:1,leads:1}]);
+    const productsView=await db.query("select public.cms_find_products('Raider',null,'published','available','name',0) as listing");
+    assert.equal(productsView.rows[0].listing.total,1);
+    assert.equal(productsView.rows[0].listing.items[0].id,'raider-s4');
+    const crm=await db.query("select public.cms_search_leads('teste','won',0,false) as listing");
+    assert.equal(crm.rows[0].listing.total,1);
+    await assert.rejects(db.exec("select public.cms_adjust_inventory('raider-s4',3,2,1,400)"),/foi alterado/);
+    await db.exec("select public.cms_adjust_inventory('raider-s4',1,4,1,400)");
+    await assert.rejects(db.exec("select public.cms_register_sale('ab7f1385-5f28-424b-9a7d-b11fd4261c74','raider-s4',null,null,null,current_date,100,1000,0,23,null,0,'paid')"),/Stock disponível insuficiente/);
+    assert.equal((await db.query("select stock_quantity from public.cms_products where id='raider-s4'")).rows[0].stock_quantity,4);
+    await db.exec(`set request.jwt.claim.sub='${agent}'`);
+    assert.equal((await db.query("select public.cms_search_leads(null,null,0,false) as report")).rows[0].report.total,0);
+    await assert.rejects(db.query("insert into public.cms_enquiries(name,phone,source,message,assigned_to) values ('Intruso','910000000','telefone','Teste',$1)",[admin]),/row-level security/);
+    await db.exec(`set request.jwt.claim.sub='${analyst}'`);
+    assert.equal((await db.query(reportQuery)).rows[0].bi.revenue,1900);
+    assert.equal((await db.query('select * from public.cms_sales')).rows.length,0);
+    assert.equal((await db.query('select * from public.cms_product_operations')).rows.length,0);
+    assert.equal((await db.query('select * from public.cms_enquiries')).rows.length,0);
+    await db.exec(`set request.jwt.claim.sub='${outsider}'`);
+    await assert.rejects(db.query(reportQuery),/Acesso recusado/);
+    assert.equal((await db.query('select * from public.cms_sales')).rows.length,0);
     await db.exec(`set request.jwt.claim.sub='${admin}'`);
     await db.exec(`
       insert into public.cms_categories(id,slug,name,status,homepage) values ('nova','nova','Nova categoria','published',true);
@@ -50,6 +323,27 @@ test('CMS migration, repeated import, role isolation and dynamic publication', a
         ('luzion-derivatives','ba5eba11/display.webp'),('luzion-derivatives','ba5eba11/thumb.webp'),('luzion-originals','ba5eba11/original.webp');
       update public.cms_products set data=data || '{"images":[{"storagePath":"ba5eba11/display.webp","thumbnailPath":"ba5eba11/thumb.webp","alt":"Veículo"}]}' where id='produto-cms';
     `);
+    const before=(await db.query("select * from public.cms_products where id='produto-cms'")).rows[0];
+    await assert.rejects(db.query('select public.cms_save_product_form($1,$2,$3)',[{...before,slug:'produto-novo'},before.updated_at,-1]),/check constraint/);
+    assert.equal((await db.query("select slug from public.cms_products where id='produto-cms'")).rows[0].slug,'produto-cms');
+    await db.query('select public.cms_save_product_form($1,$2,$3)',[{...before,slug:'produto-novo'},before.updated_at,100]);
+    const published=await http('/produtos/produto-novo/');
+    assert.equal(published.status,200);
+    assert.match(published.body,/Veículo CMS/);
+    assert.match(published.body,/1\.234 €/);
+    const oldAddress=await http('/produtos/produto-cms/');
+    assert.equal(oldAddress.status,308);
+    assert.equal(oldAddress.headers.Location,'/produtos/produto-novo/');
+    assert.equal((await http('/admin/integrations/status')).status,401);
+    assert.equal((await http('/admin/product-preview',{method:'POST'})).status,401);
+    await db.exec("set role anon");
+    assert.deepEqual((await db.query("select slug,product_id from public.cms_product_redirects")).rows,
+      [{slug:'produto-cms',product_id:'produto-cms'}]);
+    await assert.rejects(db.query('select * from public.cms_product_operations'),{code:'42501'});
+    await db.exec(`set role authenticated; set request.jwt.claim.sub='${admin}'`);
+    await db.exec("update public.cms_products set slug='produto-cms' where id='produto-cms'");
+    const draft=(await db.query("select updated_at from public.cms_products where id='luzion-jiaji-l6e'")).rows[0].updated_at;
+    await db.query("select public.cms_remove_draft('luzion-jiaji-l6e',$1)",[draft]);
     await assert.rejects(db.exec("update public.cms_categories set parent_id='neta' where id='nova'"),/ascendente/);
     await db.exec("set role anon; reset request.jwt.claim.sub");
     await assert.rejects(db.exec("select * from public.cms_enquiries"),/permission denied/);
@@ -63,20 +357,27 @@ test('CMS migration, repeated import, role isolation and dynamic publication', a
           return {data:result.rows,error:null};
         }};
     }};
-    const renderer=createRenderer({...await loadSite(adapter),dynamic:true,enquiryEndpoint:'/api/enquiries'});
+    const renderer=createRenderer({...await loadSite(adapter),dynamic:true,enquiryEndpoint:'/api/enquiries',trafficEnabled:true});
     const pages=await renderer.getPages();
     assert.match(pages.get('/produtos/produto-cms/'),/1\.234 €/);
     assert.match(pages.get('/nova/filha/neta/'),/Veículo CMS/);
     assert.match(pages.get('/nova/filha/'),/Veículo CMS/);
     assert.match(pages.get('/'),/Nova categoria/);
     assert.match(pages.get('/contactos/'),/action="\/api\/enquiries"/);
+    assert.match(pages.get('/contactos/'),/data-traffic-page="\/contactos\/"[^>]*hidden/);
+    assert.doesNotMatch(pages.get('/404.html'),/site\/traffic\.js/);
     assert.ok(!pages.has('/produtos/luzion-jiaji-l6e/'));
     await db.exec("reset role; update public.cms_products set price=1675 where id='produto-cms'; set role anon");
     const updated=await createRenderer({...await loadSite(adapter),dynamic:true}).getPages();
     assert.match(updated.get('/produtos/produto-cms/'),/1\.675 €/);
+    assert.doesNotMatch(updated.get('/'),/site\/traffic\.js/);
     await db.exec("reset role; update public.cms_categories set status='archived' where id='nova'; set role anon");
     const archived=await createRenderer({...await loadSite(adapter),dynamic:true}).getPages();
     assert.ok(!archived.has('/produtos/produto-cms/'));
     assert.equal((await db.query('select name from storage.objects')).rows.length,0);
+    await db.exec(`reset role; update public.cms_users set enabled=false where user_id='${admin}'; set role authenticated; set request.jwt.claim.sub='${admin}'`);
+    await assert.rejects(db.exec('select public.cms_traffic_report(7,0,null)'),/Permission denied/);
+    assert.equal((await db.query("select id from public.cms_products where status='draft'")).rows.length,0);
+    await assert.rejects(db.exec("insert into public.cms_categories(id,slug,name) values ('revoked','revoked','Sem acesso')"),/row-level security/);
   } finally {await db.close();}
 });

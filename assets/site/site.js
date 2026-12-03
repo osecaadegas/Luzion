@@ -1,4 +1,5 @@
 const embedded = document.querySelector('#catalogue-state');
+const track = (name, context = {}) => document.dispatchEvent(new CustomEvent('luzion:analytics',{detail:{name,...context}}));
 const {categories,publishedProducts,specificationLabels} = embedded
   ? JSON.parse(embedded.textContent)
   : await import('../../data/catalogue.mjs');
@@ -77,7 +78,7 @@ function filterInput(panel, key, label, options) {
   if (options) for (const [value,name] of options) input.add(new Option(name,value));
   else { input.type = 'number'; input.min = '0'; }
   input.value = new URLSearchParams(location.search).get(key) || '';
-  input.addEventListener('change', () => { saveFilterState(); updateResults(); });
+  input.addEventListener('change', () => { saveFilterState(); updateResults(); track('product_filter',{category:filter?.value || search?.dataset.category}); });
   wrapper.append(input);
   panel.append(wrapper);
   return input;
@@ -160,8 +161,12 @@ if (embedded && search && cards.length) {
   panel.after(technicalPanel);
   buildTechnicalFilters();
 }
-search?.addEventListener('input', () => {saveFilterState(); updateResults();});
-filter?.addEventListener('change', () => {saveFilterState(true); buildTechnicalFilters(); updateResults();});
+let searchTimer;
+search?.addEventListener('input', () => {
+  saveFilterState(); updateResults(); clearTimeout(searchTimer);
+  if (search.value.trim()) searchTimer=setTimeout(()=>track('product_search'),400);
+});
+filter?.addEventListener('change', () => {saveFilterState(true); buildTechnicalFilters(); updateResults();track('product_filter',{category:filter.value});});
 if (cards.length) updateResults();
 
 // Compare products only when they share a product family, including secondary listings.
@@ -206,6 +211,8 @@ if (gallery) {
     if (!selected || !mainImage) return;
     mainImage.src = selected.src;
     mainImage.alt = selected.alt;
+    mainImage.style.objectFit = selected.style.objectFit;
+    mainImage.style.objectPosition = selected.style.objectPosition;
     if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
     if (position) position.textContent = `${Number(thumbnail.dataset.galleryIndex) + 1} de ${thumbnails.length} fotografias`;
@@ -231,6 +238,8 @@ if (form) {
   const type = form.querySelector('#form-type');
   const product = form.querySelector('#form-product');
   const categorySelect = form.querySelector('#form-category-select');
+  const enquiryContext = () => ({product:product.value,category:categorySelect.value});
+  form.addEventListener('input',()=>track('contact_form_started',enquiryContext()),{once:true});
   const selectedType = params.get('tipo');
   const selectedProduct = publishedProducts.find(item => item.slug === params.get('produto'));
   const selectedCategory = categories.find(item => item.id === params.get('categoria'));
@@ -270,6 +279,7 @@ if (form) {
     } catch (error) { output.textContent = error.message; }
   });
   const required = [['form-name', 'error-name'], ['form-email', 'error-email'], ['form-type', 'error-type'], ['form-message', 'error-message']];
+  let requestId;
   const validate = () => {
     let first = null;
     for (const [id, errorId] of required) {
@@ -294,7 +304,17 @@ if (form) {
     const button = form.querySelector('.submit-button'); const status = form.querySelector('#form-status');
     button.disabled = true; button.textContent = 'A enviar…'; status.textContent = '';
     try {
-      await submitEnquiry(form.action, new FormData(form));
+      const payload=new FormData(form);
+      if(new URL(form.action).pathname==='/api/enquiries' && globalThis.crypto?.randomUUID) {
+        requestId ??= crypto.randomUUID();
+        payload.set('request_id',requestId);
+      }
+      const confirmation=await submitEnquiry(form.action,payload);
+      if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
+      requestId=null;
+      track('contact_form_submitted',enquiryContext());
+      if(type.value==='financiamento') track('financing_requested',enquiryContext());
+      if(type.value==='test-drive') track('test_drive_requested',enquiryContext());
       status.textContent = 'Pedido recebido. A equipa entrará em contacto consigo.';
       form.reset(); updateContext();
     } catch (error) { status.textContent = `Não foi possível enviar o pedido: ${error.message}`; }

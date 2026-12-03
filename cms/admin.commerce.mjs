@@ -1,0 +1,501 @@
+import { analyticsPeriod } from './admin.analytics.mjs';
+
+const money=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
+const count=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1});
+const percent=new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1});
+const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'});
+const shortDay=new Intl.DateTimeFormat('pt-PT',{timeZone:'UTC',day:'numeric',month:'short'});
+const shortLisbonDay=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',day:'numeric',month:'short'});
+const channels={paid:'Publicidade paga',social:'Redes sociais',partner:'Parceiro ou influenciador',email:'Email',organic:'Pesquisa orgânica',other:'Outro'};
+const devices={mobile:'Telemóvel',desktop:'Computador',tablet:'Tablet',unknown:'Desconhecido'};
+const countries=new Intl.DisplayNames('pt-PT',{type:'region'});
+const payments={pending:'Pendente',partial:'Parcial',paid:'Pago'};
+const stockStates={active:'Ativa',released:'Libertada',consumed:'Usada em venda'};
+const amount=value=>value==null?'—':money.format(value);
+const numeric=value=>value==null?'—':count.format(value);
+const today=()=>day.format(new Date());
+const dateText=value=>value?(value.length===10?shortDay:shortLisbonDay).format(new Date(value)):'—';
+
+export function createCommerce(ui) {
+  const {db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,text,number,
+    slugify,validatedSlug,downloadCsv,memberId}=ui;
+  const select=(table,columns)=>db.from(table).select(columns);
+  const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
+  const productOptions=()=>query(select('cms_products','id,name,stock_quantity').order('name').limit(1000));
+  const campaignOptions=()=>query(select('cms_campaigns','id,name').order('name').limit(500));
+
+  function labelledValues(parent, items) {
+    const list=element('dl',null,parent);
+    list.className='analytics-breakdown';
+    for (const [label,value] of items) {element('dt',label,list);element('dd',value,list);}
+    return list;
+  }
+
+  function toolbar(parent=main) {
+    const bar=element('div',null,parent);
+    bar.className='actions';
+    return bar;
+  }
+
+  function section(title,parent=main) {
+    const node=element('section',null,parent);
+    node.className='panel';
+    element('h2',title,node);
+    return node;
+  }
+
+  function pricedField(parent,label,value,step='.01') {
+    const input=field(parent,label,value,'number');
+    input.step=step; input.min='0';
+    return input;
+  }
+
+  function renderPages(parent,total,page,change) {
+    if(total<=25) return;
+    const controls=toolbar(parent);
+    if(page>0) button('Anterior',controls,()=>change(page-1));
+    element('span','Página '+(page+1)+' de '+Math.ceil(total/25),controls);
+    if((page+1)*25<total) button('Seguinte',controls,()=>change(page+1));
+  }
+
+  async function inventory() {
+    heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
+    const [products,settings,reservations]=await Promise.all([
+      productOptions(),query(select('cms_product_operations','*')),
+      query(select('cms_reservations','id,product_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false}))
+    ]);
+    const metadata=new Map(settings.map(x=>[x.product_id,x]));
+    const reserved=new Map();
+    for(const entry of reservations) reserved.set(entry.product_id,(reserved.get(entry.product_id) || 0)+entry.quantity);
+    const filters=toolbar();
+    const onlyLow=field(filters,'Apenas stock baixo',false,'checkbox');
+    const summary=section('Stock por produto');
+    const table=makeTable(['Produto','Stock físico','Reservado','Disponível','Alerta','Ações'],summary);
+    function render() {
+      table.replaceChildren();
+      for(const product of products) {
+        const held=reserved.get(product.id) ?? 0;
+        const available=product.stock_quantity==null?null:product.stock_quantity-held;
+        const limit=metadata.get(product.id)?.low_stock ?? 0;
+        const low=available!=null && available<=limit;
+        if(onlyLow.checked && !low) continue;
+        const tr=row(table,[product.name,numeric(product.stock_quantity),held,numeric(available),low?'Stock baixo':available==null?'Stock por confirmar':'—']);
+        button('Gerir',element('td',null,tr),()=>editStock(product));
+      }
+      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=6;
+    }
+    onlyLow.onchange=render;
+    render();
+    const active=section('Reservas ativas');
+    if(!reservations.length) element('p','Sem reservas ativas.',active);
+    else {
+      const list=makeTable(['Produto','Unidades','Data','Estado','Ação'],active);
+      for(const entry of reservations) {
+        const tr=row(list,[products.find(product=>product.id===entry.product_id)?.name || entry.product_id,entry.quantity,dateText(entry.created_at),stockStates[entry.status]]);
+        button('Libertar',element('td',null,tr),async()=>{
+          if(!confirm('Libertar as unidades desta reserva?')) return;
+          await query(db.rpc('cms_release_stock',{p_id:entry.id}));
+          done('Reserva libertada.');
+          await inventory();
+        });
+      }
+    }
+    async function editStock(product) {
+      heading(product.name,'Stock físico, custo de compra e reservas.');
+      const saved=metadata.get(product.id);
+      const configuration=panel('Stock e custo interno');
+      const physical=pricedField(configuration,'Stock físico (unidades)',product.stock_quantity,'1');
+      const threshold=pricedField(configuration,'Alerta a partir deste stock disponível',saved?.low_stock ?? 0,'1');
+      const cost=pricedField(configuration,'Custo unitário sem IVA (€)',saved?.unit_cost);
+      element('p','O custo de compra está reservado à equipa de gestão e serve de referência para novos registos de venda.',configuration);
+      submitButton(configuration,'Guardar configuração',async()=>{
+        await query(db.rpc('cms_adjust_inventory',{p_product:product.id,p_expected:product.stock_quantity,
+          p_stock:number(physical),p_low:number(threshold) ?? 0,p_cost:number(cost)}));
+        done();
+        await inventory();
+      });
+      const reserve=panel('Criar reserva');
+      const quantity=pricedField(reserve,'Quantidade a reservar',1,'1');quantity.min='1';quantity.required=true;
+      const leads=await query(select('cms_enquiries','id,name').eq('product_id',product.id).order('created_at',{ascending:false}).limit(150));
+      const lead=field(reserve,'Pedido associado','','text',options(leads,'id','name','Sem pedido associado'));
+      submitButton(reserve,'Reservar unidades',async()=>{
+        await query(db.rpc('cms_reserve_stock',{p_product:product.id,p_quantity:number(quantity),p_lead:lead.value || null}));
+        done('Reserva criada.');
+        await inventory();
+      });
+      const history=section('Movimentos recentes');
+      const entries=await query(select('cms_stock_history','before_quantity,after_quantity,sale_id,occurred_at')
+        .eq('product_id',product.id).order('occurred_at',{ascending:false}).limit(50));
+      if(!entries.length) element('p','Ainda não existem movimentos registados.',history);
+      else {
+        const timeline=makeTable(['Data','Operação','Stock anterior','Stock após movimento'],history);
+        for(const entry of entries) row(timeline,[dateText(entry.occurred_at),entry.sale_id?'Venda':'Acerto de inventário',
+          numeric(entry.before_quantity),numeric(entry.after_quantity)]);
+      }
+    }
+  }
+
+  async function sales(initialLead=null) {
+    heading('Vendas','Regista vendas, acompanha pagamentos e consulta margens.');
+    const [products,employees]=await Promise.all([productOptions(),query(select('cms_users','user_id,display_name,role,enabled'))]);
+    const names=options(products);
+    const salespersonNames=Object.fromEntries(employees.map(item=>[item.user_id,item.display_name || 'Colaborador '+item.user_id.slice(0,8)]));
+    const commands=toolbar();
+    button('Registar venda',commands,()=>edit(),true);
+    const filter=toolbar();
+    const date=analyticsPeriod(30);
+    const from=field(filter,'Data inicial',date.start,'date');
+    const until=field(filter,'Data final',date.end,'date');
+    const output=element('div',null,main);
+    let version=0;
+    const columns='id,sold_on,product_id,quantity,net_revenue,vat_amount,gross_profit,payment_status,salesperson';
+    const statement=()=>select('cms_sales',columns).gte('sold_on',from.value).lte('sold_on',until.value)
+      .order('sold_on',{ascending:false}).order('id');
+    async function load(page=0) {
+      const request=++version;
+      output.replaceChildren();
+      if(!from.value || !until.value || from.value>until.value) {
+        element('p','Selecione um intervalo válido.',output);return;
+      }
+      element('p','A carregar vendas…',output).setAttribute('role','status');
+      try {
+        const {data:entries,error,count:total}=await db.from('cms_sales').select(columns,{count:'exact'})
+          .gte('sold_on',from.value).lte('sold_on',until.value).order('sold_on',{ascending:false}).order('id').range(page*25,page*25+24);
+        if(request!==version || !output.isConnected) return;
+        if(error) throw error;
+        output.replaceChildren();
+        if(!entries.length) {element('p','Sem vendas neste período.',output);return;}
+        const list=makeTable(['Data','Produto','Colaborador','Unidades','Receita sem IVA','IVA','Lucro bruto','Pagamento','Detalhes'],output);
+        for(const entry of entries) {
+          const tr=row(list,[dateText(entry.sold_on),names[entry.product_id] || entry.product_id,salespersonNames[entry.salesperson] || '—',entry.quantity,amount(entry.net_revenue),amount(entry.vat_amount),amount(entry.gross_profit)]);
+          const cell=element('td',null,tr);
+          const payment=field(cell,'Estado',entry.payment_status,'text',payments);
+          button('Guardar',cell,async()=>{
+            await query(db.from('cms_sales').update({payment_status:payment.value}).eq('id',entry.id).select('id').single());
+            done('Estado do pagamento atualizado.');
+          });
+          button('Ver venda',element('td',null,tr),async()=>{
+            const sale=await query(select('cms_sales','*').eq('id',entry.id).single());
+            const [lead,campaign]=await Promise.all([
+              sale.lead_id?query(select('cms_enquiries','name').eq('id',sale.lead_id).maybeSingle()):null,
+              sale.campaign_id?query(select('cms_campaigns','name').eq('id',sale.campaign_id).maybeSingle()):null
+            ]);
+            heading('Venda — '+(names[sale.product_id] || sale.product_id));
+            const detail=section('Condições da venda');
+            labelledValues(detail,[['Data',dateText(sale.sold_on)],['Quantidade',sale.quantity],['Colaborador',salespersonNames[sale.salesperson] || '—'],
+              ['Cliente associado',lead?.name || '—'],['Campanha',campaign?.name || '—'],['Preço unitário sem IVA',amount(sale.unit_price_net)],
+              ['Desconto',amount(sale.discount_net)],['Receita sem IVA',amount(sale.net_revenue)],['IVA',amount(sale.vat_amount)],
+              ['Custo unitário',amount(sale.unit_cost)],['Custos adicionais',amount(sale.additional_cost)],['Lucro bruto',amount(sale.gross_profit)],
+              ['Margem bruta',sale.net_revenue>0?percent.format(sale.gross_profit/sale.net_revenue):'—'],['Pagamento',payments[sale.payment_status]]]);
+          });
+        }
+        renderPages(output,total,page,load);
+      } catch {
+        if(request===version && output.isConnected) {
+          output.replaceChildren();
+          element('p','Não foi possível carregar as vendas.',output).setAttribute('role','alert');
+          button('Tentar novamente',output,()=>load(page));
+        }
+      }
+    }
+    for(const input of [from,until]) input.onchange=()=>load();
+    button('Exportar CSV',commands,async()=>{
+      if(!from.value || !until.value || from.value>until.value) throw new Error('Selecione um intervalo válido.');
+      const entries=[];
+      for(let offset=0;;offset+=500) {
+        const batch=await query(statement().range(offset,offset+499));
+        entries.push(...batch);
+        if(batch.length<500) break;
+      }
+      downloadCsv('vendas-luzion.csv',['Data','Produto','Colaborador','Quantidade','Receita sem IVA','IVA','Lucro bruto','Pagamento'],
+        entries.map(entry=>[entry.sold_on,names[entry.product_id],salespersonNames[entry.salesperson],entry.quantity,entry.net_revenue,entry.vat_amount,entry.gross_profit,payments[entry.payment_status]]));
+    });
+
+    async function edit(leadRecord) {
+      heading('Registar venda','O stock e o pedido associado são atualizados quando a venda é guardada.');
+      const [campaigns,leads,reservations]=await Promise.all([
+        campaignOptions(),
+        query(select('cms_enquiries','id,name,product_id').order('created_at',{ascending:false}).limit(150)),
+        query(select('cms_reservations','id,product_id,quantity,lead_id').eq('status','active').limit(500))
+      ]);
+      const form=panel('Dados da venda');
+      const product=field(form,'Produto',leadRecord?.product_id || '','text',names);product.required=true;
+      const lead=field(form,'Pedido ou cliente associado',leadRecord?.id || '','text',options(leads,'id','name','Sem pedido associado'));
+      const campaign=field(form,'Campanha','','text',options(campaigns,'id','name','Usar campanha do pedido, se disponível'));
+      const reservation=field(form,'Reserva a utilizar','','text',{'':'Sem reserva'});
+      const seller=field(form,'Colaborador responsável','','text',{'':'A minha conta',...Object.fromEntries(
+        employees.filter(item=>item.enabled && ['super','admin','manager','commercial'].includes(item.role))
+          .map(item=>[item.user_id,salespersonNames[item.user_id]]))});
+      const sold=field(form,'Data da venda',today(),'date');sold.required=true;sold.max=today();
+      const quantity=pricedField(form,'Quantidade',1,'1');quantity.required=true;quantity.min='1';
+      const price=pricedField(form,'Preço unitário sem IVA (€)');price.required=true;
+      const discount=pricedField(form,'Desconto total sem IVA (€)',0);
+      const vat=pricedField(form,'Taxa de IVA (%)');vat.required=true;vat.max='100';
+      const cost=pricedField(form,'Custo de compra unitário sem IVA (€)');
+      element('small','Deixe vazio para usar o custo interno guardado no Inventário.',form);
+      const additional=pricedField(form,'Custos adicionais da venda (€)',0);
+      const payment=field(form,'Estado do pagamento','pending','text',payments);
+      const total=element('p',null,form);total.setAttribute('role','status');
+      function updateTotal() {
+        const revenue=(number(price) ?? 0)*(number(quantity) ?? 0)-(number(discount) ?? 0);
+        total.textContent='Receita líquida '+amount(revenue)+' · Total com IVA '+amount(revenue*(1+(number(vat) ?? 0)/100));
+      }
+      function updateReservations() {
+        reservation.replaceChildren();
+        element('option','Sem reserva',reservation).value='';
+        for(const entry of reservations.filter(item=>item.product_id===product.value)) {
+          element('option',entry.quantity+' unidades · '+(leads.find(item=>item.id===entry.lead_id)?.name || 'Sem pedido'),reservation).value=entry.id;
+        }
+      }
+      product.onchange=updateReservations;
+      reservation.onchange=()=>{
+        const chosen=reservations.find(item=>item.id===reservation.value);
+        if(chosen) {quantity.value=chosen.quantity;if(chosen.lead_id) lead.value=chosen.lead_id;updateTotal();}
+      };
+      for(const field of [quantity,price,discount,vat]) field.addEventListener('input',updateTotal);
+      updateReservations();updateTotal();
+      const id=crypto.randomUUID();
+      submitButton(form,'Confirmar venda',async()=>{
+        if(!confirm('Registar a venda e abater as unidades ao stock?')) return;
+        await query(db.rpc('cms_register_sale',{p_id:id,p_product:product.value,p_lead:lead.value || null,p_campaign:campaign.value || null,
+          p_reservation:reservation.value || null,p_sold_on:sold.value,p_quantity:number(quantity),p_unit_price:number(price),
+          p_discount:number(discount) ?? 0,p_vat:number(vat),p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
+          p_salesperson:seller.value || null}));
+        done('Venda registada.');
+        await sales();
+      });
+    }
+
+    if(initialLead) return edit(initialLead);
+    await load();
+  }
+
+  async function campaigns() {
+    heading('Campanhas','Gere canais, parceiros, custos e ligações de atribuição.');
+    const entries=await query(select('cms_campaigns','*').order('starts_on',{ascending:false}).limit(500));
+    button('Adicionar campanha',toolbar(),()=>edit(),true);
+    if(!entries.length) {element('p','Ainda não existem campanhas.',main);return;}
+    const list=makeTable(['Campanha','Canal','Parceiro','Orçamento','Custo efetivo','Datas','Ações'],main);
+    for(const entry of entries) {
+      const tr=row(list,[entry.name,channels[entry.channel],entry.partner || '—',amount(entry.budget),amount(entry.actual_cost),
+        dateText(entry.starts_on)+' – '+dateText(entry.ends_on)]);
+      const actions=element('td',null,tr);
+      button('Editar',actions,()=>edit(entry));
+      button('Gerar ligação UTM',actions,()=>utm(entry));
+    }
+    function edit(entry) {
+      heading(entry?.name || 'Nova campanha');
+      const form=panel('Dados da campanha');
+      const name=field(form,'Nome',entry?.name);name.required=true;
+      const code=field(form,'Código UTM',entry?.code);code.required=true;code.maxLength=80;code.readOnly=Boolean(entry);
+      name.onchange=()=>{if(!code.value) code.value=slugify(name.value).slice(0,80).replace(/-$/,'');};
+      const channel=field(form,'Canal',entry?.channel || 'social','text',channels);
+      const partner=field(form,'Parceiro ou influenciador',entry?.partner);
+      const budget=pricedField(form,'Orçamento (€)',entry?.budget);
+      const cost=pricedField(form,'Custo efetivo total (€)',entry?.actual_cost);
+      const start=field(form,'Data inicial',entry?.starts_on || today(),'date');start.required=true;
+      const end=field(form,'Data final',entry?.ends_on,'date');
+      submitButton(form,'Guardar campanha',async()=>{
+        const data={name:text(name),code:validatedSlug(text(code)),channel:channel.value,partner:text(partner)||null,
+          budget:number(budget),actual_cost:number(cost),starts_on:start.value,ends_on:end.value||null};
+        const operation=entry?db.from('cms_campaigns').update(data).eq('id',entry.id):db.from('cms_campaigns').insert(data);
+        await query(operation.select('id').single());done();await campaigns();
+      });
+    }
+    function utm(entry) {
+      heading('Ligação UTM — '+entry.name);
+      const form=panel('Gerador de ligação');
+      const path=field(form,'Página de destino','/produtos/');
+      const source=field(form,'Origem UTM',entry.partner?slugify(entry.partner):entry.channel);
+      const medium=field(form,'Meio UTM',entry.channel);
+      const content=field(form,'Conteúdo ou variante do anúncio');
+      const output=field(form,'Ligação para partilhar');output.readOnly=true;
+      const origin=ui.publicOrigin;
+      function build() {
+        if(!/^\/([a-z0-9-]+\/){0,12}$/.test(text(path))) {output.value='';return;}
+        const url=new URL(text(path),origin);
+        const values={utm_source:slugify(text(source)),utm_medium:slugify(text(medium)),utm_campaign:entry.code,utm_content:slugify(text(content))};
+        for(const [key,value] of Object.entries(values)) if(value) url.searchParams.set(key,value.slice(0,80));
+        output.value=url.href;
+      }
+      for(const control of [path,source,medium,content]) control.oninput=build;
+      build();
+      button('Copiar ligação',form,async()=>{
+        if(!output.value) throw new Error('Indique um endereço válido, por exemplo /produtos/.');
+        await navigator.clipboard.writeText(output.value);
+        done('Ligação copiada.');
+      });
+    }
+  }
+
+  async function intelligence(initialProduct='') {
+    heading('Analytics','Acompanha tráfego consentido, pedidos comerciais e vendas registadas.');
+    const [products,categories]=await Promise.all([productOptions(),query(select('cms_categories','id,name').order('name').limit(500))]);
+    const filters=element('div',null,main);filters.className='list-controls';
+    const dates=analyticsPeriod(30);
+    const from=field(filters,'De',dates.start,'date');from.max=today();
+    const to=field(filters,'Até',dates.end,'date');to.max=today();
+    const product=field(filters,'Produto',initialProduct,'text',options(products,'id','name','Todos os produtos'));
+    const category=field(filters,'Categoria','','text',options(categories,'id','name','Todas as categorias'));
+    const comparisons={'':'Sem comparação',
+      ...Object.fromEntries(products.map(item=>['p:'+item.id,'Produto · '+item.name])),
+      ...Object.fromEntries(categories.map(item=>['c:'+item.id,'Categoria · '+item.name]))};
+    const compare=field(filters,'Comparar com','','text',comparisons);
+    const presets=field(filters,'Período','30','text',{'':'Personalizado',7:'Últimos 7 dias',30:'Últimos 30 dias',90:'Últimos 90 dias'});
+    const status=element('p',null,main);status.className='section-note';status.setAttribute('role','status');
+    const body=element('div',null,main);
+    let version=0;
+    const legends={views:'Visualizações',leads:'Novos contactos',revenue:'Receita sem IVA'};
+    const breakdown=(parent,title,items,format=entry=>entry.label)=>{
+      const card=section(title,parent);
+      if(items.length) labelledValues(card,items.map(entry=>[format(entry),numeric(entry.value)]));
+      else element('p','Sem dados neste período.',card);
+    };
+    async function run() {
+      const request=++version;
+      body.replaceChildren();
+      if(!from.value || !to.value || from.value>to.value || (Date.parse(to.value)-Date.parse(from.value))/86400000>365) {
+        status.textContent='Escolha um intervalo válido de até 366 dias.';return;
+      }
+      status.textContent='A carregar o relatório…';body.setAttribute('aria-busy','true');
+      try {
+        const range={p_start:from.value,p_end:to.value};
+        const [type,id]=compare.value.split(':');
+        const [data,other]=await Promise.all([
+          query(db.rpc('cms_business_report',{...range,p_product:product.value || null,p_category:category.value || null})),
+          id?query(db.rpc('cms_business_report',{...range,p_product:type==='p'?id:null,p_category:type==='c'?id:null})):null
+        ]);
+        if(request!==version || !body.isConnected) return;
+        status.textContent='Datas em Portugal continental. O histórico de tráfego dos últimos 90 dias inclui apenas navegação com autorização para estatísticas.';
+        const ratio=(numerator,denominator)=>denominator?percent.format(numerator/denominator):'—';
+        const tiles=element('div',null,body);tiles.className='metrics analytics-metrics';
+        const entries=[['Visitantes únicos',numeric(data.visitors)],['Sessões',numeric(data.sessions),'sessions'],['Páginas vistas',numeric(data.pageViews)],
+          ['Visualizações de produtos',numeric(data.productViews)],['Novos contactos',numeric(data.leads),'leads'],['Contactos qualificados',numeric(data.qualified)],
+          ['Conversão de contacto em venda',ratio(data.linkedLeadsSold,data.leads)],['Vendas',numeric(data.sales),'sales'],['Receita sem IVA',amount(data.revenue),'revenue'],
+          ['Lucro bruto',amount(data.profit)],['Margem bruta',ratio(data.profit,data.revenue)],['Valor médio da venda',amount(data.averageOrder)],
+          ['Tempo médio do contacto à venda',data.leadDays==null?'—':count.format(data.leadDays)+' dias']];
+        for(const [label,value,comparison] of entries) {
+          const tile=element('article',label,tiles);element('strong',value,tile);
+          if(comparison) element('small',(comparison==='revenue'?amount(data.previous[comparison]):numeric(data.previous[comparison]))+' no período anterior',tile);
+        }
+        if(other) {
+          const box=section('Comparação',body);
+          const table=makeTable(['Métrica','Seleção atual',comparisons[compare.value]],box);
+          for(const [key,label,format] of [['productViews','Vistas de produto',numeric],['leads','Contactos',numeric],
+            ['sales','Vendas',numeric],['revenue','Receita sem IVA',amount],['profit','Lucro bruto',amount]]) {
+            row(table,[label,format(data[key]),format(other[key])]);
+          }
+        }
+        const chart=section('Evolução',body);
+        const metric=field(chart,'Métrica','views','text',legends);
+        const chartValues=element('div',null,chart);
+        function paintChart() {
+          chartValues.replaceChildren();
+          const key=metric.value;
+          const format=key==='revenue'?amount:numeric;
+          const values=data.daily;
+          const step=Math.ceil(values.length/12);
+          const groups=[];
+          for(let offset=0;offset<values.length;offset+=step) {
+            const slice=values.slice(offset,offset+step);
+            const label=slice.length===1?dateText(slice[0].day):dateText(slice[0].day)+' – '+dateText(slice.at(-1).day);
+            groups.push([label,slice.reduce((total,x)=>total+Number(x[key]),0)]);
+          }
+          const max=Math.max(1,...groups.map(([,value])=>value));
+          const list=element('ul',null,chartValues);list.className='analytics-list';
+          for(const [label,value] of groups) {
+            const item=element('li',null,list);
+            element('span',label,item);
+            const track=element('span',null,item);track.className='analytics-track';track.setAttribute('aria-hidden','true');
+            element('span',null,track).style.width=100*value/max+'%';
+            const point=element('span',format(value),item);point.tabIndex=0;
+            point.title=legends[key]+' · '+label;
+            point.setAttribute('aria-label',legends[key]+' '+format(value)+' entre '+label);
+          }
+        }
+        metric.onchange=paintChart;paintChart();
+        const distribution=element('div',null,body);distribution.className='traffic-distribution';
+        breakdown(distribution,'Origens de tráfego',data.acquisition);
+        breakdown(distribution,'Dispositivos',data.devices,x=>devices[x.label] || x.label);
+        breakdown(distribution,'Países',data.countries,x=>x.label?countries.of(x.label):'Indisponível');
+        breakdown(distribution,'Vendas por categoria',data.categories);
+        breakdown(distribution,'Etapas de contacto',[
+          {label:'Cliques de contacto',value:data.contactClicks},{label:'Formulários iniciados',value:data.formStarts},
+          {label:'Envios aceites',value:data.formSubmissions},{label:'Contactos registados',value:data.leads},
+          {label:'Qualificados',value:data.qualified},{label:'Pedidos de financiamento',value:data.finance},
+          {label:'Pedidos de test drive',value:data.testDrives},{label:'Vendas associadas a contactos do período',value:data.linkedLeadsSold}
+        ]);
+        if(!product.value) {
+          const ranks=section('Desempenho dos produtos',body);
+          const rank=field(ranks,'Ordenar por','views','text',{views:'Visualizações',leads:'Pedidos',sales:'Vendas',margin:'Margem'});
+          const ranking=element('div',null,ranks);
+          function paintRanking() {
+            ranking.replaceChildren();
+            const rows=data.products[rank.value];
+            if(!rows.length) {element('p','Sem produtos neste ranking.',ranking);return;}
+            const table=makeTable(['Produto','Vistas','Pedidos','Vendas','Receita','Margem','Ação'],ranking);
+            for(const item of rows) {
+              const tr=row(table,[item.name,item.views,item.leads,item.sales,amount(item.revenue),ratio(item.profit,item.revenue)]);
+              if(item.views>=30 && item.leads===0) element('small',' 30 ou mais vistas sem pedidos',tr.cells[0]);
+              button('Analisar',element('td',null,tr),()=>{product.value=item.id;return run();});
+            }
+          }
+          rank.onchange=paintRanking;paintRanking();
+        }
+        const campaignSection=section('Desempenho das campanhas',body);
+        if(!data.campaigns.length) element('p','Sem campanhas para este intervalo.',campaignSection);
+        else {
+          element('p','Atribuição à campanha UTM da sessão com consentimento ou à campanha selecionada no pedido ou venda. Os custos só são comparados quando o período inclui a campanha inteira e não há filtro de produto.',campaignSection);
+          const table=makeTable(['Campanha','Sessões','Pedidos','Qualificados','Vendas','Receita','Custo por pedido','Custo por aquisição','ROAS'],campaignSection);
+          for(const item of data.campaigns) {
+            const cost=!product.value && !category.value && item.starts_on>=from.value && item.ends_on && item.ends_on<=to.value ? item.actual_cost:null;
+            row(table,[item.name,item.sessions,item.leads,item.qualified,item.sales,amount(item.revenue),
+              cost!=null && item.leads?amount(cost/item.leads):'—',cost!=null && item.sales?amount(cost/item.sales):'—',
+              cost>0 && item.sales?count.format(item.revenue/cost)+'×':'—']);
+          }
+        }
+      } catch {
+        if(request===version && body.isConnected) {
+          status.textContent='Não foi possível carregar o relatório. Confirme se as migrações comerciais estão instaladas.';
+          button('Tentar novamente',body,run);
+        }
+      } finally {if(request===version) body.removeAttribute('aria-busy');}
+    }
+    presets.onchange=()=>{if(presets.value) {const range=analyticsPeriod(Number(presets.value));from.value=range.start;to.value=range.end;}return run();};
+    for(const input of [from,to]) input.onchange=()=>{presets.value='';return run();};
+    product.onchange=run;
+    category.onchange=run;
+    compare.onchange=run;
+    void run();
+  }
+
+  async function manualLead() {
+    heading('Novo contacto','Regista um pedido recebido fora do formulário do site.');
+    const [products,campaigns]=await Promise.all([productOptions(),campaignOptions()]);
+    const form=panel('Dados do cliente');
+    const name=field(form,'Nome');name.required=true;
+    const email=field(form,'Email','','email');
+    const phone=field(form,'Telefone','','tel');
+    const company=field(form,'Empresa');
+    const product=field(form,'Produto de interesse','','text',options(products,'id','name','Sem produto'));
+    const source=field(form,'Origem','telefone','text',{telefone:'Telefone',whatsapp:'WhatsApp',loja:'Loja',email:'Email',outro:'Outro'});
+    const campaign=field(form,'Campanha','','text',options(campaigns,'id','name','Sem campanha'));
+    const value=pricedField(form,'Valor estimado (€)');
+    const date=field(form,'Próximo contacto','','date');
+    const message=field(form,'Resumo do pedido','','textarea');message.required=true;message.minLength=2;
+    submitButton(form,'Registar contacto',async()=>{
+      if(!text(email) && text(phone).length<5) throw new Error('Indique um email ou um telefone válido.');
+      const checks=[];
+      if(text(email)) checks.push(query(select('cms_enquiries','id').ilike('email',text(email).replace(/[\\%_]/g,'\\$&')).limit(1)));
+      if(text(phone)) checks.push(query(select('cms_enquiries','id').eq('phone',text(phone)).limit(1)));
+      if((await Promise.all(checks)).some(matches=>matches.length) && !confirm('Já existe um pedido com este contacto. Registar um novo pedido?')) return;
+      await query(db.from('cms_enquiries').insert({name:text(name),email:text(email).toLowerCase() || null,phone:text(phone) || null,company:text(company)||null,
+        product_id:product.value||null,source:source.value,message:text(message),assigned_to:memberId(),campaign_id:campaign.value||null,
+        estimated_value:number(value),follow_up:date.value||null}).select('id').single());
+      done('Contacto registado.');
+      await ui.enquiriesPage();
+    });
+  }
+
+  return {inventory,sales,campaigns,intelligence,manualLead};
+}

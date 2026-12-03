@@ -38,12 +38,62 @@ values ('UUID-DA-CONTA-CONVIDADA', 'super', true);
 
 - A página administrativa rende formulários e faz chamadas reais à Supabase. O teste automatizado da migração usa PostgreSQL embutido com as funções e tabelas de Auth/Storage necessárias às políticas. O login Google real, os emails, o processamento de uploads num fornecedor e o aspeto em navegador ainda precisam de um projeto de testes acessível.
 - Galerias, variantes e valores técnicos vivem em documentos JSONB associados ao produto. As categorias, definições de campos, media, utilizadores, pedidos e histórico têm tabelas próprias. O editor de produtos permite editar variantes e preserva as variantes importadas. As fotografias existentes que têm fundo de contexto mantêm esse fundo e são enquadradas dentro da área de catálogo de 4:3.
-- A gestão de conteúdo inclui um bloco estruturado por página, meta dados e definições de contactos e menu. Os blocos históricos continuam no template, incluindo as listas fixas de serviços e perguntas. O título e a imagem do hero podem ser configurados na página Início. A publicação programada, a gestão de arquivos de fornecedores, a edição de recorte e ponto focal, as ações em lote, a automação de retenção e as métricas de visitantes ainda não estão implementados.
+- As secções históricas dos modelos públicos continuam nos templates. O painel permite acrescentar blocos, editar a apresentação inicial, guardar rascunhos e publicar alterações. Publicação programada, ficheiros internos de fornecedores e expiração automática de reservas ficam fora do fluxo atual.
 - A página de pré-visualização apresenta os dados em edição dentro do painel. Não reproduz o layout público completo. Os endereços existentes são mantidos estáveis pela interface. A retenção dos pedidos e do histórico deve ser definida pela Luzion antes de receber dados de clientes. Verifique a política indicada na página de privacidade antes de ativar o CRM.
 
 ## Pré-visualização na Vercel
 
 Importe o repositório GitHub e use o ramo `luzion-cms-staging` como Preview. Mantenha `luzion.pt` na publicação atual durante os testes. O ficheiro vercel.json envia as páginas dinâmicas para a função Node e publica os recursos do catálogo na CDN.
+
+## Analytics de tráfego
+
+1. Aplique `supabase/migrations/20261202231000_luzion_traffic.sql` ao projeto Supabase de testes com a execução normal de migrações da equipa. Em projetos onde as migrações iniciais foram aplicadas manualmente, confirme o histórico e aplique apenas o ficheiro de tráfego, num único bloco transacional. Não execute as migrações de WhatsApp para ativar este relatório.
+2. Na Vercel, configure `LUZION_TRAFFIC_ENABLED=true` e a variável sensível `SUPABASE_SERVICE_ROLE_KEY` no ambiente **Preview**. Utilize a credencial de servidor do mesmo projeto Supabase que o Preview já consulta. Guarde-a apenas na Vercel. Neste código, a mesma credencial também ativa a gravação dos formulários no CRM nesse ambiente. Gere um novo Preview e inclua o seu `/admin/login/` nas URLs de redirecionamento do Supabase se for testar o login Google.
+3. Abra o Preview e recuse as estatísticas. Confirme que não há pedidos ao endpoint `/api/traffic`. Reabra as preferências no rodapé, aceite e navegue para uma segunda página no mesmo separador. Em **Tráfego do site**, verifique uma visita com duas páginas vistas e confirme a hora, o dispositivo e a localização aproximada. Caso o navegador não envie um domínio de referência, a origem aparece como direta ou indisponível.
+4. Repita a configuração no ambiente público aprovado. A versão estática do GitHub Pages não inclui a recolha. O relatório só mostra dados desde a ativação e depende das autorizações dos visitantes. Use um projeto Supabase separado quando for necessário manter visitas de teste fora do relatório público.
+5. Para pausar a recolha, mude `LUZION_TRAFFIC_ENABLED` para `false` e volte a publicar. O relatório mantém os dados que ainda estão no período de 90 dias. A recolha ativa remove os registos expirados. Se o serviço ficar desativado, um administrador da base de dados pode eliminar ou agendar a eliminação dos registos expirados com `delete from public.cms_traffic_visits where started_at < now() - interval '90 days';`.
+
+## Plataforma comercial e Analytics
+
+### Migrações e publicação
+
+- Confirme o histórico de migrações no projeto de destino. Se o CMS inicial foi criado via SQL Editor, confronte primeiro o esquema com `20261202193511_luzion_cms.sql` e reconcilie o histórico antes de executar a sequência. Evite uma nova importação destrutiva. Aplique `20261202231000_luzion_traffic.sql` se ainda estiver em falta e depois as três migrações de 3 de dezembro, por ordem.
+- `20261203100000_luzion_commerce.sql` acrescenta papéis, campanhas, dados e atividade de contactos, custos internos, reservas, histórico de stock e vendas. As vendas novas guardam a fotografia financeira da transação. Não há migração de negócios antigos para o novo registo de vendas.
+- `20261203101000_luzion_business_intelligence.sql` acrescenta eventos, atribuição por campanha e relatórios agregados de tráfego e vendas. As visitas recolhidas pela versão anterior permanecem no histórico de tráfego; o relatório de eventos começa quando o novo coletor é ativado.
+- `20261203102000_luzion_catalogue_workflows.sql` acrescenta histórico de slugs, proteção na eliminação de rascunhos, pesquisas e métricas administrativas, operações de edição de produtos, ordenação de categorias e publicação de imagens da página inicial.
+- Use uma base Supabase de testes com a mesma versão do esquema. Autorize o endereço exato de `/admin/login/` para o OAuth dessa base. Valide categorias, produtos, alterações de slug, imagens, contacto, reserva, venda, relatório e perfis no Preview antes de promover a versão para o domínio público.
+- A aplicação dinâmica publica alterações sem novo deploy. Em produção, cada instância pode reutilizar os dados públicos até dez segundos após a leitura anterior. A versão estática continua a depender de uma compilação e publicação próprias.
+
+### Configuração do alojamento
+
+| Variável | Utilização |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Ligação pública do CMS e autenticação. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Credencial exclusiva do servidor para receber pedidos e guardar eventos. |
+| `PUBLIC_ORIGIN` | Origem HTTPS exata do domínio público, sem barra final. |
+| `WEB3FORMS_NOTIFY` | Notificação opcional de novos pedidos guardados. O CRM continua a ser a fonte de verdade. |
+| `LUZION_TRAFFIC_ENABLED` | Recolha interna mediante consentimento. |
+| `LUZION_TRAFFIC_PREVIEW_ENABLED` | Permite testar a recolha em Preview, com uma base isolada. Os fornecedores externos ficam desativados em Preview. |
+| `LUZION_GA4_PROPERTY_ID`, `LUZION_SEARCH_CONSOLE_SITE`, `LUZION_GOOGLE_REPORTS_SERVICE_ACCOUNT` | Leitura opcional das APIs Google. O identificador GA4 é numérico; Search Console aceita a propriedade de domínio ou de prefixo. A credencial JSON é privada. |
+| `LUZION_META_CONVERSIONS_TOKEN`, `LUZION_META_GRAPH_VERSION` | Envio opcional para a Meta de um evento Lead após gravação no CRM e consentimento publicitário. Use a versão em vigor na sua conta Meta. |
+
+Em **Definições → Integrações públicas**, preencha os identificadores públicos dos fornecedores que pretende utilizar. Um ID GA4 ativa a tag quando são aceites as estatísticas. Google Ads, Meta Pixel e TikTok Pixel dependem da preferência publicitária separada. No Google Ads, a etiqueta da ação é necessária para medir a conversão do formulário. A Meta Conversions API usa o mesmo identificador de evento do Pixel na deduplicação. Confirme a receção nos diagnósticos oficiais antes de usar estes eventos para tomar decisões de orçamento. Os relatórios de Google Ads, Meta e TikTok continuam nos portais respetivos.
+
+Para ler GA4 e Search Console no painel, ative as duas APIs no Google Cloud, dê acesso de leitura à conta de serviço nas propriedades correspondentes e configure as variáveis privadas apenas no servidor. Em **Integrações**, utilize **Verificar e consultar dados**. A leitura solicitada abrange 30 dias, terminando três dias antes da consulta para acomodar atrasos de atualização.
+
+### Métricas e atribuição
+
+- **Tráfego:** `session_start` é criado no primeiro evento aceite da sessão. `page_view`, `product_view`, `category_view`, pesquisa e filtros medem navegação. O identificador de navegador com consentimento permite contar visitantes distintos, com rotação aos 90 dias. Uma sessão é um grupo de interações no mesmo separador, com até 30 minutos de inatividade. Limpezas do navegador e dispositivos diferentes podem contar separadamente. A base deduplica os eventos pelo UUID. O tráfego de colaboradores é excluído no navegador onde tenham entrado no painel da mesma origem.
+- **Interesse:** cliques em WhatsApp, telefone e email e o início do formulário medem intenção. `contact_form_submitted` indica resposta de sucesso do formulário. Financiamento e test drive têm eventos próprios. Os contactos verificados são linhas efetivamente guardadas no CRM, incluindo contactos manuais. O tipo comercial fica guardado em separado. O CRM regista atividade de criação, qualificação, proposta e mudança de estado.
+- **Conversão:** contactos criados no período com pelo menos uma venda registada até ao seu fim, divididos pelos contactos criados no mesmo período. Os lembretes do painel leem as datas de seguimento. A marcação de um estado comercial por si só não cria uma venda nem receita.
+- **Finanças:** receita líquida = quantidade × preço unitário sem IVA − desconto. O IVA é calculado sobre a receita líquida. Lucro bruto = receita líquida − custo unitário × quantidade − custos adicionais. Margem = lucro bruto ÷ receita líquida. Valor médio = receita ÷ vendas registadas. A data da venda é usada nos totais financeiros, independentemente do estado de pagamento. O tempo médio considera vendas com contacto associado e a diferença em dias de calendário de Lisboa.
+- **Campanhas:** a origem de tráfego usa o domínio de referência; a atribuição usa o código UTM da entrada na sessão consentida, se corresponder a uma campanha ativa. Um contacto manual pode ser classificado pelo colaborador. A venda usa a campanha do contacto salvo indicação explícita. Os relatórios de custo por contacto, aquisição e ROAS aparecem quando o custo efetivo é conhecido e o filtro cobre a campanha inteira. ROAS usa receita líquida atribuída ÷ custo efetivo. A atribuição é indicativa, sem ligação entre dispositivos, janela multicanal ou importação de custos das plataformas.
+
+### Permissões e operação
+
+- **Superadministrador:** contas, permissões e histórico, além da gestão comercial. Para o primeiro acesso, um responsável já autorizado no Supabase associa a conta OAuth existente ao papel `super` em `cms_users`. A base impede desativar o último superadministrador ativo.
+- **Administrador e gestor:** catálogo, conteúdo, campanhas, stock, vendas e CRM. **Comercial:** criação de contactos e consulta e edição dos próprios pedidos atribuídos. **Editor:** conteúdo, multimédia e rascunhos autorizados. **Analista:** relatórios agregados sem leitura de custos unitários, registos de venda ou contactos pessoais.
+- Confirme as cópias da base e do Storage antes da publicação. Valide também limites distribuídos de tráfego no alojamento, retenção programada caso a recolha fique inativa e comportamento de recuperação quando o fornecedor de notificações falha. As credenciais de serviço devem ficar no alojamento. A configuração OAuth do painel não substitui as credenciais das APIs dos fornecedores.
 
 Configure estas variáveis no ambiente Preview:
 
