@@ -1643,8 +1643,11 @@ async function settingsPage() {
   const setting=await query(db.from('cms_settings').select().eq('id','business').single());
   const form=panel('Identidade e contactos');
   const labels={name:'Empresa',brand:'Marca',strapline:'Assinatura da marca',streetAddress:'Morada',postalArea:'Código postal e localidade',hours:'Horário',phone:'Telefone',phoneHref:'Telefone para ligações',email:'Email',mapCoordinates:'Coordenadas',
-    whatsapp:'WhatsApp com indicativo internacional',instagram:'Ligação Instagram',facebook:'Ligação Facebook',footerNote:'Texto adicional do rodapé'};
-  const inputs=Object.fromEntries(Object.entries(labels).map(([key,label])=>[key,field(form,label,setting.data[key])]));
+    whatsapp:'WhatsApp com indicativo internacional',instagram:'Ligação Instagram',facebook:'Ligação Facebook',tiktok:'Ligação TikTok',footerNote:'Texto adicional do rodapé'};
+  const inputs=Object.fromEntries(Object.entries(labels).map(([key,label])=>[key,field(form,label,setting.data[key],key==='tiktok'?'url':'text')]));
+  inputs.tiktok.placeholder='https://www.tiktok.com/@utilizador';
+  inputs.tiktok.pattern='https://(?:www\\.)?tiktok\\.com(?:/.*)?';
+  inputs.tiktok.title='Introduza a ligação HTTPS do perfil TikTok.';
   const providers=group(form,'Integrações públicas');
   element('p','Preencha apenas identificadores públicos. Tokens e chaves privadas são configurados no alojamento.',providers);
   const tags=Object.fromEntries(Object.entries(vendorFields).map(([key,[label,pattern]])=>{

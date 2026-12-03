@@ -114,8 +114,9 @@ export async function loadSite(db) {
     if (typeof stored[key] === 'string') businessValues[key] = stored[key];
   }
   if(typeof stored.footerNote==='string') businessValues.footerNote=stored.footerNote.slice(0,600);
-  if(typeof stored.whatsapp==='string' && /^\+?[1-9]\d{7,14}$/.test(stored.whatsapp)) businessValues.whatsapp=stored.whatsapp.replace('+','');
-  for(const [key,host] of [['instagram','instagram.com'],['facebook','facebook.com']]) {
+  const whatsapp=typeof stored.whatsapp==='string'?stored.whatsapp.replace(/[\s()-]/g,''):'';
+  if(/^\+?[1-9]\d{7,14}$/.test(whatsapp)) businessValues.whatsapp=whatsapp.replace('+','');
+  for(const [key,host] of [['instagram','instagram.com'],['facebook','facebook.com'],['tiktok','tiktok.com']]) {
     if(typeof stored[key]!=='string') continue;
     try {
       const link=new URL(stored[key]);

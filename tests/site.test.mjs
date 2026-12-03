@@ -176,13 +176,29 @@ test('all six supplied Xiangyuan models have distinct enquiry pages and manufact
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
 
+test('configured social profiles appear in the homepage hero and footer', async () => {
+  const links={instagram:'https://www.instagram.com/luzion.pt/',facebook:'https://www.facebook.com/luzion.pt',
+    tiktok:'https://www.tiktok.com/@luzion-example',whatsapp:'351924698832'};
+  const page=(await createRenderer({business:{...business,...links}}).getPages()).get('/');
+  for(const area of ['hero-social','footer-social']) {
+    const navigation=page.match(new RegExp('<nav class="social-links '+area+'"[^>]*>(.*?)</nav>'))?.[1];
+    assert.ok(navigation,area);
+    for(const url of [links.instagram,links.facebook,links.tiktok,'https://wa.me/'+links.whatsapp]) {
+      assert.ok(navigation.includes('href="'+url+'"'),url);
+    }
+  }
+  assert.doesNotMatch(read('index.html'),/class="social-links hero-social"/);
+});
+
 test('new manuals are assigned only to their documented product families', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const mower = read('produtos/corta-relvas-amd/index.html');
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
-  assert.ok(read('index.html').includes('Mais de 45 km'));
-  assert.ok(!read('index.html').includes('Até 100km'));
+  const hero = read('index.html').split('<section class="section categories-home"')[0];
+  assert.match(hero, /Até 100 km<\/span><span class="label">autonomia conforme a versão/);
+  assert.match(hero, /45 km\/h<\/span><span class="label">velocidade máxima/);
+  assert.ok(car.includes('Mais de 45 km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
   assert.ok(mower.includes(encodeURI('MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf')));
   assert.ok(!mower.includes('45°'));
