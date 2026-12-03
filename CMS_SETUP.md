@@ -71,6 +71,7 @@ Importe o repositório GitHub e use o ramo `luzion-cms-staging` como Preview. Ma
 | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Ligação pública do CMS e autenticação. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Credencial exclusiva do servidor para receber pedidos e guardar eventos. |
 | `PUBLIC_ORIGIN` | Origem HTTPS exata do domínio público, sem barra final. |
+| `LUZION_REQUEST_ORIGIN` | Origem HTTPS adicional para pedidos e visitas enquanto o endereço do Vercel estiver em uso. O domínio canónico continua a ser definido por `PUBLIC_ORIGIN`. |
 | `WEB3FORMS_NOTIFY` | Notificação opcional de novos pedidos guardados. O CRM continua a ser a fonte de verdade. |
 | `LUZION_TRAFFIC_ENABLED` | Recolha interna mediante consentimento. |
 | `LUZION_TRAFFIC_PREVIEW_ENABLED` | Permite testar a recolha em Preview, com uma base isolada. Os fornecedores externos ficam desativados em Preview. |

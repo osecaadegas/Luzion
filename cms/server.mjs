@@ -34,8 +34,12 @@ if (origin.origin !== PUBLIC_ORIGIN || (origin.protocol !== 'https:' && !['local
 }
 const requestOrigins = new Set([PUBLIC_ORIGIN]);
 if (process.env.VERCEL_URL) requestOrigins.add('https://' + process.env.VERCEL_URL);
-if (process.env.VERCEL_ENV === 'production' && process.env.VERCEL_PROJECT_PRODUCTION_URL) {
-  requestOrigins.add('https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL);
+if (process.env.LUZION_REQUEST_ORIGIN) {
+  const extraOrigin = new URL(process.env.LUZION_REQUEST_ORIGIN);
+  if (extraOrigin.origin !== process.env.LUZION_REQUEST_ORIGIN || extraOrigin.protocol !== 'https:') {
+    throw new Error('LUZION_REQUEST_ORIGIN deve ser uma origem HTTPS, sem barra final.');
+  }
+  requestOrigins.add(extraOrigin.origin);
 }
 function fromSite(req) {
   const fetchSite = req.headers['sec-fetch-site'];

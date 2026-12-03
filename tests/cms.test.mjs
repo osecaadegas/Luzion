@@ -98,7 +98,7 @@ async function isolatedCmsHttp(t,db) {
   const env={PUBLIC_ORIGIN:origin,SUPABASE_URL:database,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_qa',
     SUPABASE_SERVICE_ROLE_KEY:'isolated-service',WEB3FORMS_NOTIFY:'false',LUZION_TRAFFIC_ENABLED:'true',
     LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0',
-    VERCEL_URL:'luzion-deployment.invalid'};
+    VERCEL_URL:'luzion-deployment.invalid',LUZION_REQUEST_ORIGIN:'https://luzion-vercel.invalid'};
   const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(saved)) {
@@ -248,7 +248,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal(accepted.status,201);
     const {leadId:lead}=JSON.parse(accepted.body);
     assert.equal(lead,requestId);
-    const retry=await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://luzion-deployment.invalid','sec-fetch-site':'same-origin'}});
+    const retry=await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://luzion-vercel.invalid','sec-fetch-site':'same-origin'}});
     assert.equal(retry.status,200);
     assert.equal(JSON.parse(retry.body).leadId,lead);
     const stored=await db.query('select id,campaign_id,product_id,source,details from public.cms_enquiries');
@@ -270,7 +270,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal((await db.query('select status from public.cms_enquiries')).rows[0].status,'won');
     const visit='cc7db4fe-af4f-4fdb-b8be-004a9234fb39';
     const visitor='8cf02cb3-b0e6-4086-b6b1-38aecb847eb9';
-    const event=(name,eventId)=>http('/api/traffic',{method:'POST',headers:{'content-type':'application/json','user-agent':'Mozilla/5.0 (Android; Mobile)'},
+    const event=(name,eventId)=>http('/api/traffic',{method:'POST',headers:{origin:'https://luzion-vercel.invalid','content-type':'application/json','user-agent':'Mozilla/5.0 (Android; Mobile)'},
       body:JSON.stringify({id:visit,visitor,eventId,event:name,path:'/',page:'/produtos/raider-s4/',source:'google.com',product:'raider-s4',attribution:{utm_campaign:'teste'}})});
     const pageEvent='f9548ee2-d35d-41c5-8ac9-50b1ab514e4a';
     assert.equal((await event('page_view',pageEvent)).status,204);
