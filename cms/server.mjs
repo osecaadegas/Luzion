@@ -125,7 +125,7 @@ async function submit(req,res) {
   let campaign;
   if(code) {
     const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-    const {data,error}=await service.from('cms_campaigns').select('id').eq('code',code).lte('starts_on',today)
+    const {data,error}=await service.from('cms_campaigns').select('id').eq('code',code).eq('archived',false).lte('starts_on',today)
       .or('ends_on.is.null,ends_on.gte.'+today).maybeSingle();
     if(error) console.error('Lead attribution unavailable',error.code);
     else campaign=data?.id;

@@ -24,7 +24,8 @@ export function createCommerce(ui) {
   const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
   const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status').order('name').limit(1000));
   const configurations=()=>query(select('cms_vehicle_configurations','id,product_id,exterior,interior,stock_quantity').order('exterior').order('interior'));
-  const campaignOptions=()=>query(select('cms_campaigns','id,name').order('name').limit(500));
+  const campaignOptions=(includeArchived=true)=>query((includeArchived?select('cms_campaigns','id,name'):
+    select('cms_campaigns','id,name').eq('archived',false)).order('name').limit(500));
 
   function labelledValues(parent, items) {
     const list=element('dl',null,parent);
@@ -283,7 +284,7 @@ export function createCommerce(ui) {
     async function edit(leadRecord) {
       heading('Registar venda','O stock e o pedido associado são atualizados quando a venda é guardada.');
       const [campaigns,leads,reservations,combinations]=await Promise.all([
-        campaignOptions(),
+        campaignOptions(false),
         query(select('cms_enquiries','id,name,product_id').order('created_at',{ascending:false}).limit(150)),
         query(select('cms_reservations','id,product_id,configuration_id,quantity,lead_id').eq('status','active').limit(500)),configurations()
       ]);
@@ -355,18 +356,29 @@ export function createCommerce(ui) {
     await load();
   }
 
-  async function campaigns() {
+  async function campaigns(archived=false) {
     heading('Campanhas','Gere canais, parceiros, custos e ligações de atribuição.');
-    const entries=await query(select('cms_campaigns','*').order('starts_on',{ascending:false}).limit(500));
-    button('Adicionar campanha',toolbar(),()=>edit(),true);
-    if(!entries.length) {element('p','Ainda não existem campanhas.',main);return;}
+    const entries=await query(select('cms_campaigns','*').eq('archived',archived).order('starts_on',{ascending:false}).limit(500));
+    const controls=toolbar();
+    button('Adicionar campanha',controls,()=>edit(),true);
+    button(archived?'Ver campanhas em uso':'Ver campanhas arquivadas',controls,()=>campaigns(!archived));
+    if(!entries.length) {element('p',archived?'Ainda não existem campanhas arquivadas.':'Ainda não existem campanhas em uso.',main);return;}
     const list=makeTable(['Campanha','Canal','Parceiro','Orçamento','Custo efetivo','Datas','Ações'],main);
     for(const entry of entries) {
       const tr=row(list,[entry.name,channels[entry.channel],entry.partner || '—',amount(entry.budget),amount(entry.actual_cost),
         dateText(entry.starts_on)+' – '+dateText(entry.ends_on)]);
       const actions=element('td',null,tr);
-      button('Editar',actions,()=>edit(entry));
-      button('Gerar ligação UTM',actions,()=>utm(entry));
+      if(!archived) {
+        button('Editar',actions,()=>edit(entry));
+        button('Gerar ligação UTM',actions,()=>utm(entry));
+      }
+      button(archived?'Restaurar':'Arquivar',actions,async()=>{
+        const message=archived?'Restaurar a campanha «'+entry.name+'»?':
+          'Arquivar a campanha «'+entry.name+'»? O histórico será conservado e as ligações deixam de atribuir novas visitas.';
+        if(!confirm(message)) return;
+        await query(db.from('cms_campaigns').update({archived:!archived}).eq('id',entry.id).eq('archived',archived).select('id').single());
+        done(archived?'Campanha restaurada.':'Campanha arquivada.');await campaigns(archived);
+      });
     }
     function edit(entry) {
       heading(entry?.name || 'Nova campanha');

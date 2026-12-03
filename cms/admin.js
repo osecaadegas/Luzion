@@ -94,7 +94,6 @@ const areaDescriptions = {
   'Inventário':'Acompanha as unidades em stock, os alertas e as reservas.',
   'Vendas':'Regista transações e acompanha o pagamento.',
   'Campanhas':'Atribui pedidos e vendas às campanhas da Luzion.',
-  'SEO':'Revê títulos, descrições e ligações públicas das páginas do site.',
   'Integrações':'Consulta a configuração e verifica as ligações externas disponíveis.',
   'Categorias':'Organiza os produtos em categorias e subcategorias.',
   'Especificações':'Define os campos técnicos disponíveis nas fichas de cada categoria.',
@@ -1352,8 +1351,8 @@ async function specificationsPage() {
     });
   }
 }
-async function pagesPage(seoOnly=false) {
-  heading(seoOnly?'SEO':'Páginas');
+async function pagesPage() {
+  heading('Páginas');
   const pages=await query(db.from('cms_pages').select('id,title,published').order('title'));
   const drafts=await list('cms_page_drafts');
   for(const page of pages) button(page.title,main,()=>edit(page));
@@ -1361,12 +1360,12 @@ async function pagesPage(seoOnly=false) {
     heading(page.title);
     const data=drafts.find(item=>item.id===page.id)?.data || page.published || {};
     const form=panel('Conteúdo da página');
-    const title=seoOnly?null:field(form,'Título do bloco',data.heading);
-    const body=seoOnly?null:field(form,'Texto do bloco',data.body,'textarea');
+    const title=field(form,'Título do bloco',data.heading);
+    const body=field(form,'Texto do bloco',data.body,'textarea');
     const seoTitle=field(form,'Título SEO',data.seoTitle);
     const seoDescription=field(form,'Descrição SEO',data.seoDescription);
-    const heroHeading=!seoOnly && page.id==='home'?field(form,'Título da secção inicial',data.heroHeading):null;
-    const heroImage=!seoOnly && page.id==='home'?field(form,'Caminho da imagem principal',data.heroImage):null;
+    const heroHeading=page.id==='home'?field(form,'Título da secção inicial',data.heroHeading):null;
+    const heroImage=page.id==='home'?field(form,'Caminho da imagem principal',data.heroImage):null;
     let heroStorage=data.heroImageStorage || null;
     if(heroImage) {
       button('Selecionar imagem da biblioteca',form,()=>selectMedia(entry=>{
@@ -1374,12 +1373,12 @@ async function pagesPage(seoOnly=false) {
       }));
       heroImage.addEventListener('input',()=>{heroStorage=null;});
     }
-    const visible=seoOnly?null:field(form,'Mostrar bloco na página',data.visible ?? true,'checkbox');
-    const legal=!seoOnly && ['privacy','cookies','terms'].includes(page.id)
+    const visible=field(form,'Mostrar bloco na página',data.visible ?? true,'checkbox');
+    const legal=['privacy','cookies','terms'].includes(page.id)
       ?field(form,'Substituir o conteúdo base pelos blocos publicados',data.replaceLegal,'checkbox'):null;
     const blocks=structuredClone(Array.isArray(data.blocks)?data.blocks:[]);
     let blockEditors=[];
-    if(!seoOnly) {
+    {
       const box=group(form,'Blocos de conteúdo');
       const entries=element('div',null,box);
       function currentBlocks() {return blockEditors.map(editor=>editor());}
@@ -1411,12 +1410,12 @@ async function pagesPage(seoOnly=false) {
       paintBlocks();
     }
     const collect=()=>({...data,seoTitle:text(seoTitle),seoDescription:text(seoDescription),
-      ...(seoOnly?{}:{heading:text(title),body:text(body),visible:visible.checked,blocks:blockEditors.map(editor=>editor())}),
+      heading:text(title),body:text(body),visible:visible.checked,blocks:blockEditors.map(editor=>editor()),
       ...(legal?{replaceLegal:legal.checked}:{}),
       ...(heroHeading?{heroHeading:text(heroHeading),heroImage:text(heroImage),heroImageStorage:heroStorage}:{})});
-    if(!seoOnly) button('Pré-visualizar conteúdo',toolbar(form),()=>{
+    button('Pré-visualizar conteúdo',toolbar(form),()=>{
       const values=collect();
-      if(values.replaceLegal && !seoOnly && !values.blocks.some(block=>block.visible && block.body)) throw new Error('Adicione pelo menos um bloco de texto visível antes de substituir a página legal.');
+      if(values.replaceLegal && !values.blocks.some(block=>block.visible && block.body)) throw new Error('Adicione pelo menos um bloco de texto visível antes de substituir a página legal.');
       dialogTitle('Pré-visualização — '+page.title);
       if(values.heroHeading) element('h3',values.heroHeading,dialogContent);
       for(const block of [{title:values.heading,body:values.body,visible:values.visible},...values.blocks]) {
@@ -1429,8 +1428,7 @@ async function pagesPage(seoOnly=false) {
     button('Guardar rascunho',form,async()=>{await save('cms_page_drafts',{id:page.id,data:collect()});done();});
     if(canManage()) submitButton(form,'Publicar página',async()=>{
       if(!confirm('Publicar este conteúdo?')) return;
-      const values=collect();
-      const published=seoOnly?{...page.published,seoTitle:values.seoTitle,seoDescription:values.seoDescription}:values;
+      const published=collect();
       await query(db.from('cms_pages').update({published}).eq('id',page.id).select('id').single());
       page.published=published;
       done();
@@ -1520,7 +1518,7 @@ async function enquiriesPage(initialCode='') {
       query(db.from('cms_enquiries').select().eq('id',id).single()),
       canManage()?list('cms_users'):[],
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
-      canManage()?query(db.from('cms_campaigns').select('id,name').order('name').limit(500)):[],
+      canManage()?query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500)):[],
       db.rpc('cms_lead_referral',{p_id:id})
     ]);
     heading(item.name);
@@ -1563,7 +1561,8 @@ async function enquiriesPage(initialCode='') {
     const notes=field(form,'Notas internas',item.notes,'textarea');
     const follow=field(form,'Próximo contacto',item.follow_up,'date');
     const assigned=canManage()?field(form,'Colaborador',item.assigned_to || '','text',{'':'Sem atribuição',...Object.fromEntries(users.filter(user=>user.enabled || user.user_id===item.assigned_to).map(user=>[user.user_id,user.display_name || roles[user.role]+' · '+user.user_id.slice(0,8)]))}):null;
-    const campaign=canManage()?field(form,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(campaigns.map(entry=>[entry.id,entry.name]))}):null;
+    const campaign=canManage()?field(form,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(
+      campaigns.filter(entry=>!entry.archived || entry.id===item.campaign_id).map(entry=>[entry.id,entry.name]))}):null;
     const estimate=canManage()?field(form,'Valor estimado (€)',item.estimated_value,'number'):null;
     if(estimate){estimate.min='0';estimate.step='.01';}
     submitButton(form,'Guardar contacto',async()=>{
@@ -1706,7 +1705,13 @@ async function usersPage() {
   for(const user of users) {
     const tr=row(table,[user.user_id,user.display_name || '—',roles[user.role],user.enabled?'Sim':'Não']);
     const actions=element('td',null,tr);
-    if(Object.hasOwn(availableRoles,user.role))button('Editar',actions,()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
+    if(!Object.hasOwn(availableRoles,user.role)) continue;
+    button('Editar',actions,()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
+    if(user.enabled && user.user_id!==member.user_id) button('Revogar acesso',actions,async()=>{
+      if(!confirm('Revogar o acesso de '+(user.display_name || user.user_id)+' ao painel?')) return;
+      await query(db.rpc('cms_revoke_staff_access',{p_user:user.user_id}));
+      done('Acesso revogado.');await usersPage();
+    });
   }
 }
 async function settingsPage() {
@@ -1770,7 +1775,7 @@ async function initialize() {
       ...(canManage()?[['Categorias',categoriesPage],['Inventário',commerce.inventory],['Especificações',specificationsPage]]:[]),
       ...(canEditContent()?[['Multimédia',mediaPage]]:[])
     ]:[]],
-    ['Site',[...(canEditContent()?[['Páginas',pagesPage],['SEO',()=>pagesPage(true)]]:[]),
+    ['Site',[...(canEditContent()?[['Páginas',pagesPage]]:[]),
       ...(canViewReports()?[['Integrações',integrationsPage]]:[])]],
     ['Comercial',[
       ...(canViewLeads()?[['Contactos comerciais',enquiriesPage]]:[]),

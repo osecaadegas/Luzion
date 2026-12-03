@@ -148,8 +148,14 @@ export function createReferralAdmin(ui) {
       if(!data.affiliates.length) element('p','Ainda não existem parceiros.',people);
       for(const item of data.affiliates) {
         const actions=toolbar(people);element('strong',item.name,actions);element('span',item.email,actions);
+        if(!item.enabled) element('span','Acesso revogado',actions).className='status-tag';
         button('Ver desempenho',actions,()=>{filter.value=item.id;return filter.onchange();});
         if(canEdit())button('Editar',actions,()=>affiliateForm(item));
+        if(canEdit() && item.enabled)button('Revogar acesso',actions,async()=>{
+          if(!confirm('Revogar o acesso de '+item.name+'? Os códigos deixam de aceitar novas referências.'))return;
+          await rpc('cms_revoke_affiliate_access',{p_affiliate:item.id});
+          done('Acesso do parceiro revogado.');await refresh();
+        });
       }
       const links=element('section',null,body);links.className='panel';element('h2','Códigos de referência',links);
       const grid=element('div',null,links);grid.className='stock-grid';
@@ -257,14 +263,15 @@ export function createReferralAdmin(ui) {
       const [products,categories,campaigns]=await Promise.all([
         query(db.from('cms_products').select('id,name').order('name').limit(1000)),
         query(db.from('cms_categories').select('id,name').order('name').limit(500)),
-        query(db.from('cms_campaigns').select('id,name').order('name').limit(500))]);
+        query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500))]);
       const form=panel('Ligação e condições');
       const affiliates=latest?.affiliates || [];
       const affiliate=field(form,'Parceiro',item?.affiliate_id || (filter.value || ''),'text',option(affiliates,'Selecione'));affiliate.required=true;
       affiliate.disabled=Boolean(item);
       const code=field(form,'Código',item?.code);code.required=true;code.maxLength=40;
       button('Gerar código',form,()=>{code.value='LZ-'+crypto.randomUUID().slice(0,8).toUpperCase();});
-      const campaign=field(form,'Campanha',item?.campaign_id,'text',option(campaigns,'Sem campanha'));
+      const campaign=field(form,'Campanha',item?.campaign_id,'text',option(
+        campaigns.filter(entry=>!entry.archived || entry.id===item?.campaign_id),'Sem campanha'));
       const platform=field(form,'Plataforma',item?.platform);platform.maxLength=60;
       const route=field(form,'Destino no site',item?.destination || '/produtos/');route.required=true;
       const product=field(form,'Produto elegível',item?.product_id,'text',option(products,'Todos'));

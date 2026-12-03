@@ -100,12 +100,12 @@ test('referral attribution, verified accounts, completion, commission and payout
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows',
       '20261203143000_luzion_vehicle_configurations','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
-      '20261203175000_luzion_partner_documents'];
+      '20261203175000_luzion_partner_documents','20261203181000_luzion_campaign_archive'];
     for (const migration of migrations) await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,firstUser,secondUser,customer,existing]=Array.from({length:5},()=>randomUUID());
     await db.query(`insert into auth.users(id,email,email_confirmed_at) values
       ($1,'admin@example.invalid',now()),($2,'first@example.invalid',now()),($3,'second@example.invalid',now()),($4,'existing@example.invalid',now())`,[admin,firstUser,secondUser,existing]);
-    await db.query("insert into public.cms_users(user_id,role) values ($1,'admin')",[admin]);
+    await db.query("insert into public.cms_users(user_id,role) values ($1,'admin'),($2,'commercial')",[admin,existing]);
     await db.exec(`insert into public.cms_categories(id,slug,name,status) values ('urban','mobilidade','Mobilidade','published');
       insert into public.cms_products(id,category_id,slug,name,status,stock_quantity,data)
         values('car','urban','carro','Veículo de teste','published',10,'{"shortDescription":"Veículo comercial"}');`);
@@ -118,19 +118,39 @@ test('referral attribution, verified accounts, completion, commission and payout
       return (await db.query('select public.'+name+'('+placeholders+') as value',args)).rows[0].value;
     };
     await as('authenticated',admin);
+    await assert.rejects(call('cms_revoke_staff_access',[admin]),{code:'42501'});
+    await call('cms_revoke_staff_access',[existing]);
+    assert.deepEqual((await db.query('select role,enabled from public.cms_users where user_id=$1',[existing])).rows,
+      [{role:'commercial',enabled:false}]);
+    const campaign=(await db.query("insert into public.cms_campaigns(name,code,channel,starts_on) values('Campanha de teste','teste-arquivo','social',current_date-1) returning id")).rows[0].id;
     const first=await call('cms_save_affiliate',[null,'Parceiro A','first@example.invalid',true]);
     const second=await call('cms_save_affiliate',[null,'Parceiro B','second@example.invalid',true]);
     const terms={destination:'/produtos/',platform:'Instagram',rate:300,window_days:90,starts_on:'2000-01-01',status:'active',notes:''};
-    const firstCode=await call('cms_save_referral_code',[null,{...terms,affiliate_id:first,code:'CREATOR01',product_id:'car'}]);
+    const firstCode=await call('cms_save_referral_code',[null,{...terms,affiliate_id:first,code:'CREATOR01',product_id:'car',campaign_id:campaign}]);
     await call('cms_save_referral_code',[null,{...terms,affiliate_id:second,code:'CREATOR02'}]);
     await assert.rejects(call('cms_save_referral_code',[null,{...terms,affiliate_id:second,code:'EVIL03',destination:'//example.invalid/'}]),{code:'23514'});
     await as('anon');
+    await assert.rejects(call('cms_revoke_staff_access',[existing]),{code:'42501'});
     await assert.rejects(call('cms_resolve_referral',['CREATOR01']),{code:'42501'});
     await as('service_role');
     assert.equal((await call('cms_resolve_referral',['creator01'])).status,'active');
     const visitor=randomUUID();
     const event=randomUUID();
     const visit=await call('cms_record_referral',['CREATOR01',visitor,null,'/produtos/','instagram.com',{},event]);
+    const previousTraffic=randomUUID(),archivedTraffic=randomUUID();
+    const traffic=id=>db.query("insert into public.cms_traffic_visits(visit_id,entry_path,device,campaign_id) values($1,'/','desktop',$2) returning campaign_id",[id,campaign]);
+    assert.equal((await traffic(previousTraffic)).rows[0].campaign_id,campaign);
+    await as('authenticated',admin);
+    await db.query('update public.cms_campaigns set archived=true where id=$1',[campaign]);
+    await as('service_role');
+    assert.equal((await call('cms_resolve_referral',['CREATOR01'])).status,'inactive');
+    assert.equal(await call('cms_record_referral',['CREATOR01',randomUUID(),null,'/',null,{}]),null);
+    assert.equal((await traffic(archivedTraffic)).rows[0].campaign_id,null);
+    assert.equal((await db.query('select campaign_id from public.cms_traffic_visits where visit_id=$1',[previousTraffic])).rows[0].campaign_id,campaign);
+    await as('authenticated',admin);
+    await db.query('update public.cms_campaigns set archived=false where id=$1',[campaign]);
+    await as('service_role');
+    assert.equal((await call('cms_resolve_referral',['CREATOR01'])).status,'active');
     await call('cms_record_referral',['CREATOR01',visitor,visit.id,'/produtos/','instagram.com',{},event]);
     const returning=await call('cms_record_referral',['CREATOR02',visitor,visit.id,'/produtos/',null,{}]);
     assert.equal(returning.id,visit.id);
@@ -234,5 +254,12 @@ test('referral attribution, verified accounts, completion, commission and payout
     const explicit={...form,id:randomUUID(),email:'guest@example.invalid'};
     assert.equal(await call('cms_referral_enquiry',[explicit,'CREATOR02',null,null]),true);
     assert.ok((await db.query('select referral_code_id from public.cms_enquiries where id=$1',[explicit.id])).rows[0].referral_code_id);
+    await as('authenticated',secondUser);
+    await assert.rejects(call('cms_revoke_affiliate_access',[second]),{code:'42501'});
+    await as('authenticated',admin);
+    await call('cms_revoke_affiliate_access',[second]);
+    await as('authenticated',secondUser);
+    assert.equal((await call('cms_customer_portal')).affiliate,false);
+    await assert.rejects(call('cms_affiliate_report',[today,today,second]),{code:'42501'});
   }finally{await db.close();}
 });
