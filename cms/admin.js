@@ -1,5 +1,6 @@
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { createCommerce } from './admin.commerce.mjs';
+import { createProcurement } from './admin.procurement.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
 
@@ -166,6 +167,8 @@ const number = input => input.value === '' ? null : Number(input.value);
 const slugify = input => input.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100);
 const commerce=createCommerce({db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,
   text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage,publicOrigin:publicOrigin || location.origin});
+
+const procurement=createProcurement({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,requireClean});
 
 function preference(key,value) {
   try {
@@ -1695,7 +1698,7 @@ async function initialize() {
       ...(canViewReports()?[['Integrações',integrationsPage]]:[])]],
     ['Comercial',[
       ...(canViewLeads()?[['Contactos comerciais',enquiriesPage]]:[]),
-      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')],['Fornecedores',()=>partnersPage('supplier')]]:[])
+      ...(canManage()?[['Vendas',commerce.sales],['Campanhas',commerce.campaigns],['Financiamento',()=>partnersPage('finance')],['Compras',procurement.overview]]:[])
     ]],
     ['Administração',[...(member.role==='super'?[['Utilizadores',usersPage],['Histórico de alterações',auditPage]]:[]),
       ...(canManage()?[['Definições',settingsPage]]:[])]]

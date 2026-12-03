@@ -283,6 +283,10 @@ export async function handleRequest(req,res,rewrittenPath) {
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
     if (path === '/admin/admin.analytics.mjs') return await serveFile(res,'cms/admin.analytics.mjs',adminHeaders);
     if (path === '/admin/admin.commerce.mjs') return await serveFile(res,'cms/admin.commerce.mjs',adminHeaders);
+    if (path === '/admin/admin.procurement.mjs') return await serveFile(res,'cms/admin.procurement.mjs',adminHeaders);
+    if (path === '/admin/admin.procurement-xlsx.mjs') return await serveFile(res,'cms/admin.procurement-xlsx.mjs',adminHeaders);
+    if (path === '/admin/procurement-excel.js') return await serveFile(res,'node_modules/exceljs/dist/exceljs.min.js',adminHeaders);
+    if (path === '/admin/procurement-zip.js') return await serveFile(res,'node_modules/fflate/umd/index.js',adminHeaders);
     if (path === '/admin/admin.css') return await serveFile(res,'cms/admin.css',adminHeaders);
     if (path === '/admin/supabase.js') return await serveFile(res,'node_modules/@supabase/supabase-js/dist/umd/supabase.js',adminHeaders);
     if (/^\/media\/[a-f0-9-]+\/(?:display|thumb)\.webp$/.test(path)) {
