@@ -6,10 +6,40 @@ import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
 import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
+import { createRenderer } from '../scripts/render-site.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
 const sitemap = read('sitemap.xml');
+
+test('terms collect the cookie and analytics notices, preserving CMS text and the former URL', async () => {
+  const renderer=createRenderer({trafficEnabled:true,content:{cookies:{heading:'Preferências atualizadas pela Luzion'},terms:{heading:'Condições publicadas'}}});
+  const pages=await renderer.getPages();
+  const legal=pages.get('/termos-utilizacao/');
+  assert.match(legal,/id="terms"[\s\S]*Condições publicadas[\s\S]*id="cookies"[\s\S]*Estatísticas de utilização[\s\S]*Preferências atualizadas pela Luzion/);
+  assert.match(legal,/data-traffic-reject/);
+  assert.match(legal,/data-traffic-accept/);
+  assert.match(pages.get('/politica-cookies/'),/url=\/termos-utilizacao\/#cookies/);
+  assert.ok(!renderer.sitemapFor(pages).sitemap.includes('/politica-cookies/'));
+});
+
+test('the store map and product video show a local preview with no preloaded external player', async () => {
+  const renderer=createRenderer();
+  const pages=await renderer.getPages();
+  const contact=pages.get('/contactos/');
+  assert.match(contact,/\/assets\/site\/loja-ferreiros\.svg/);
+  assert.match(contact,/www\.google\.com\/maps\/search\/\?api=1&amp;query=41\.5350596%2C-8\.440873/);
+  assert.match(contact,/OpenStreetMap contributors/);
+  assert.doesNotMatch(contact,/<iframe[^>]+(?:maps\.google|google\.com\/maps)/);
+  const product=pages.get('/produtos/luzion-microcarro-eletrico/');
+  assert.match(product,/<a class="video-poster" data-load-video[^>]+><img src="\/assets\//);
+  assert.match(product,/<iframe data-src="https:\/\/www\.youtube-nocookie\.com\/embed\/lPiB1QwdSkc\?autoplay=1"[^>]+ hidden>/);
+  assert.doesNotMatch(product,/<iframe[^>]+\ssrc="https:\/\/www\.youtube/);
+  const moved=createRenderer({business:{...business,mapCoordinates:'41.5,-8.4'}}).routes();
+  const movedContact=await moved.get('/contactos/')();
+  assert.doesNotMatch(movedContact,/loja-ferreiros\.svg/);
+  assert.match(movedContact,/query=41\.5%2C-8\.4/);
+});
 
 test('catalogue publishes only complete, uniquely identified products', () => {
   assert.equal(new Set(products.map(product => product.slug)).size, products.length);
@@ -169,7 +199,6 @@ test('forms preserve the live Web3Forms endpoint without making a network reques
     assert.ok(html.includes('id="form-privacy"'));
     assert.ok(html.includes('id="form-marketing"'));
   }
-  assert.ok(read('index.html').includes('data-src="https://maps.google.com/'));
   assert.ok(!read('index.html').includes('iframe title="Mapa da loja Luzion, Rua 1º de Janeiro, n.º 2, Braga" src='));
   const product = read('produtos/luzion-microcarro-eletrico/index.html');
   assert.ok(product.includes('youtube-nocookie.com'));

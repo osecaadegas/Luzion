@@ -3,7 +3,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRenderer } from '../scripts/render-site.mjs';
+import { cookiePolicyPath, createRenderer } from '../scripts/render-site.mjs';
 import { dbClient, loadSite, productFromRow } from './data.mjs';
 import { business as publicBusiness } from '../data/site.mjs';
 import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './traffic.mjs';
@@ -272,6 +272,9 @@ export async function handleRequest(req,res,rewrittenPath) {
       return await submit(req,res);
     }
     if (req.method !== 'GET') return send(res,405,'Método indisponível.');
+    if (path === '/politica-cookies' || path === '/politica-cookies/') {
+      res.writeHead(308,{Location:cookiePolicyPath});return res.end();
+    }
     const adminHeaders = { 'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store','X-Frame-Options':'DENY' };
     if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain});
     const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);

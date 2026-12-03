@@ -340,6 +340,9 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal(oldAddress.headers.Location,'/produtos/produto-novo/');
     assert.equal((await http('/admin/integrations/status')).status,401);
     assert.equal((await http('/admin/product-preview',{method:'POST'})).status,401);
+    const oldCookies=await http('/politica-cookies/');
+    assert.equal(oldCookies.status,308);
+    assert.equal(oldCookies.headers.Location,'/termos-utilizacao/#cookies');
     await db.exec("set role anon");
     assert.deepEqual((await db.query("select slug,product_id from public.cms_product_redirects")).rows,
       [{slug:'produto-cms',product_id:'produto-cms'}]);

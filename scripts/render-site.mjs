@@ -7,6 +7,8 @@ import { catalogueCard } from '../assets/site/product-card.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(await readFile(join(root, 'data/site-config.json'), 'utf8'));
+export const legalHubPath = '/termos-utilizacao/';
+export const cookiePolicyPath = `${legalHubPath}#cookies`;
 
 export function createRenderer({
   categories = fallback.categories, publishedProducts = fallback.publishedProducts,
@@ -84,19 +86,16 @@ function footer(allowTraffic) {
     <div><h2>Produtos</h2><ul>${categories.filter(category => category.navigation !== false).map(category => `<li>${a(categoryUrl(category), esc(category.name))}</li>`).join('')}</ul></div>
     <div><h2>Luzion</h2><ul><li>${a('/empresas/', 'Empresas')}</li><li>${a('/sobre-nos/', 'Sobre nós')}</li><li>${a('/assistencia/', 'Assistência')}</li><li>${a('/calculadora-poupanca/', 'Calculadora de poupança')}</li></ul></div>
     <div><h2>Contactos</h2><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p>${a('/contactos/', 'Visitar e contactar →')}${business.whatsapp ? `<p>${a('https://wa.me/'+business.whatsapp,'WhatsApp')}</p>` : ''}${business.instagram ? `<p>${a(business.instagram,'Instagram')}</p>` : ''}${business.facebook ? `<p>${a(business.facebook,'Facebook')}</p>` : ''}${business.footerNote ? `<p>${esc(business.footerNote)}</p>` : ''}</div>
-  </div><div class="container footer-bottom"><span>© <span data-year>${new Date().getFullYear()}</span> ${esc(business.name)}</span><div>${a('/politica-privacidade/', 'Privacidade')}${a('/politica-cookies/', 'Cookies')}${a('/termos-utilizacao/', 'Termos')}${allowTraffic ? '<button type="button" class="traffic-settings" data-traffic-settings aria-controls="traffic-consent">Preferências de estatísticas</button>' : ''}</div></div></footer>`;
+  </div><div class="container footer-bottom"><span>© <span data-year>${new Date().getFullYear()}</span> ${esc(business.name)}</span><div>${a('/politica-privacidade/', 'Privacidade')}${a(legalHubPath, 'Termos e cookies')}${allowTraffic ? '<button type="button" class="traffic-settings" data-traffic-settings aria-controls="traffic-consent">Preferências de cookies</button>' : ''}</div></div></footer>`;
 }
 
-function layout({ path, title, description, body, noindex = false, imageUrl = '/assets/site/car1-1200.png', structured = [], bodyClass = '', trafficProduct='', trafficCategory='' }) {
-  const pageId = {'/':'home','/sobre-nos/':'about','/empresas/':'companies','/assistencia/':'assistance','/contactos/':'contact','/politica-privacidade/':'privacy','/politica-cookies/':'cookies','/termos-utilizacao/':'terms'}[path];
-  const block = content[pageId] || {};
-  if (typeof block.seoTitle === 'string' && block.seoTitle) title = block.seoTitle;
-  if (typeof block.seoDescription === 'string' && block.seoDescription) description = block.seoDescription;
+function publishedSections(block) {
+  let html='';
   if (block.visible !== false && (block.heading || block.body)) {
-    body += `<section class="section"><div class="container">${block.heading ? `<h2>${esc(block.heading)}</h2>` : ''}${String(block.body || '').split(/\n+/).filter(Boolean).map(line => `<p>${esc(line)}</p>`).join('')}</div></section>`;
+    html += `<section class="section"><div class="container">${block.heading ? `<h2>${esc(block.heading)}</h2>` : ''}${String(block.body || '').split(/\n+/).filter(Boolean).map(line => `<p>${esc(line)}</p>`).join('')}</div></section>`;
   }
   const sections=Array.isArray(block.blocks)?block.blocks.slice(0,40):[];
-  body+=sections.filter(item=>item && item.visible!==false && (item.title || item.body)).map(item=>{
+  return html+sections.filter(item=>item && item.visible!==false && (item.title || item.body)).map(item=>{
     const label=typeof item.title==='string'?item.title.slice(0,200):'';
     const copy=typeof item.body==='string'?item.body.slice(0,12000).split(/\n+/).filter(Boolean).map(line=>`<p>${esc(line)}</p>`).join(''):'';
     const link=typeof item.linkPath==='string' && /^\/([a-z0-9-]+\/){0,12}$/.test(item.linkPath) && item.linkLabel?
@@ -106,6 +105,14 @@ function layout({ path, title, description, body, noindex = false, imageUrl = '/
       ?`<details><summary>${esc(label)}</summary>${copy}${link}</details>`
       :`${label?`<h2>${esc(label)}</h2>`:''}${copy}${link}`}</div></section>`;
   }).join('');
+}
+
+function layout({ path, title, description, body, noindex = false, imageUrl = '/assets/site/car1-1200.png', structured = [], bodyClass = '', trafficProduct='', trafficCategory='', appendContent=true }) {
+  const pageId = {'/':'home','/sobre-nos/':'about','/empresas/':'companies','/assistencia/':'assistance','/contactos/':'contact','/politica-privacidade/':'privacy',[legalHubPath]:'terms'}[path];
+  const block = content[pageId] || {};
+  if (typeof block.seoTitle === 'string' && block.seoTitle) title = block.seoTitle;
+  if (typeof block.seoDescription === 'string' && block.seoDescription) description = block.seoDescription;
+  if (appendContent) body+=publishedSections(block);
   const state = dynamic ? `<script id="catalogue-state" type="application/json">${json({
     categories: categories.map(({id,name,subcategories}) => ({id,name,subcategories:subcategories.map(({slug,name})=>({slug,name}))})),
     publishedProducts: publishedProducts.map(({id,slug,name,model,categoryId,subcategory,additionalSubcategories,specs,specLabels,filters,compareKeys,price,availability,featured}) =>
@@ -117,7 +124,7 @@ function layout({ path, title, description, body, noindex = false, imageUrl = '/
   const allowTraffic = (trafficEnabled || activeVendors) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
   const advertising=vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel || vendors.metaConversions;
   const traffic = allowTraffic ? `<section class="traffic-consent" id="traffic-consent" data-traffic-page="${esc(path)}" data-traffic-product="${esc(trafficProduct)}" data-traffic-category="${esc(trafficCategory)}" data-first-party="${trafficEnabled}" data-vendors="${esc(JSON.stringify(vendors))}" aria-labelledby="traffic-consent-title" hidden>
-  <h2 tabindex="-1" id="traffic-consent-title">Estatísticas de utilização</h2><p>Com a sua autorização, medimos visitas, páginas vistas, origem, tipo de dispositivo e localização aproximada.${vendors.ga4Tag?' As estatísticas incluem Google Analytics.':''} A escolha pode ser alterada no rodapé. ${a('/politica-cookies/','Saiba mais')}</p>
+  <h2 tabindex="-1" id="traffic-consent-title">Cookies e estatísticas</h2><p>Com a sua autorização, medimos a utilização do site.${vendors.ga4Tag?' As estatísticas incluem Google Analytics.':''} Pode alterar a sua escolha no rodapé. ${a(cookiePolicyPath,'Termos e cookies')}</p>
   ${advertising?`<p>Pode autorizar separadamente a medição de anúncios com ${[vendors.adsTag?'Google Ads':null,vendors.metaPixel?'Meta':null,vendors.tiktokPixel?'TikTok':null].filter(Boolean).join(', ')}.</p><label><input type="checkbox" data-marketing-choice> Autorizar medição publicitária</label>`:''}
   <div class="actions"><button type="button" class="button button-outline" data-traffic-reject>Recusar opcionais</button><button type="button" class="button button-outline" data-traffic-accept>Aceitar estatísticas</button>${advertising?'<button type="button" class="button button-outline" data-marketing-save>Guardar apenas publicidade</button>':''}</div></section><script type="module" src="/assets/site/traffic.js"></script>` : '';
   return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(encodeURI(imageUrl)))}"><meta name="theme-color" content="#011834"><link rel="icon" href="/assets/logo.avif" type="image/avif"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css">${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer(allowTraffic)}${traffic}<script type="module" src="/assets/site/site.js"></script>${state}</body></html>`;
@@ -157,9 +164,13 @@ function productCard(product, comparisonEnabled = false) {
 }
 
 function storeBlock() {
-  const mapUrl = `https://maps.google.com/maps?q=${business.mapCoordinates.replace(',', '%2C')}&t=&z=18&ie=UTF8&iwloc=&output=embed`;
+  const coordinates = encodeURIComponent(business.mapCoordinates);
+  const mapUrl = `https://www.google.com/maps/search/?api=1&query=${coordinates}`;
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${business.mapCoordinates.replace(',', '%2C')}`;
-  return `<section class="store-section" id="loja"><div class="container store-grid"><div class="store-copy"><span class="eyebrow">Loja física · Braga</span><h2>Venha falar connosco.</h2><p>Conte-nos o que procura. Ajudamos a encontrar o produto adequado e a confirmar as condições comerciais.</p><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><div class="store-links"><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></div><div class="actions">${enquiry('informacao', null, 'Marcar contacto')}${a(directions, 'Obter direções ↗', 'button button-outline')}</div></div><div class="map-frame"><button type="button" class="embed-consent" data-load-embed aria-label="Carregar mapa do Google Maps">Carregar mapa do Google Maps<span>O mapa é fornecido pela Google e pode definir cookies.</span></button><iframe title="Mapa da loja Luzion, ${esc(business.streetAddress)}, Braga" data-src="${esc(mapUrl)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen hidden></iframe></div></div></section>`;
+  const hasPreview=business.mapCoordinates==='41.5350596,-8.440873';
+  const map = hasPreview ? '<img src="/assets/site/loja-ferreiros.svg" width="640" height="380" alt="" loading="lazy" decoding="async">' : `<span class="map-address"><span class="map-pin" aria-hidden="true"></span>${esc(business.address)}</span>`;
+  const preview = `<figure class="map-frame"><a class="map-location" href="${esc(mapUrl)}" aria-label="Abrir a localização da Luzion no Google Maps">${map}<span class="map-open">Abrir no Google Maps ↗</span></a>${hasPreview ? '<figcaption><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></figcaption>' : ''}</figure>`;
+  return `<section class="store-section" id="loja"><div class="container store-grid"><div class="store-copy"><span class="eyebrow">Loja física · Braga</span><h2>Venha falar connosco.</h2><p>Conte-nos o que procura. Ajudamos a encontrar o produto adequado e a confirmar as condições comerciais.</p><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><div class="store-links"><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></div><div class="actions">${enquiry('informacao', null, 'Marcar contacto')}${a(directions, 'Obter direções ↗', 'button button-outline')}</div></div>${preview}</div></section>`;
 }
 
 function home() {
@@ -212,6 +223,13 @@ function productGallery(product) {
   return `<div class="product-gallery" data-product-gallery><button class="gallery-main" type="button" aria-label="Ampliar imagem de ${esc(product.name)}" data-zoom>${image(images[0].src, images[0].alt, '', true, images[0])}<span class="gallery-zoom-hint" aria-hidden="true">Ampliar imagem ↗</span></button>${images.length > 1 ? `<div class="gallery-toolbar"><span class="gallery-position" data-gallery-position aria-live="polite">1 de ${images.length} fotografias</span><div class="gallery-controls"><button type="button" data-gallery-previous aria-label="Fotografia anterior">←</button><button type="button" data-gallery-next aria-label="Fotografia seguinte">→</button></div></div><div class="gallery-thumbs" role="group" aria-label="Fotografias de ${esc(product.name)}">${images.map((item, i) => `<button type="button" data-gallery-index="${i}" aria-label="Ver fotografia ${i + 1} de ${images.length}" aria-pressed="${i === 0}">${image(item.src, item.alt, '', false, item)}</button>`).join('')}</div>` : ''}${product.mediaNote ? `<p class="product-media-note">${esc(product.mediaNote)}</p>` : ''}</div>`;
 }
 
+function productVideo(product) {
+  const videoId=/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]+)$/.exec(product.videoUrl)?.[1];
+  if (!videoId) return '';
+  const poster=product.images[0];
+  return `<section class="section video-section" id="video"><div class="container"><h2>Veja o produto em detalhe.</h2><div class="video-wrap"><a class="video-poster" data-load-video href="https://www.youtube.com/watch?v=${videoId}" aria-label="Reproduzir vídeo de ${esc(product.name)} no YouTube" aria-describedby="video-provider">${image(poster.src, '')}<span class="video-play" aria-hidden="true">▶</span></a><iframe data-src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1" title="Vídeo de ${esc(product.name)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe></div><p id="video-provider" class="small-note">Ao reproduzir o vídeo, liga-se ao YouTube. ${a(`https://www.youtube.com/watch?v=${videoId}`, 'Ver no YouTube ↗')}</p></div></section>`;
+}
+
 function productPage(product) {
   const category = getCategory(product.categoryId);
   const path = productUrl(product);
@@ -236,7 +254,7 @@ function productPage(product) {
   const body = `<section class="product-intro"><div class="container">${breadcrumbs(crumbs)}<div class="product-hero-grid">${productGallery(product)}<div class="product-summary"><span class="eyebrow">${esc(category.name)}</span><h1>${esc(product.name)}</h1><p class="product-lead">${esc(product.shortDescription)}</p><p class="detail-price"><span class="detail-price-label">${product.price?.amount != null ? 'Preço anunciado' : 'Preço'}</span>${price}</p>${product.commercialNote ? `<p class="price-note">${esc(product.commercialNote)}</p>` : ''}${product.price?.vatIncluded == null && product.price?.amount != null && !product.commercialNote ? '<p class="price-note">Preço anunciado. IVA e condições finais a confirmar com a equipa.</p>' : ''}${specs.length ? `<dl class="summary-specs">${specs.slice(0, 4).map(([key, value]) => `<div><dt>${esc(product.specLabels?.[key] || specificationLabels[category.id]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}${product.keyFeatures.length ? `<ul class="product-feature-list">${product.keyFeatures.slice(0, 4).map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}<div class="actions">${enquiry(type, product, cta)}${type !== 'produto' ? enquiry('produto', product, 'Pedir informações', 'button button-outline') : ''}</div><a class="text-link product-spec-link" href="#ficha-tecnica">Consultar ficha técnica ↓</a><p class="summary-help">Disponibilidade, configuração e condições comerciais confirmadas mediante contacto.</p></div></div></div></section>
   <section class="section detail-body"><div class="container detail-grid"><div><span class="eyebrow">O produto</span><h2>Conheça o ${esc(product.name)}.</h2><p>${esc(product.description)}</p>${product.keyFeatures.length ? `<h3>Características</h3><ul class="check-list">${product.keyFeatures.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}${product.applications.length ? `<h3>Aplicações</h3><ul class="check-list">${product.applications.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}</div><div class="detail-aside" id="ficha-tecnica"><span class="eyebrow">Especificações do modelo</span><h3>Ficha técnica</h3>${specs.length ? specTables : '<p>Peça a ficha técnica para confirmar as especificações.</p>'}<p class="small-note">Os dados apresentados podem variar conforme a versão. Confirme a configuração antes da compra.</p>${product.sourceUrl ? `<p class="small-note">Fonte das opções técnicas: ${a(product.sourceUrl, 'Catálogo do fabricante ↗')}</p>` : ''}</div></div></section>
   ${product.variants?.length ? `<section class="section variant-section"><div class="container"><div class="section-heading"><span class="eyebrow">Versões</span><h2>Compare as configurações documentadas.</h2></div><div class="variant-grid">${product.variants.map(variant => `<article><h3>${esc(variant.name)}</h3><dl class="spec-table">${Object.entries(variant.specs).map(([key, value]) => `<div><dt>${esc(product.specLabels?.[key] || specificationLabels[category.id]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl></article>`).join('')}</div></div></section>` : ''}
-  ${product.videoUrl ? `<section class="section video-section"><div class="container"><div class="section-heading"><span class="eyebrow">Vídeo</span><h2>Veja o produto em detalhe.</h2></div><div class="video-wrap"><button type="button" class="embed-consent" data-load-embed>Carregar vídeo<span>O vídeo é fornecido pelo YouTube e pode definir cookies.</span></button><iframe data-src="${esc(product.videoUrl.replace('youtube.com/embed/', 'youtube-nocookie.com/embed/'))}" title="Vídeo de ${esc(product.name)}" loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen hidden></iframe></div></div></section>` : ''}
+  ${productVideo(product)}
   ${product.documentation.length ? `<section class="section"><div class="container"><h2>Documentação</h2>${product.documentationNote ? `<p class="documentation-note">${esc(product.documentationNote)}</p>` : ''}<ul>${product.documentation.map(doc => `<li>${a(encodeURI(doc.url), esc(doc.label))}</li>`).join('')}</ul></div></section>` : ''}
   ${Array.isArray(product.colours) && product.colours.length ? `<section class="section"><div class="container"><h2>Cores</h2><p>${product.colours.map(esc).join(', ')}</p></div></section>` : ''}${product.deliveryInfo ? `<section class="section"><div class="container"><h2>Entrega</h2><p>${esc(product.deliveryInfo)}</p></div></section>` : ''}${product.financing ? `<section class="section"><div class="container"><h2>Financiamento</h2><p>${esc(product.financing)}</p></div></section>` : ''}${product.warranty || product.safety ? `<section class="section"><div class="container"><h2>Garantia e segurança</h2>${product.warranty ? `<p>${esc(product.warranty)}</p>` : ''}${product.safety ? `<p>${esc(product.safety)}</p>` : ''}</div></section>` : ''}
   ${publishedProducts.some(p => p.categoryId === category.id && p.id !== product.id) ? `<section class="section"><div class="container"><h2>Produtos relacionados</h2><div class="products-grid">${publishedProducts.filter(p => p.categoryId === category.id && p.id !== product.id).slice(0, 3).map(productCard).join('')}</div></div></section>` : ''}
@@ -310,15 +328,37 @@ function calculatorPage() {
   return layout({ path: '/calculadora-poupanca/', title: 'Calculadora de poupança', description: 'Compare os custos estimados de combustível e eletricidade para a sua utilização urbana. Cálculo indicativo Luzion.', body, structured: [breadcrumbData(crumbs)] });
 }
 
-async function legalPage(kind, path, title, description) {
+async function baseLegalCopy(kind) {
   const source = await readFile(join(root, `legalidades/${kind}.html`), 'utf8');
   const inner = source.match(/<div[^>]*>([\s\S]*)<\/div>\s*<\/section>/)?.[1];
   if (!inner) throw new Error(`Could not extract legal content from ${kind}`);
-  const cleaned = inner.replace(/<p[^>]*>\s*©\s*2025[\s\S]*?<\/p>/i, '').replace(/src="logo\.png"/g, 'src="/assets/logo.avif"');
+  return inner.replace(/<p[^>]*>\s*©\s*2025[\s\S]*?<\/p>/i, '').replace(/src="logo\.png"/g, 'src="/assets/logo.avif"');
+}
+
+const replacesLegal = block => block?.replaceLegal===true && block.blocks?.some?.(item=>item?.visible!==false && typeof item?.body==='string' && item.body.trim());
+
+async function legalPage(kind, path, title, description) {
   const crumbs = [{ name: 'Início', url: '/' }, { name: title }];
-  const override=content[kind]?.replaceLegal===true && content[kind]?.blocks?.some?.(item=>item?.visible!==false && typeof item?.body==='string' && item.body.trim());
-  const body = `<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Informação legal</span><h1>${esc(title)}</h1></div></section>${override?'':`<section class="section"><div class="container legal-copy">${cleaned}</div></section>`}`;
+  const copy = replacesLegal(content[kind]) ? '' : `<section class="section"><div class="container legal-copy">${await baseLegalCopy(kind)}</div></section>`;
+  const body = `<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Informação legal</span><h1>${esc(title)}</h1></div></section>${copy}`;
   return layout({ path, title, description, body, structured: [breadcrumbData(crumbs)] });
+}
+
+async function legalHub() {
+  const title='Termos de utilização e cookies';
+  const crumbs=[{name:'Início',url:'/'},{name:title}];
+  async function section(id, heading, kind) {
+    const block=content[id] || {};
+    const copy=replacesLegal(block) ? '' : (await baseLegalCopy(kind)).replace(/<(\/?)(h2)>/g,'<$1h3>');
+    return `<section class="section legal-section" id="${id}"><div class="container legal-copy"><h2>${heading}</h2>${copy}</div>${publishedSections(block)}</section>`;
+  }
+  const [terms,cookies]=await Promise.all([section('terms','Termos de utilização','terms'),section('cookies','Cookies e estatísticas','cookie-policy')]);
+  const body=`<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<h1>${title}</h1><nav class="actions" aria-label="Nesta página">${a('#terms','Termos de utilização','button button-outline')}${a('#cookies','Cookies e estatísticas','button button-outline')}${a('/politica-privacidade/','Política de Privacidade','text-link')}</nav></div></section>${terms}${cookies}`;
+  return layout({path:legalHubPath,title,description:'Termos de utilização, cookies e estatísticas do website Luzion.',body,structured:[breadcrumbData(crumbs)],appendContent:false});
+}
+
+function legacyCookiePage() {
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="robots" content="noindex,follow"><meta http-equiv="refresh" content="0;url=${cookiePolicyPath}"><link rel="canonical" href="${esc(canonical(legalHubPath))}"><title>Cookies e estatísticas | Luzion</title></head><body><main>${a(cookiePolicyPath,'Consultar os termos, cookies e estatísticas')}</main></body></html>`;
 }
 
 function notFoundPage() {
@@ -345,8 +385,8 @@ function routes() {
   }
   for (const product of publishedProducts) pages.set(productUrl(product), () => productPage(product));
   pages.set('/politica-privacidade/', () => legalPage('privacy', '/politica-privacidade/', 'Política de Privacidade', 'Informação sobre o tratamento de dados pessoais pela Luzion.'));
-  pages.set('/politica-cookies/', () => legalPage('cookie-policy', '/politica-cookies/', 'Política de Cookies', 'Informação sobre cookies e serviços de terceiros no website Luzion.'));
-  pages.set('/termos-utilizacao/', () => legalPage('terms', '/termos-utilizacao/', 'Termos de Utilização', 'Termos de utilização do website Luzion.'));
+  pages.set('/politica-cookies/', legacyCookiePage);
+  pages.set(legalHubPath, legalHub);
   return pages;
 }
 async function getPages() {

@@ -43,12 +43,15 @@ document.addEventListener('click', event => {
 });
 document.querySelectorAll('#primary-nav a').forEach(link => link.addEventListener('click', () => closeMenu()));
 document.querySelectorAll('[data-year]').forEach(node => { node.textContent = new Date().getFullYear(); });
-document.querySelectorAll('[data-load-embed]').forEach(button => button.addEventListener('click', () => {
-  const frame = button.parentElement.querySelector('iframe[data-src]');
+document.querySelectorAll('[data-load-video]').forEach(poster => poster.addEventListener('click', event => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const frame = poster.parentElement.querySelector('iframe[data-src]');
   if (!frame) return;
+  event.preventDefault();
   frame.src = frame.dataset.src;
   frame.hidden = false;
-  button.remove();
+  poster.hidden = true;
+  frame.focus();
 }));
 
 // Existing fragment links remain usable after the page split.
