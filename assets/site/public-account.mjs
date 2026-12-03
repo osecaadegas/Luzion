@@ -10,6 +10,7 @@ const labels={new:'Novo',contacted:'Contactado',qualified:'Qualificado',test_dri
 const today=()=>day.format(new Date());
 const past=days=>day.format(new Date(Date.now()-days*86400000));
 const amount=value=>money.format(Number(value)||0);
+const affiliateRefreshInterval=6*60*60*1000;
 const make=(tag,label,parent)=>{
   const node=document.createElement(tag);if(label!=null) node.textContent=label;parent?.append(node);return node;
 };
@@ -119,8 +120,9 @@ function exportStatement(entries) {
 async function partnerDashboard(db,profile) {
   const filters=section('Período',portal);
   const start=field(filters,'De','date',past(29)),end=field(filters,'Até','date',today());
+  make('p','Atualização automática a cada 6 horas.',filters);
   const updates=make('p','A carregar…',filters);updates.setAttribute('role','status');
-  const body=make('div',null,portal);let latest, version=0, busy=false;
+  const body=make('div',null,portal);let latest, version=0, busy=false, nextRefresh=0, timer;
   function render(report) {
     body.replaceChildren();
     const totals=section('Desempenho',body),cards=make('dl',null,totals);cards.className='account-metrics';
@@ -149,9 +151,12 @@ async function partnerDashboard(db,profile) {
       item.cancelled_at?'Cancelado':item.paid_at?'Pago':'Agendado',day.format(new Date(item.cancelled_at || item.paid_at || item.created_at))]));
   }
   async function refresh(poll=false) {
-    if(poll && (busy || document.hidden || !navigator.onLine)) return;
+    if(poll && (busy || document.hidden || !navigator.onLine || Date.now()<nextRefresh)) return;
     if(!start.value || !end.value || start.value>end.value) {updates.textContent='Escolha um período válido.';return;}
     const request=++version;busy=true;
+    clearTimeout(timer);
+    nextRefresh=Date.now()+affiliateRefreshInterval;
+    timer=setTimeout(()=>refresh(true),affiliateRefreshInterval);
     if(!poll) updates.textContent='A carregar…';
     try {
       const data=await rpc(db,'cms_affiliate_report',{p_start:start.value,p_end:end.value,p_affiliate:profile.affiliate_id});
@@ -175,7 +180,6 @@ async function partnerDashboard(db,profile) {
   button(filters,'Atualizar',()=>refresh());
   window.addEventListener('online',()=>refresh(true));
   document.addEventListener('visibilitychange',()=>refresh(true));
-  setInterval(()=>refresh(true),20000);
   await refresh();
   await documents(db,'payments',portal);
 }

@@ -3,8 +3,46 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {Readable} from 'node:stream';
+import {runInNewContext} from 'node:vm';
 import {PGlite} from '@electric-sql/pglite';
 import {referralCode,referralHandlers,safeReferralDestination} from '../cms/referrals.mjs';
+
+test('affiliate reports wait six hours before refreshing automatically',async()=>{
+  const script=await readFile(new URL('../assets/site/public-account.mjs',import.meta.url),'utf8');
+  const interval=script.match(/^const affiliateRefreshInterval=.*$/m)[0];
+  const dashboard=script.slice(script.indexOf('async function partnerDashboard('),script.indexOf('async function supplierDashboard('));
+  const sixHours=21600000;
+  const listeners=new Map();
+  const control=()=>({setAttribute(){},replaceChildren(){}});
+  const document={hidden:false,addEventListener:(type,fn)=>listeners.set(type,fn)};
+  const navigator={onLine:true};
+  let now=0,timer,requests=0;
+  await runInNewContext(interval+'\n'+dashboard+"\npartnerDashboard({}, {affiliate_id:'partner'});",{
+    document,navigator,window:{addEventListener:(type,fn)=>listeners.set(type,fn)},
+    Date:class extends Date {static now(){return now;}},
+    setTimeout:(fn,delay)=>{assert.equal(delay,sixHours);timer=fn;},
+    clearTimeout(){},portal:control(),section:control,make:control,rows(){},button(){},
+    past:()=> '2026-11-04',today:()=> '2026-12-03',field:(_box,_label,_type,value)=>({value}),
+    amount:()=> '0 €',documents:async()=>{},
+    rpc:async()=>{requests++;return {codes:[],conversions:[],payouts:[]};}
+  });
+  assert.equal(requests,1);
+  now=sixHours-1;
+  await listeners.get('visibilitychange')();
+  await listeners.get('online')();
+  assert.equal(requests,1);
+  now=sixHours;
+  document.hidden=true;
+  await timer();
+  assert.equal(requests,1);
+  document.hidden=false;
+  await listeners.get('visibilitychange')();
+  await listeners.get('online')();
+  assert.equal(requests,2);
+  now+=sixHours;
+  await timer();
+  assert.equal(requests,3);
+});
 
 test('referral input only accepts a code and a relative public destination',()=>{
   assert.equal(referralCode(' creator01 '),'CREATOR01');
