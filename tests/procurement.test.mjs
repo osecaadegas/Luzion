@@ -64,7 +64,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     `);
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows','20261203143000_luzion_vehicle_configurations',
-      '20261203180000_luzion_procurement'];
+      '20261203145150_luzion_procurement'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey]=Array.from({length:6},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
