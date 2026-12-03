@@ -14,7 +14,12 @@ export const business = {
   openingHours: { dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'], opens: '08:00', closes: '19:00' },
   phone: '+351 924 698 832',
   phoneHref: '+351924698832',
-  email: 'contato@luzion.pt'
+  email: 'contato@luzion.pt',
+  socialLinks: [
+    { label: 'WhatsApp', url: 'https://wa.me/351924698832' },
+    { label: 'Instagram', url: 'https://www.instagram.com/luzion.pt/' },
+    { label: 'Facebook', url: 'https://www.facebook.com/luzion.pt' }
+  ]
 };
 
 export const mainRoutes = [

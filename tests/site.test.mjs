@@ -146,13 +146,19 @@ test('all six supplied Xiangyuan models have distinct enquiry pages and manufact
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
 
+test('homepage hero displays the microcar price, specifications and social links', () => {
+  const hero = read('index.html').match(/<section class="home-hero"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(hero);
+  for (const item of ['hero-1920.jpg', '7.995€', 'Até 100 km', 'autonomia conforme a versão', '45 km/h', 'velocidade máxima', '0%', 'hero-social', 'https://wa.me/351924698832', 'https://www.instagram.com/luzion.pt/', 'https://www.facebook.com/luzion.pt']) {
+    assert.ok(hero.includes(item), item);
+  }
+});
+
 test('new manuals are assigned only to their documented product families', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const mower = read('produtos/corta-relvas-amd/index.html');
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
-  assert.ok(read('index.html').includes('Mais de 45 km'));
-  assert.ok(!read('index.html').includes('Até 100km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
   assert.ok(mower.includes(encodeURI('MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf')));
   assert.ok(!mower.includes('45°'));
