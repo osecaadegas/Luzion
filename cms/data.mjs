@@ -29,7 +29,8 @@ export function productFromRow(row, root, leaf, definitions) {
   const images = (Array.isArray(data.images) ? data.images : []).flatMap(image => {
     if(!image || typeof image!=='object') return [];
     const storage = typeof image.storagePath === 'string' && /^[a-f0-9-]+\/display\.webp$/.test(image.storagePath);
-    const src = storage ? '/media/' + image.storagePath : safePath(image.src) ? image.src : null;
+    const localImage=typeof image.src==='string' && safePath(image.src.replaceAll(' ','%20'));
+    const src = storage ? '/media/' + image.storagePath : localImage ? image.src : null;
     const thumbnailSrc = storage && /^[a-f0-9-]+\/thumb\.webp$/.test(image.thumbnailPath) ? '/media/' + image.thumbnailPath : null;
     const scale = Math.round(Math.max(60, Math.min(100, Number(image.scale) || 100)) / 10) * 10;
     const position=value=>Math.round(Math.max(0,Math.min(100,Number.isFinite(value)?value:50))/10)*10;
