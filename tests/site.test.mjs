@@ -149,7 +149,7 @@ test('all six supplied Xiangyuan models have distinct enquiry pages and manufact
 test('homepage hero displays the microcar price, specifications and social links', () => {
   const hero = read('index.html').match(/<section class="home-hero"[\s\S]*?<\/section>/)?.[0];
   assert.ok(hero);
-  for (const item of ['hero-1920.jpg', '7.995€', 'Até 100 km', 'autonomia conforme a versão', '45 km/h', 'velocidade máxima', '0%', 'hero-social', 'https://wa.me/351924698832', 'https://www.instagram.com/luzion.pt/', 'https://www.facebook.com/luzion.pt']) {
+  for (const item of ['hero-1920.jpg', '7.995€', 'Até 100 km', 'autonomia conforme a versão', '45 km/h', 'velocidade máxima', '0%', 'hero-social', 'https://wa.me/351924698832', 'https://www.instagram.com/luzion.pt/', 'https://www.facebook.com/luzion.pt', 'https://www.tiktok.com/@luzionimport']) {
     assert.ok(hero.includes(item), item);
   }
 });

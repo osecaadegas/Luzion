@@ -18,7 +18,8 @@ export const business = {
   socialLinks: [
     { label: 'WhatsApp', url: 'https://wa.me/351924698832' },
     { label: 'Instagram', url: 'https://www.instagram.com/luzion.pt/' },
-    { label: 'Facebook', url: 'https://www.facebook.com/luzion.pt' }
+    { label: 'Facebook', url: 'https://www.facebook.com/luzion.pt' },
+    { label: 'TikTok', url: 'https://www.tiktok.com/@luzionimport' }
   ]
 };
 

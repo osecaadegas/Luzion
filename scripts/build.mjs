@@ -91,7 +91,7 @@ function footer() {
     <div class="footer-brand">${image('/assets/logo.avif', 'Luzion', 'footer-logo')}<p>${esc(business.strapline)}</p><p>Veículos, equipamentos e soluções de mobilidade com acompanhamento comercial em Braga.</p></div>
     <div><h2>Produtos</h2><ul>${categories.map(category => `<li>${a(categoryUrl(category), esc(category.name))}</li>`).join('')}</ul></div>
     <div><h2>Luzion</h2><ul><li>${a('/empresas/', 'Empresas')}</li><li>${a('/sobre-nos/', 'Sobre nós')}</li><li>${a('/assistencia/', 'Assistência')}</li><li>${a('/calculadora-poupanca/', 'Calculadora de poupança')}</li></ul></div>
-    <div><h2>Contactos</h2><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p>${a('/contactos/', 'Visitar e contactar →')}</div>
+    <div><h2>Contactos</h2><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p>${a('/contactos/', 'Visitar e contactar →')}<nav class="social-links" aria-label="Redes sociais no rodapé">${business.socialLinks.map(({ url, label }) => a(url, label)).join('')}</nav></div>
   </div><div class="container footer-bottom"><span>© <span data-year>${new Date().getFullYear()}</span> ${esc(business.name)}</span><div>${a('/politica-privacidade/', 'Privacidade')}${a('/politica-cookies/', 'Cookies')}${a('/termos-utilizacao/', 'Termos')}</div></div></footer>`;
 }
 
