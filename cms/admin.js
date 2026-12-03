@@ -683,10 +683,10 @@ async function productsPage() {
       if(product.status!=='archived') button('Arquivar',parent,()=>{
         if(confirm('Arquivar este produto?')) return change(product,{status:'archived'},'Produto arquivado.');
       });
-      if(product.status==='draft') button('Eliminar rascunho',parent,async()=>{
-        if(!confirm('Eliminar definitivamente este rascunho? O histórico comercial impede a eliminação.')) return;
+      if(['draft','archived'].includes(product.status)) button('Eliminar produto',parent,async()=>{
+        if(!confirm(`Eliminar definitivamente «${product.name}»? Só é possível eliminar produtos sem stock nem histórico comercial ou de publicação.`)) return;
         await query(db.rpc('cms_remove_draft',{p_id:product.id,p_updated_at:product.updated_at}));
-        selected.delete(product.id);done('Rascunho eliminado.');await paint();
+        selected.delete(product.id);done('Produto eliminado.');await paint();
       });
       button('Desempenho',parent,()=>openArea({...areas.get('Analytics'),action:()=>commerce.intelligence(product.id)}));
     } else {

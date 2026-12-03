@@ -192,6 +192,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await db.exec(await readFile(new URL('../supabase/migrations/20261203100000_luzion_commerce.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203101000_luzion_business_intelligence.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203102000_luzion_catalogue_workflows.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261203132000_luzion_remove_archived_products.sql',import.meta.url),'utf8'));
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
@@ -346,6 +347,21 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await db.exec("update public.cms_products set slug='produto-cms' where id='produto-cms'");
     const draft=(await db.query("select updated_at from public.cms_products where id='luzion-jiaji-l6e'")).rows[0].updated_at;
     await db.query("select public.cms_remove_draft('luzion-jiaji-l6e',$1)",[draft]);
+    await db.exec(`insert into public.cms_products(id,slug,name,category_id,status,stock_quantity) values
+      ('arquivado-teste','arquivado-teste','Arquivado de teste','neta','archived',null),
+      ('arquivado-stock','arquivado-stock','Arquivado com stock','neta','archived',2)`);
+    const archivedAt=(await db.query("select updated_at from public.cms_products where id='arquivado-teste'")).rows[0].updated_at;
+    await assert.rejects(db.query("select public.cms_remove_draft('arquivado-teste','2000-01-01')"),/Atualize a lista/);
+    await db.exec(`set request.jwt.claim.sub='${agent}'`);
+    await assert.rejects(db.query("select public.cms_remove_draft('arquivado-teste',$1)",[archivedAt]),{code:'42501'});
+    await db.exec(`set request.jwt.claim.sub='${admin}'`);
+    await db.query("select public.cms_remove_draft('arquivado-teste',$1)",[archivedAt]);
+    assert.equal((await db.query("select id from public.cms_products where id='arquivado-teste'")).rows.length,0);
+    await assert.rejects(db.query("select public.cms_remove_draft(id,updated_at) from public.cms_products where id='arquivado-stock'"),/unidades em stock/);
+    await assert.rejects(db.query("select public.cms_remove_draft(id,updated_at) from public.cms_products where id='produto-cms'"),/Só é possível/);
+    await db.exec("update public.cms_products set status='archived' where id='produto-cms'");
+    await assert.rejects(db.query("select public.cms_remove_draft(id,updated_at) from public.cms_products where id='produto-cms'"),/histórico comercial ou de publicação/);
+    await db.exec("update public.cms_products set status='published' where id='produto-cms'");
     await assert.rejects(db.exec("update public.cms_categories set parent_id='neta' where id='nova'"),/ascendente/);
     await db.exec("set role anon; reset request.jwt.claim.sub");
     await assert.rejects(db.exec("select * from public.cms_enquiries"),/permission denied/);
