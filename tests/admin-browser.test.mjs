@@ -21,7 +21,10 @@ function authFixture() {
   const items={cms_users:{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'},
     cms_products:[product],cms_categories:[{id:'vehicles',name:'Veículos'}],
     cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
-    cms_supplier_models:[{id:'model',supplier_id:'factory',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500}],
+    cms_supplier_models:[
+      {id:'model',supplier_id:'factory',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
+      {id:'pickup',supplier_id:'factory',currency:'EUR',category:'Veículos comerciais',reference:'X2',name:'Modelo B',active:true,options:{},price:null}
+    ],
     cms_purchase_orders:[{id:'order',number:'LUZ-PO-001'}]};
   const snapshot={gross:1230,net:1000,profit:400,units:1,pendingSales:0,activeLeads:0,newLeads:0,converted:0,
     stock:3,pendingOrders:0,affiliateSales:0,commissions:0,daily:[],pipeline:{},models:[],sources:[],affiliates:[],deliveries:[],tasks:[],activity:[]};
@@ -185,6 +188,8 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await click('.order-steps button:nth-child(2)');
     await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="+ Adicionar veículo").click()');
     await waitFor('Boolean(document.querySelector("[data-model-pick]"))');
+    await run('(()=>{const pick=document.querySelector("[data-model-pick]");pick.value="model";pick.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    assert.ok(await run('[...document.querySelector("[data-model-pick]").options].some(option=>option.value==="pickup")'));
     await click('.order-steps button:nth-child(3)');
     await waitFor('document.querySelector("#main").innerText.includes("Rever configurações e quantidades")');
     assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));

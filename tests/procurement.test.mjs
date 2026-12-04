@@ -278,5 +278,20 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     await assert.rejects(call('cms_supplier_portal'),{code:'42501'});
     await assert.rejects(call('cms_procurement_export',[orderKey]),{code:'42501'});
     await assert.rejects(db.exec('select * from public.cms_supplier_colours'),{code:'42501'});
+    await db.exec('reset role');
+    const manufacturer='Taizhou Xiangyuan New Energy Technology Co., Ltd.';
+    await db.query('update public.cms_partners set name=$2 where id=$1',[supplier,manufacturer]);
+    await db.query(`insert into public.cms_products(id,category_id,slug,name,model,data) values
+      ('xiangyuan-sx-sq4','receipt','xiangyuan-sx-sq4','Mini carro elétrico SX-SQ4','SX-SQ4',jsonb_build_object('manufacturer',$1::text)),
+      ('xiangyuan-sq4-pickup','receipt','xiangyuan-sq4-pickup','Veículo de carga AERA-SQ4 Pickup','AERA-SQ4-Pickup Truck',jsonb_build_object('manufacturer',$1::text)),
+      ('xiangyuan-sq3-pickup','receipt','xiangyuan-sq3-pickup','Unverified pickup','AERA-SQ3-Pickup Truck','{}')`,[manufacturer]);
+    const backfill=await readFile(new URL('../supabase/migrations/20261204110354_luzion_xiangyuan_supplier_models.sql',import.meta.url),'utf8');
+    await db.exec(backfill);
+    await db.exec(backfill);
+    const registered=(await db.query("select id,reference,product_id,price from public.cms_supplier_models where supplier_id=$1 and product_id like 'xiangyuan-%' order by reference",[supplier])).rows;
+    assert.deepEqual(registered.map(item=>item.product_id),['xiangyuan-sq4-pickup','xiangyuan-sx-sq4']);
+    assert.equal(registered[0].price,null);
+    assert.equal(registered[1].id,base.model_id);
+    assert.equal(Number(registered[1].price),7000);
   }finally{await db.close();}
 });

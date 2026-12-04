@@ -981,7 +981,7 @@ export function createProcurement(ui) {
         if(colour?.name)element('small',nameStatuses[colour.name_status]+': '+colour.name,preview);
         const fields=element('div',null,body);fields.className='proc-form-grid proc-vehicle-picks';
         const categories=[...new Set(eligible.map(item=>item.category))].sort((a,b)=>a.localeCompare(b,'pt-PT'));
-        const category=field(fields,'Categoria',line.category || model?.category || '','text',optionList(categories,'Todas as categorias'));
+        const category=field(fields,'Categoria',line.category || '','text',optionList(categories,'Todas as categorias'));
         category.onchange=()=>{
           line.category=category.value;
           if(model && line.category && model.category!==line.category)Object.assign(line,newLine(null),{quantity:line.quantity});
