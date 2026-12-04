@@ -11,6 +11,7 @@ const transitions={draft:['pending_approval','cancelled'],pending_approval:['dra
   sent:['quotation','confirmed','cancelled'],quotation:['draft','confirmed','cancelled'],confirmed:['deposit','production','cancelled'],
   deposit:['production','cancelled'],production:['ready_shipping','cancelled'],ready_shipping:['shipped','cancelled'],shipped:['customs'],received:['completed']};
 const receivingStatuses=['shipped','customs','received','completed'];
+const removableStatuses=['draft','cancelled'];
 const labels={interior:'Interior',wheels:'Cor da jante',roof:'Tejadilho',hood:'Capô',mirrors:'Espelhos',equipment:'Equipamento opcional'};
 const roofChoices=['Body colour','Black','White'];
 const finishLabels={'Body colour':'Mesma cor do carro',Black:'Preto',White:'Branco',Beige:'Bege',Silver:'Prateado',Custom:'Personalizado'};
@@ -746,6 +747,18 @@ export function createProcurement(ui) {
       configuration:{equipment:[],roof},instructions:'',notes:''};
   }
   const itemRows=id=>list(()=>db.from('cms_purchase_order_items').select().eq('order_id',id).order('position'));
+  function orderRemovalAction(order,parent,refresh) {
+    if(!removableStatuses.includes(order.status))return;
+    const deleted=Boolean(order.deleted_at);
+    button(deleted?'Restaurar':'Eliminar',parent,async()=>{
+      const message=deleted?`Restaurar a encomenda ${order.number}?`:
+        `Eliminar a encomenda ${order.number}? Pode recuperá-la em Eliminadas.`;
+      if(!confirm(message))return;
+      await rpc('cms_set_purchase_order_deleted',{p_id:order.id,p_version:order.version,p_deleted:!deleted});
+      done(deleted?'Encomenda restaurada.':'Encomenda movida para Eliminadas.');
+      await refresh();
+    });
+  }
   async function orders(historyOnly=false) {
     layout(historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
     const people=await suppliers();
@@ -755,29 +768,40 @@ export function createProcurement(ui) {
     const state=field(controls,'Estado','','text',{'':'Todos os estados',...states});
     const term=field(controls,'Número da encomenda','','search');
     const results=element('div',null,main);
-    let page=0,request=0;
+    let page=0,request=0,showDeleted=false;
+    const removed=button('Eliminadas',controls,()=>{
+      showDeleted=!showDeleted;
+      removed.setAttribute('aria-pressed',String(showDeleted));
+      removed.classList.toggle('primary',showDeleted);
+      page=0;
+      return refresh();
+    });
+    removed.setAttribute('aria-pressed','false');
     async function refresh() {
       const current=++request;
       results.textContent='A carregar…';
       let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity)',{count:'exact'})
         .order('created_at',{ascending:false}).order('id').range(page*30,page*30+29);
+      operation=showDeleted?operation.not('deleted_at','is',null):operation.is('deleted_at',null);
       if(supplier.value)operation=operation.eq('supplier_id',supplier.value);
       if(state.value)operation=operation.eq('status',state.value);
-      else if(historyOnly)operation=operation.neq('status','draft');
+      else if(historyOnly && !showDeleted)operation=operation.neq('status','draft');
       if(term.value.trim())operation=operation.ilike('number','%'+term.value.trim().replace(/[%_]/g,'')+'%');
       const {data,error,count}=await operation;
       if(current!==request || !results.isConnected)return;
       if(error){results.textContent='Não foi possível carregar as encomendas.';throw error;}
+      if(!data.length && page>0){page=Math.max(0,Math.ceil(count/30)-1);return refresh();}
       results.replaceChildren();
       const body=table(results,['Encomenda','Fornecedor','Data','Estado','Unidades','Ações'],data.map(item=>[
         item.number,item.supplier_snapshot.name,item.order_date,states[item.status],
         item.cms_purchase_order_items.reduce((sum,line)=>sum+line.quantity,0)+' / '+item.target
-      ]),'Não existem encomendas nestes filtros.');
+      ]),showDeleted?'Não existem encomendas eliminadas nestes filtros.':'Não existem encomendas nestes filtros.');
       Array.from(body?.rows || []).forEach((line,index)=>{
         const cell=element('td',null,line);
         const order=data[index];
         button('Abrir',cell,()=>orderDetails(order.id));
         if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
+        orderRemovalAction(order,cell,refresh);
       });
       const pages=toolbar(results);
       if(page>0)button('« Anterior',pages,()=>{page--;return refresh();});
@@ -1406,11 +1430,13 @@ export function createProcurement(ui) {
       list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',id).order('added_at').order('id')),
       query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle())
     ]);
-    layout(order.number,[order.supplier_snapshot.name,states[order.status],order.order_date].join(' · '));
+    const deleted=Boolean(order.deleted_at);
+    layout(order.number,[order.supplier_snapshot.name,states[order.status],deleted?'Eliminada':null,order.order_date].filter(Boolean).join(' · '));
     const commands=toolbar();
-    if(order.status==='draft')button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
-    button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
+    if(order.status==='draft' && !deleted)button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
+    if(!deleted)button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
+    orderRemovalAction(order,commands,()=>orders());
     if(receivingStatuses.includes(order.status)) {
       const receiving=section('Receção e entrada em inventário');
       receiving.tabIndex=-1;receiving.setAttribute('aria-busy','true');
@@ -1427,7 +1453,7 @@ export function createProcurement(ui) {
       } finally {receiving.removeAttribute('aria-busy');}
       if(!receiving.isConnected)return;
     }
-    const shareable=!['draft','pending_approval','cancelled'].includes(order.status);
+    const shareable=!deleted && !['draft','pending_approval','cancelled'].includes(order.status);
     if(shareable)button(shared?'Atualizar Excel no portal':'Disponibilizar Excel ao fornecedor',commands,async()=>{
       if(!confirm('Disponibilizar este Excel às contas autorizadas do fornecedor?'))return;
       const {blob,filename,version}=await buildOrderFile(id);
@@ -1444,7 +1470,7 @@ export function createProcurement(ui) {
       if(previous)await supplierFiles.remove([previous]).catch(()=>{});
       done('Excel disponível no portal do fornecedor.');await orderDetails(id);
     });
-    if(shared)button('Retirar Excel do portal',commands,async()=>{
+    if(shared && !deleted)button('Retirar Excel do portal',commands,async()=>{
       if(!confirm('Retirar o acesso a este ficheiro de encomenda?'))return;
       const previous=await rpc('cms_publish_supplier_order',{p_order:id,p_version:order.version,p_path:null,p_filename:null});
       if(previous)await supplierFiles.remove([previous]).catch(()=>{});
@@ -1469,7 +1495,7 @@ export function createProcurement(ui) {
         line.quantity,[...Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
           [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
           ...(line.snapshot.supplier_options || []).map(option=>option.group+': '+option.name)].join(' · '),money(line.unit_price,order.currency),line.notes]));
-    if(!['draft','cancelled'].includes(order.status)) {
+    if(!deleted && !['draft','cancelled'].includes(order.status)) {
       const tracking=panel('Pagamentos e expedição');
       const amount=numeric(tracking,'Total pago ('+order.currency+')',order.paid);amount.required=true;
       const container=field(tracking,'Referência do contentor',order.container_reference);
@@ -1480,7 +1506,7 @@ export function createProcurement(ui) {
         done('Seguimento guardado.');await orderDetails(id);
       });
     }
-    if(transitions[order.status]?.length) {
+    if(!deleted && transitions[order.status]?.length) {
       const form=panel('Alterar estado');
       const status=field(form,'Novo estado','','text',optionList([], 'Escolha o estado'));
       for(const item of transitions[order.status])element('option',states[item],status).value=item;
@@ -1492,21 +1518,25 @@ export function createProcurement(ui) {
         done('Estado atualizado.');await orderDetails(id);
       });
     }
-    const filesForm=panel('Documentos da encomenda');
+    const filesForm=deleted?section('Documentos da encomenda'):panel('Documentos da encomenda');
     attachments(files.map(item=>({...item,label:attachmentKinds[item.kind]+' · '+item.name})),toolbar(filesForm));
-    const fileKind=field(filesForm,'Tipo de documento','other','text',attachmentKinds);
-    const file=fileField(filesForm,'Anexar cotação, comprovativo ou documento');file.required=true;
-    submitButton(filesForm,'Guardar anexo',async()=>{
-      const original=file.files[0];const path=await upload(original,'orders/'+id);
-      await query(db.from('cms_purchase_order_attachments').upsert({order_id:id,name:original.name,path,kind:fileKind.value},{onConflict:'order_id,path',ignoreDuplicates:true}));
-      done('Documento guardado.');await orderDetails(id);
-    });
+    if(!deleted) {
+      const fileKind=field(filesForm,'Tipo de documento','other','text',attachmentKinds);
+      const file=fileField(filesForm,'Anexar cotação, comprovativo ou documento');file.required=true;
+      submitButton(filesForm,'Guardar anexo',async()=>{
+        const original=file.files[0];const path=await upload(original,'orders/'+id);
+        await query(db.from('cms_purchase_order_attachments').upsert({order_id:id,name:original.name,path,kind:fileKind.value},{onConflict:'order_id,path',ignoreDuplicates:true}));
+        done('Documento guardado.');await orderDetails(id);
+      });
+    }
     const people=await query(db.from('cms_users').select('user_id,display_name'));
     const users=new Map(people.map(person=>[person.user_id,person.display_name]));
+    const historyLabels={receipt:'Entrada em inventário',created:'Encomenda criada',tracking:'Seguimento atualizado',
+      deleted:'Encomenda eliminada',restored:'Encomenda restaurada'};
     table(section('Histórico'),['Data e hora','Responsável','Alteração','Motivo'],
       history.map(item=>[new Date(item.occurred_at).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),
-          users.get(item.actor) || item.actor,item.action==='receipt'?'Entrada em inventário':item.action==='status'?states[item.old_status]+' → '+states[item.new_status]:
-          item.action==='created'?'Encomenda criada':item.action==='tracking'?'Seguimento atualizado':'Rascunho guardado',item.reason || '—']));
+        users.get(item.actor) || item.actor,item.action==='status'?states[item.old_status]+' → '+states[item.new_status]:
+          (historyLabels[item.action] || 'Rascunho guardado'),item.reason || '—']));
   }
 
   async function buildOrderFile(id) {
@@ -1552,7 +1582,7 @@ export function createProcurement(ui) {
   async function orderCostRows(filters={}) {
     const orders=await list(()=>{
       let request=db.from('cms_purchase_orders').select('*,vehicles:cms_purchase_order_items(quantity,unit_price,model_id,snapshot),parts:cms_purchase_order_parts(quantity,unit_price)')
-        .order('order_date',{ascending:false}).order('id');
+        .is('deleted_at',null).order('order_date',{ascending:false}).order('id');
       if(filters.from)request=request.gte('order_date',filters.from);
       if(filters.to)request=request.lte('order_date',filters.to);
       if(filters.supplier)request=request.eq('supplier_id',filters.supplier);

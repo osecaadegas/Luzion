@@ -338,7 +338,7 @@ globalSearch.onclick=()=>{
       }),operation=>operation.eq('kind','supplier'));
       add('cms_purchase_orders','id,number','number','Encomenda',item=>()=>openArea({
         ...areas.get('Encomendas'),action:()=>procurement.openOrder(item.id)
-      }));
+      }),operation=>operation.is('deleted_at',null));
     }
     if(!lookups.length)return;
     notice.textContent='A pesquisar…';

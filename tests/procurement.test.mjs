@@ -67,7 +67,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       '20261203145150_luzion_procurement','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
       '20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal','20261203181000_luzion_campaign_archive',
       '20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview',
-      '20261204123028_luzion_purchase_order_receiving'];
+      '20261204123028_luzion_purchase_order_receiving','20261204123920_luzion_purchase_order_trash'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
@@ -314,13 +314,37 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.deepEqual((await db.query('select reference,stock from public.cms_supplier_parts where id in ($1,$2) order by reference',[part,replacement])).rows,
       [{reference:'OEM-001',stock:3},{reference:'OEM-002',stock:1}]);
     assert.equal((await db.query('select count(*)::int as count from public.cms_purchase_order_receipts where order_id=$1',[receiving])).rows[0].count,4);
+    const setDeleted=(id,version,deleted)=>call('cms_set_purchase_order_deleted',[id,version,deleted]);
+    await assert.rejects(setDeleted(receiving,receiptVersion,true),/rascunhos e encomendas canceladas/);
+    await call('cms_transition_purchase_order',[partsOnly,2,'cancelled','Teste de cancelamento']);
+    const reportWithTrashFilter=()=>call('cms_procurement_report',[data.order.order_date,data.order.order_date,supplier]);
+    const beforeTrash=await reportWithTrashFilter();
+    await setDeleted(fourteen,1,true);
+    await setDeleted(partsOnly,3,true);
+    const afterTrash=await reportWithTrashFilter();
+    assert.equal(afterTrash.total,beforeTrash.total-2);
+    assert.equal(afterTrash.drafts,beforeTrash.drafts-1);
+    assert.equal((await call('cms_procurement_export',[fourteen])).lines.length,14);
+    await assert.rejects(call('cms_save_purchase_order',[fourteen,2,json(mixedOrder),json([selected(second,1,[red])])]),/Restaure a encomenda/);
+    await assert.rejects(call('cms_transition_purchase_order',[fourteen,2,'pending_approval','']),/Restaure a encomenda/);
+    await assert.rejects(setDeleted(fourteen,1,false),/foi atualizada/);
+    await setDeleted(fourteen,2,false);
+    await setDeleted(partsOnly,4,false);
+    assert.equal((await reportWithTrashFilter()).total,beforeTrash.total);
+    const restoredCancelled=await call('cms_procurement_export',[partsOnly]);
+    assert.equal(restoredCancelled.order.status,'cancelled');
+    assert.equal(restoredCancelled.order.deleted_at,null);
+    assert.deepEqual((await db.query("select action from public.cms_purchase_order_history where order_id=$1 and action in ('deleted','restored') order by id",[fourteen])).rows,
+      [{action:'deleted'},{action:'restored'}]);
     await as('authenticated',external);
     assert.equal((await db.query('select * from public.cms_supplier_options')).rows.length,0);
     assert.equal((await db.query('select * from public.cms_purchase_order_parts')).rows.length,0);
     await assert.rejects(call('cms_receive_vehicle',[mixed,1,'CHASSIS-003']),{code:'42501'});
     await assert.rejects(receive(receiptVersion,randomUUID(),vehicle),{code:'42501'});
+    await assert.rejects(setDeleted(fourteen,3,true),{code:'42501'});
     assert.equal((await db.query('select id from public.cms_purchase_order_receipts where order_id=$1',[receiving])).rows.length,0);
     await as('anon');
+    await assert.rejects(setDeleted(fourteen,3,true),{code:'42501'});
     await assert.rejects(call('cms_supplier_portal'),{code:'42501'});
     await assert.rejects(call('cms_procurement_export',[orderKey]),{code:'42501'});
     await assert.rejects(db.exec('select * from public.cms_supplier_colours'),{code:'42501'});
