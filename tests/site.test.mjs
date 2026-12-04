@@ -81,10 +81,12 @@ test('manufacturer sheets show the translated specifications of each model besid
   }
   assert.doesNotMatch(pages.get('/produtos/luzion-microcarro-eletrico/'), /class="manufacturer-sheet"/);
   const sxSq4 = products.find(product => product.slug === 'xiangyuan-sx-sq4');
-  const preview = createRenderer({ dynamic: true }).productPage({ ...sxSq4, slug: 'sx-sq4-renamed', specs: { ...sxSq4.specs, range: 'Até 95 km na versão Luzion' } });
+  const preview = createRenderer({ dynamic: true }).productPage({ ...sxSq4, specs: { ...sxSq4.specs, range: 'Até 95 km na versão Luzion' } });
   assert.match(preview, /Até 80 ou 130 km/);
   assert.match(preview, /Até 95 km na versão Luzion/);
   const cms = createRenderer({ dynamic: true });
+  const luzionMicrocar = products.find(product => product.slug === 'luzion-microcarro-eletrico');
+  assert.doesNotMatch(cms.productPage({ ...luzionMicrocar, model: 'SX-SQ4' }), /class="manufacturer-sheet"/);
   for (const [slug, model, reference] of [['luzion-tres-rodas', 'SQ3', 'AERA-SQ3'], ['xiangyuan-triciclo-lazer', 'AERA-Leisure', 'AERA-Tricycle-Leisure']]) {
     const product = products.find(item => item.slug === slug);
     assert.ok(cms.productPage({ ...product, model }).includes(`<p class="manufacturer-sheet-model">${reference}</p>`));

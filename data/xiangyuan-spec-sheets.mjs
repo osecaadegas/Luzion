@@ -20,30 +20,22 @@ const pickup = {
   rearTyre: '135/70-12'
 };
 
-// Translated from the six manufacturer sheets supplied for these public models.
-const models = new Map([
-  ['sx-sq4', { ...compact, dimensions: '2 300 × 1 000 × 1 495 mm ou 2 310 × 1 100 × 1 540 mm', wheelbase: '1 540 mm', range: 'Até 80 ou 130 km', curbWeight: '282 kg', frontTyre: '125/65-12' }],
-  ['aera-sq3', compact],
-  ['aera-tricycle-leisure', compact],
-  ['aera-sq3-pickup truck', pickup],
-  ['aera-sq4-pickup truck', pickup],
-  ['aera-sq4-cargo with box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]
-]);
-
-// Some published CMS records use a shorter commercial reference.
-const catalogueAliases = new Map([
-  ['luzion-tres-rodas', { model: 'sq3', reference: 'AERA-SQ3' }],
-  ['xiangyuan-triciclo-lazer', { model: 'aera-leisure', reference: 'AERA-Tricycle-Leisure' }]
+// Match the six documented product pages. The CMS model field can be abbreviated or shared.
+const productSheets = new Map([
+  ['xiangyuan-sx-sq4', ['SX-SQ4', { ...compact, dimensions: '2 300 × 1 000 × 1 495 mm ou 2 310 × 1 100 × 1 540 mm', wheelbase: '1 540 mm', range: 'Até 80 ou 130 km', curbWeight: '282 kg', frontTyre: '125/65-12' }]],
+  ['luzion-tres-rodas', ['AERA-SQ3', compact]],
+  ['xiangyuan-triciclo-lazer', ['AERA-Tricycle-Leisure', compact]],
+  ['xiangyuan-sq3-pickup', ['AERA-SQ3-Pickup Truck', pickup]],
+  ['xiangyuan-sq4-pickup', ['AERA-SQ4-Pickup Truck', pickup]],
+  ['xiangyuan-sq4-cargo-box', ['AERA-SQ4-Cargo With Box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]]
 ]);
 
 export const xiangyuanEquipment = 'Ecrã tátil de 7 polegadas com legendas em inglês, botão de ligar e desligar, câmara de marcha-atrás, vidros elétricos nas portas, rádio, iluminação LED, consola central, cintos de segurança, claraboia e bancos em pele.';
 
 export function xiangyuanSpecSheet(product) {
-  const publicReference = product.model?.trim() || '';
-  const alias = catalogueAliases.get(product.slug);
-  const reference = alias?.model === publicReference.toLowerCase() ? alias.reference : publicReference;
-  const model = models.get(reference.toLowerCase());
-  if (!model || product.categoryId !== 'urban') return null;
+  const sheet = productSheets.get(product.slug);
+  if (!sheet || product.categoryId !== 'urban') return null;
+  const [reference, model] = sheet;
 
   return {
     reference,
