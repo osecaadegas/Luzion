@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fallback from '../data/catalogue.mjs';
 import { business as defaultBusiness, mainRoutes as defaultRoutes } from '../data/site.mjs';
+import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -233,6 +234,20 @@ function productGallery(product) {
   return `<div class="product-gallery" data-product-gallery><button class="gallery-main" type="button" aria-label="Ampliar imagem de ${esc(product.name)}" data-zoom>${image(images[0].src, images[0].alt, '', true, images[0])}<span class="gallery-zoom-hint" aria-hidden="true">Ampliar imagem ↗</span></button>${images.length > 1 ? `<div class="gallery-toolbar"><span class="gallery-position" data-gallery-position aria-live="polite">1 de ${images.length} fotografias</span><div class="gallery-controls"><button type="button" data-gallery-previous aria-label="Fotografia anterior">←</button><button type="button" data-gallery-next aria-label="Fotografia seguinte">→</button></div></div><div class="gallery-thumbs" role="group" aria-label="Fotografias de ${esc(product.name)}">${images.map((item, i) => `<button type="button" data-gallery-index="${i}" aria-label="Ver fotografia ${i + 1} de ${images.length}" aria-pressed="${i === 0}">${image(item.src, item.alt, '', false, item)}</button>`).join('')}</div>` : ''}${product.mediaNote ? `<p class="product-media-note">${esc(product.mediaNote)}</p>` : ''}</div>`;
 }
 
+function renderManufacturerSheet(product, sheet) {
+  return `<section class="manufacturer-sheet" id="ficha-tecnica" aria-labelledby="manufacturer-sheet-title">
+    <h2 id="manufacturer-sheet-title">Ficha técnica do fabricante</h2>
+    <p class="manufacturer-sheet-model">${esc(product.model)}</p>
+    <table aria-labelledby="manufacturer-sheet-title" aria-describedby="manufacturer-sheet-note">
+      <colgroup><col class="manufacturer-sheet-label"><col></colgroup>
+      ${sheet.groups.map(([group, entries]) => `<tbody><tr class="manufacturer-sheet-group"><th colspan="2" scope="rowgroup">${esc(group)}</th></tr>${entries.map(([, label, value]) => `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join('')}</tbody>`).join('')}
+      <tbody><tr><th scope="row">Equipamento</th><td>${esc(xiangyuanEquipment)}</td></tr></tbody>
+    </table>
+    <p id="manufacturer-sheet-note" class="small-note">Os valores e equipamentos indicados podem variar conforme a versão. Confirme com a Luzion a configuração disponível.</p>
+    ${product.sourceUrl ? `<p class="small-note">${a(product.sourceUrl, 'Catálogo do fabricante ↗', 'text-link')}</p>` : ''}
+  </section>`;
+}
+
 function productVideo(product) {
   const videoId=/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]+)$/.exec(product.videoUrl)?.[1];
   if (!videoId) return '';
@@ -248,11 +263,14 @@ function productPage(product) {
   const cta = product.enquiryLabel || (category.id === 'urban' ? 'Agendar test drive' : category.id === 'garden' ? 'Pedir demonstração' : category.id === 'assisted' ? 'Pedir aconselhamento' : 'Solicitar orçamento');
   const type = product.enquiryType || (category.id === 'urban' ? 'test-drive' : category.id === 'garden' ? 'demonstracao' : category.id === 'assisted' ? 'aconselhamento' : 'orcamento');
   const specs = [...(product.manufacturer ? [['manufacturer', product.manufacturer]] : []), ...Object.entries(product.specs).filter(([, value]) => value != null && value !== '')];
+  const manufacturerSheet = xiangyuanSpecSheet(product);
+  const manufacturerKeys = new Set(manufacturerSheet?.groups.flatMap(([, entries]) => entries.map(([key]) => key)));
+  const detailSpecs = specs.filter(([key, value]) => !manufacturerKeys.has(key) || !/\((?:catálogo do )?fabricante\)$/iu.test(value));
   const specRow = ([key,value]) => `<div><dt>${esc(product.specLabels?.[key] || specificationLabels[category.id]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`;
   const specDisplay = entries => `<dl class="spec-table">${entries.map(specRow).join('')}</dl>`;
   const groups = new Map();
   if (dynamic && product.specGroups) {
-    for (const entry of specs) {
+    for (const entry of detailSpecs) {
       const group = product.specGroups[entry[0]] || 'Informação geral';
       if (!groups.has(group)) groups.set(group, []);
       groups.get(group).push(entry);
@@ -260,9 +278,13 @@ function productPage(product) {
   }
   const specTables = groups.size > 1
     ? [...groups].map(([group, entries]) => `<h4>${esc(group)}</h4>${specDisplay(entries)}`).join('')
-    : specDisplay(specs);
-  const body = `<section class="product-intro"><div class="container">${breadcrumbs(crumbs)}<div class="product-hero-grid">${productGallery(product)}<div class="product-summary"><span class="eyebrow">${esc(category.name)}</span><h1>${esc(product.name)}</h1><p class="product-lead">${esc(product.shortDescription)}</p><p class="detail-price"><span class="detail-price-label">${product.price?.amount != null ? 'Preço anunciado' : 'Preço'}</span>${price}</p>${product.commercialNote ? `<p class="price-note">${esc(product.commercialNote)}</p>` : ''}${product.price?.vatIncluded == null && product.price?.amount != null && !product.commercialNote ? '<p class="price-note">Preço anunciado. IVA e condições finais a confirmar com a equipa.</p>' : ''}${specs.length ? `<dl class="summary-specs">${specs.slice(0, 4).map(([key, value]) => `<div><dt>${esc(product.specLabels?.[key] || specificationLabels[category.id]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>` : ''}${product.keyFeatures.length ? `<ul class="product-feature-list">${product.keyFeatures.slice(0, 4).map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}<div class="actions">${enquiry(type, product, cta)}${type !== 'produto' ? enquiry('produto', product, 'Pedir informações', 'button button-outline') : ''}</div>${dynamic ? `<p><button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button></p>` : ''}<a class="text-link product-spec-link" href="#ficha-tecnica">Consultar ficha técnica ↓</a><p class="summary-help">Disponibilidade, configuração e condições comerciais confirmadas mediante contacto.</p></div></div></div></section>
-  <section class="section detail-body"><div class="container detail-grid"><div><span class="eyebrow">O produto</span><h2>Conheça o ${esc(product.name)}.</h2><p>${esc(product.description)}</p>${product.keyFeatures.length ? `<h3>Características</h3><ul class="check-list">${product.keyFeatures.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}${product.applications.length ? `<h3>Aplicações</h3><ul class="check-list">${product.applications.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}</div><div class="detail-aside" id="ficha-tecnica"><span class="eyebrow">Especificações do modelo</span><h3>Ficha técnica</h3>${specs.length ? specTables : '<p>Peça a ficha técnica para confirmar as especificações.</p>'}<p class="small-note">Os dados apresentados podem variar conforme a versão. Confirme a configuração antes da compra.</p>${product.sourceUrl ? `<p class="small-note">Fonte das opções técnicas: ${a(product.sourceUrl, 'Catálogo do fabricante ↗')}</p>` : ''}</div></div></section>
+    : specDisplay(detailSpecs);
+  const body = `<section class="product-intro"><div class="container">${breadcrumbs(crumbs)}<div class="product-hero-grid${manufacturerSheet ? ' product-hero-grid--with-sheet' : ''}">${productGallery(product)}<div class="product-summary"><span class="eyebrow">${esc(category.name)}</span><h1>${esc(product.name)}</h1><p class="product-lead">${esc(product.shortDescription)}</p><p class="detail-price"><span class="detail-price-label">${product.price?.amount != null ? 'Preço anunciado' : 'Preço'}</span>${price}</p>${product.commercialNote ? `<p class="price-note">${esc(product.commercialNote)}</p>` : ''}${product.price?.vatIncluded == null && product.price?.amount != null && !product.commercialNote ? '<p class="price-note">Preço anunciado. IVA e condições finais a confirmar com a equipa.</p>' : ''}
+    ${!manufacturerSheet && specs.length ? `<dl class="summary-specs">${specs.slice(0, 4).map(specRow).join('')}</dl>` : ''}
+    ${!manufacturerSheet && product.keyFeatures.length ? `<ul class="product-feature-list">${product.keyFeatures.slice(0, 4).map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
+    <div class="actions">${enquiry(type, product, cta)}${type !== 'produto' ? enquiry('produto', product, 'Pedir informações', 'button button-outline') : ''}${dynamic && manufacturerSheet ? `<button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button>` : ''}</div>
+    ${manufacturerSheet ? renderManufacturerSheet(product, manufacturerSheet) : `${dynamic ? `<p><button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button></p>` : ''}<a class="text-link product-spec-link" href="#ficha-tecnica">Consultar ficha técnica ↓</a><p class="summary-help">Disponibilidade, configuração e condições comerciais confirmadas mediante contacto.</p>`}</div></div></div></section>
+  <section class="section detail-body"><div class="container detail-grid"><div><span class="eyebrow">O produto</span><h2>Conheça o ${esc(product.name)}.</h2><p>${esc(product.description)}</p>${product.keyFeatures.length ? `<h3>Características</h3><ul class="check-list">${product.keyFeatures.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}${product.applications.length ? `<h3>Aplicações</h3><ul class="check-list">${product.applications.map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}</div>${!manufacturerSheet || detailSpecs.length ? `<div class="detail-aside"${manufacturerSheet ? '' : ' id="ficha-tecnica"'}><span class="eyebrow">Especificações do modelo</span><h3>${manufacturerSheet ? 'Informação complementar' : 'Ficha técnica'}</h3>${detailSpecs.length ? specTables : '<p>Peça a ficha técnica para confirmar as especificações.</p>'}${manufacturerSheet ? '' : `<p class="small-note">Os dados apresentados podem variar conforme a versão. Confirme a configuração antes da compra.</p>${product.sourceUrl ? `<p class="small-note">Fonte das opções técnicas: ${a(product.sourceUrl, 'Catálogo do fabricante ↗')}</p>` : ''}`}</div>` : ''}</div></section>
   ${product.variants?.length ? `<section class="section variant-section"><div class="container"><div class="section-heading"><span class="eyebrow">Versões</span><h2>Compare as configurações documentadas.</h2></div><div class="variant-grid">${product.variants.map(variant => `<article><h3>${esc(variant.name)}</h3><dl class="spec-table">${Object.entries(variant.specs).map(([key, value]) => `<div><dt>${esc(product.specLabels?.[key] || specificationLabels[category.id]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl></article>`).join('')}</div></div></section>` : ''}
   ${productVideo(product)}
   ${product.documentation.length ? `<section class="section"><div class="container"><h2>Documentação</h2>${product.documentationNote ? `<p class="documentation-note">${esc(product.documentationNote)}</p>` : ''}<ul>${product.documentation.map(doc => `<li>${a(encodeURI(doc.url), esc(doc.label))}</li>`).join('')}</ul></div></section>` : ''}
