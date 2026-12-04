@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
-import { anglesFor, cabins, paintColours, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { anglesFor, cabins, paintColours, paintPhotoFor, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
@@ -63,12 +63,17 @@ test('Xiangyuan pages publish the complete numbered palette and consistent photo
     assert.equal((page.match(/data-vehicle-paint="\d+"/g) || []).length,30);
     assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
     for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
+    const colourPhotos = paintColours.flatMap(paint => [paintPhotoFor(product.slug,paint.id),paintPhotoFor(product.slug,paint.id,true)]);
+    assert.equal(new Set(colourPhotos).size,60);
+    for (const photo of colourPhotos) assert.ok(existsSync(join(root,photo.slice(1))), photo);
   }
   for (const sample of [...cabins,...wheels]) assert.ok(existsSync(join(root,sample.src.slice(1))));
   const choice = new URLSearchParams('cor=23&interior=bege&jantes=pretas');
   assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),'Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas');
   assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none')),'');
   assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
+  assert.equal(paintPhotoFor('xiangyuan-sx-sq4','31'),null);
+  assert.equal(paintPhotoFor('luzion-microcarro-eletrico','3'),null);
 });
 
 test('every internal page link and local media reference resolves', () => {
@@ -98,7 +103,7 @@ test('every internal page link and local media reference resolves', () => {
       assert.ok(existsSync(join(root, target)), `Broken link ${url} in ${file}`);
     }
     for (const [, src] of html.matchAll(/\b(?:src|data-src)="([^"]+)"/g)) {
-      if (src.startsWith('/')) assert.ok(existsSync(join(root, decodeURI(src.slice(1)))), `Missing asset ${src} in ${file}`);
+      if (src.startsWith('/')) assert.ok(existsSync(join(root, decodeURI(src.split(/[?#]/)[0].slice(1)))), `Missing asset ${src} in ${file}`);
     }
   }
 });
