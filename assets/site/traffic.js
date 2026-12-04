@@ -53,7 +53,8 @@ function currentVisit() {
     return value && /^[a-z0-9][a-z0-9._-]{0,79}$/i.test(value) ? [[key,value.toLowerCase()]] : [];
   }));
   const previous = read('sessionStorage',sessionKey);
-  const visit = previous?.visitor===visitor.id && now >= previous.last && now - previous.last < inactivity
+  const insideCampaign = !attribution.utm_campaign || attribution.utm_campaign===previous?.attribution?.utm_campaign;
+  const visit = insideCampaign && previous?.visitor===visitor.id && now >= previous.last && now - previous.last < inactivity
     ? { ...previous, last: now }
     : { id:crypto.randomUUID(),visitor:visitor.id,last:now,path:panel.dataset.trafficPage,source:sourceHost(),attribution };
   write('sessionStorage',sessionKey,visit);
@@ -113,6 +114,7 @@ function choose(value,advertising=false) {
   panel.hidden = true;
   settings.setAttribute('aria-expanded','false');
   if (hadFocus) settings.focus({preventScroll:true});
+  document.dispatchEvent(new CustomEvent('luzion:consent-change',{detail:{accepted:value==='accepted'}}));
   void recordView();
   void updateVendors();
 }

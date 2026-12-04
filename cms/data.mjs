@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
+import { withStudioCover } from '../assets/site/product-studio.mjs';
 
 export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
 export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
@@ -28,7 +29,8 @@ export function productFromRow(row, root, leaf, definitions) {
   const images = (Array.isArray(data.images) ? data.images : []).flatMap(image => {
     if(!image || typeof image!=='object') return [];
     const storage = typeof image.storagePath === 'string' && /^[a-f0-9-]+\/display\.webp$/.test(image.storagePath);
-    const src = storage ? '/media/' + image.storagePath : safePath(image.src) ? image.src : null;
+    const localImage=typeof image.src==='string' && safePath(image.src.replaceAll(' ','%20'));
+    const src = storage ? '/media/' + image.storagePath : localImage ? image.src : null;
     const thumbnailSrc = storage && /^[a-f0-9-]+\/thumb\.webp$/.test(image.thumbnailPath) ? '/media/' + image.thumbnailPath : null;
     const scale = Math.round(Math.max(60, Math.min(100, Number(image.scale) || 100)) / 10) * 10;
     const position=value=>Math.round(Math.max(0,Math.min(100,Number.isFinite(value)?value:50))/10)*10;
@@ -45,7 +47,7 @@ export function productFromRow(row, root, leaf, definitions) {
     return [key, display + (definition.unit ? ' ' + definition.unit : '')];
   }));
   const cards = definitions.filter(item => item.card && Object.hasOwn(specs,item.key)).map(item => [item.key,specs[item.key]]);
-  return {
+  return withStudioCover({
     ...data, id: row.id, slug: row.slug, name: row.name, model: row.model, status: row.status,
     categoryId: root.id, subcategory: leaf === root ? null : leaf.route,
     additionalSubcategories: Array.isArray(data.additionalSubcategories) ? data.additionalSubcategories : [],
@@ -64,7 +66,7 @@ export function productFromRow(row, root, leaf, definitions) {
     documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url)) : [],
     videoUrl: /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]+$/.test(data.videoUrl) ? data.videoUrl : null,
     sourceUrl: safeLink(data.sourceUrl) ? data.sourceUrl : null
-  };
+  });
 }
 
 export async function loadSite(db) {
@@ -112,8 +114,9 @@ export async function loadSite(db) {
     if (typeof stored[key] === 'string') businessValues[key] = stored[key];
   }
   if(typeof stored.footerNote==='string') businessValues.footerNote=stored.footerNote.slice(0,600);
-  if(typeof stored.whatsapp==='string' && /^\+?[1-9]\d{7,14}$/.test(stored.whatsapp)) businessValues.whatsapp=stored.whatsapp.replace('+','');
-  for(const [key,host] of [['instagram','instagram.com'],['facebook','facebook.com']]) {
+  const whatsapp=typeof stored.whatsapp==='string'?stored.whatsapp.replace(/[\s()-]/g,''):'';
+  if(/^\+?[1-9]\d{7,14}$/.test(whatsapp)) businessValues.whatsapp=whatsapp.replace('+','');
+  for(const [key,host] of [['instagram','instagram.com'],['facebook','facebook.com'],['tiktok','tiktok.com']]) {
     if(typeof stored[key]!=='string') continue;
     try {
       const link=new URL(stored[key]);

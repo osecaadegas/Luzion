@@ -10,6 +10,27 @@ import { loadSite } from '../cms/data.mjs';
 import { analyticsPeriod, summariseEnquiries } from '../cms/admin.analytics.mjs';
 import { trafficEvent } from '../cms/traffic.mjs';
 
+test('product editor loads and retains existing variant specifications', async () => {
+  const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
+  const source=script.slice(script.indexOf('function variantEditor('),script.indexOf('async function productEditor('));
+  const variantEditor=runInNewContext(source+'\nvariantEditor;',{
+    element:()=>({}),
+    group:()=>({}),
+    field:(_parent,_label,value)=>({value}),
+    button:()=>{},
+    text:input=>input.value.trim()
+  });
+  const variants=[
+    {name:'AMD-R80',specs:{cutWidth:'80 cm',control:'Telecomando'}},
+    {name:'AMD-R120',specs:{cutWidth:'120 cm'}},
+    {name:'Outra configuração'}
+  ];
+  assert.equal(JSON.stringify(variantEditor({},variants)()),JSON.stringify([
+    ...variants.slice(0,2),
+    {name:'Outra configuração',specs:{}}
+  ]));
+});
+
 test('traffic records approximate provider geography, device type and only the origin host', () => {
   const body={id:'399c4728-b82e-4e8c-ac35-51d6b27dc94a',path:'/produtos/vespy/',source:'www.google.com'};
   const headers={'user-agent':'Mozilla/5.0 (Android 13; Mobile)','x-vercel-ip-country':'PT',
@@ -43,9 +64,9 @@ test('public analytics requires consent and clears the visit when consent is wit
     document:{
       visibilityState:'visible', referrer:'https://google.com/search?q=informacao',
       querySelector:selector=>selector==='[data-traffic-page]'?panel:settings,
-      addEventListener:(type,fn)=>handlers.set(type,fn)
+      addEventListener:(type,fn)=>handlers.set(type,fn),dispatchEvent:event=>handlers.get(event.type)?.(event)
     },
-    location:{origin:'https://luzion.pt',search:''},URL,URLSearchParams,crypto:{randomUUID:()=> '399c4728-b82e-4e8c-ac35-51d6b27dc94a'},
+    location:{origin:'https://luzion.pt',search:''},URL,URLSearchParams,CustomEvent,crypto:{randomUUID:()=> '399c4728-b82e-4e8c-ac35-51d6b27dc94a'},
     fetch:(path,options)=>{requests.push([path,JSON.parse(options.body)]);return Promise.resolve({ok:true});}
   });
   assert.equal(panel.hidden,false);
@@ -61,6 +82,36 @@ test('public analytics requires consent and clears the visit when consent is wit
   handlers.get('visibilitychange')();
   assert.equal(requests.length,1);
   assert.equal(sessionStorage.values.size,0);
+});
+
+test('a different campaign starts a new visit for the same consented browser', async () => {
+  const script=await readFile(new URL('../assets/site/traffic.js',import.meta.url),'utf8');
+  const storage=()=>{
+    const values=new Map();
+    return {getItem:key=>values.get(key),setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};
+  };
+  const localStorage=storage(),sessionStorage=storage();
+  localStorage.setItem('luzion-traffic-choice-v1',JSON.stringify({value:'accepted',expires:Date.now()+60000}));
+  const control={addEventListener(){},setAttribute(){}};
+  const visits=[];
+  let serial=0;
+  for(const search of ['','?utm_campaign=osecaadegas95&utm_source=parceiro','?utm_campaign=osecaadegas95','']) {
+    const panel={dataset:{trafficPage:'/produtos/'},querySelector:()=>control};
+    runInNewContext(script,{
+      window:{localStorage,sessionStorage,addEventListener(){}},
+      document:{visibilityState:'visible',referrer:'',addEventListener(){},
+        querySelector:selector=>selector==='[data-traffic-page]'?panel:control},
+      location:{origin:'https://microcarroluzion.vercel.app',search},URL,URLSearchParams,
+      crypto:{randomUUID:()=>String(++serial)},
+      fetch:(_,options)=>{visits.push(JSON.parse(options.body));return Promise.resolve({ok:true});}
+    });
+  }
+  assert.equal(visits.length,4);
+  assert.equal(visits[0].visitor,visits[1].visitor);
+  assert.notEqual(visits[0].id,visits[1].id);
+  assert.deepEqual(visits[1].attribution,{utm_campaign:'osecaadegas95',utm_source:'parceiro'});
+  assert.equal(visits[2].id,visits[1].id);
+  assert.equal(visits[3].id,visits[1].id);
 });
 
 test('commercial analytics groups requests by Lisbon date, current stage and product', () => {

@@ -1,0 +1,202 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { mkdtemp,readFile,rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join,resolve,sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { once } from 'node:events';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+const chrome=process.env.LUZION_BROWSER || [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe','/usr/bin/chromium','/usr/bin/google-chrome'
+].find(path=>existsSync(path));
+
+function authFixture() {
+  let user=null, listener;
+  const product={id:'demo',slug:'demo',name:'Veículo Alfa',category_id:'vehicles',data:{},status:'draft',price_mode:'fixed',price:1000,stock_quantity:3};
+  const items={cms_users:{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'},
+    cms_products:[product],cms_categories:[{id:'vehicles',name:'Veículos'}],
+    cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
+    cms_supplier_models:[{id:'model',supplier_id:'factory',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500}],
+    cms_purchase_orders:[{id:'order',number:'LUZ-PO-001'}]};
+  const snapshot={gross:1230,net:1000,profit:400,units:1,pendingSales:0,activeLeads:0,newLeads:0,converted:0,
+    stock:3,pendingOrders:0,affiliateSales:0,commissions:0,daily:[],pipeline:{},models:[],sources:[],affiliates:[],deliveries:[],tasks:[],activity:[]};
+  const ok=data=>Promise.resolve({data,error:null});
+  const auth={
+    getUser:()=>ok({user}),
+    signInWithPassword:async ({email,password})=>{
+      if(password!=='correct-demo-password')return {data:null,error:{message:'Credenciais inválidas'}};
+      user={id:email.startsWith('pending')?'pending':'staff',email};
+      return ok({user});
+    },
+    resetPasswordForEmail:()=>ok({}),
+    signOut:async()=>{user=null;listener?.('SIGNED_OUT');return ok({});},
+    onAuthStateChange:fn=>{listener=fn;}
+  };
+  window.supabase={createClient:()=>({
+    storage:{from:()=>({})},
+    auth,
+    from(table){
+      let records=items[table] || [], single=false;
+      const builder={
+        select(_columns,options){if(options?.head)records={head:true};return this;},
+        eq(key,value){
+          if(Array.isArray(records) && records.some(record=>key in record))records=records.filter(record=>record[key]===value);
+          else if(table==='cms_users' && key==='user_id' && value!==records.user_id)records=[];
+          return this;
+        },
+        order(){return this;},not(){return this;},lte(){return this;},
+        limit(){return this;},range(){return this;},in(){return this;},
+        ilike(key,value){if(Array.isArray(records))records=records.filter(record=>String(record[key]).toLowerCase().includes(value.slice(1,-1).toLowerCase()));return this;},
+        maybeSingle(){single=true;return this;},
+        then(resolve){resolve({data:single && Array.isArray(records)?records[0] || null:records,error:null,count:0});}
+      };
+      return builder;
+    },
+    rpc(name){return ok(({cms_admin_overview:snapshot,cms_admin_channels:['website'],cms_search_referral_leads:{items:[],total:0},
+      cms_low_stock_count:0,cms_find_products:{items:[product],total:1},cms_catalogue_metrics:{products:[]}})[name] ?? []);}
+  })};
+}
+
+test('admin shell, login, search and order steps work on desktop and a narrow mobile viewport', {skip:!chrome,timeout:35000}, async()=>{
+  const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.css':'text/css','.avif':'image/avif','.svg':'image/svg+xml'};
+  const server=createServer(async(req,res)=>{
+    const pathname=new URL(req.url,'http://localhost').pathname;
+    if(pathname==='/admin/config.json'){res.setHeader('content-type','application/json');return res.end('{}');}
+    if(pathname==='/admin/supabase.js'){res.setHeader('content-type','text/javascript');return res.end('('+authFixture.toString()+')();');}
+    const relative=pathname.startsWith('/assets/')?pathname.slice(1):
+      pathname.startsWith('/admin/admin.')?'cms/'+pathname.split('/').at(-1):'cms/admin.html';
+    const file=resolve(root,relative);
+    if(!file.startsWith(resolve(root)+sep)){res.statusCode=404;return res.end();}
+    try {
+      res.setHeader('content-type',mime[file.slice(file.lastIndexOf('.'))] || 'application/octet-stream');
+      res.end(await readFile(file));
+    } catch {res.statusCode=404;res.end();}
+  });
+  const temp=resolve(tmpdir());
+  const profile=await mkdtemp(join(temp,'luzion-admin-test-'));
+  let browser, socket;
+  try {
+    server.listen(0,'127.0.0.1');await once(server,'listening');
+    browser=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--disable-dev-shm-usage','--remote-debugging-port=0',
+      '--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','pipe']});
+    const origin=await new Promise((resolve,reject)=>{
+      let diagnostics='';
+      const timer=setTimeout(()=>reject(new Error('O Chromium não iniciou.')),7000);
+      browser.stderr.setEncoding('utf8').on('data',data=>{
+        diagnostics=(diagnostics+data).slice(-2000);
+        const match=data.match(/DevTools listening on ws:\/\/([^/]+)/);
+        if(match){clearTimeout(timer);resolve('http://'+match[1]);}
+      });
+      browser.on('error',error=>{clearTimeout(timer);reject(error);});
+      browser.once('exit',code=>{clearTimeout(timer);reject(new Error('O Chromium terminou: '+code+' '+diagnostics));});
+    });
+    const [page]=await (await fetch(origin+'/json/list')).json();
+    socket=new WebSocket(page.webSocketDebuggerUrl);
+    await once(socket,'open');
+    let sequence=0;
+    const pending=new Map(), errors=[];
+    socket.addEventListener('message',event=>{
+      const packet=JSON.parse(event.data);
+      if(packet.method==='Runtime.exceptionThrown') errors.push(packet.params.exceptionDetails.exception?.description || packet.params.exceptionDetails.text);
+      if(packet.id && pending.has(packet.id)) {
+        const {resolve,reject}=pending.get(packet.id);pending.delete(packet.id);
+        if(packet.error)reject(new Error(packet.error.message));else resolve(packet.result);
+      }
+    });
+    const send=(method,params={})=>new Promise((resolve,reject)=>{
+      const id=++sequence;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));
+    });
+    const run=async expression=>{
+      const result=await send('Runtime.evaluate',{expression,returnByValue:true});
+      if(result.exceptionDetails)throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
+      return result.result.value;
+    };
+    const waitFor=async expression=>{
+      for(let attempt=0;attempt<55;attempt++){
+        if(await run(expression))return;
+        await new Promise(resolve=>setTimeout(resolve,80));
+      }
+      assert.fail('Condição não cumprida: '+expression+'\n'+errors.join('\n')+'\n'+await run(
+        'location.href+" "+document.readyState+"\n"+document.body?.innerText.slice(0,800)'));
+    };
+    const click=selector=>run(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    const value=(selector,value)=>run(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    const viewport=(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    await send('Runtime.enable');
+    await viewport(1440,900);
+    const url='http://127.0.0.1:'+server.address().port+'/admin/login/';
+    assert.match(await (await fetch(url)).text(),/id="auth-content"/);
+    const navigation=await send('Page.navigate',{url});
+    assert.equal(navigation.errorText,undefined);
+    await waitFor('Boolean(document.querySelector("#auth-content input[type=password]"))');
+    assert.equal(await run('document.querySelector("#admin-shell").hidden'),true);
+    await click('#auth-content button.quiet');
+    await waitFor('document.querySelector("#auth-content h1").textContent==="Recuperar palavra-passe"');
+    await value('#auth-content input[type=email]','staff@example.invalid');
+    await click('#auth-content button[type=submit]');
+    await waitFor('Boolean(document.querySelector(".auth-message[role=status]"))');
+    await click('.auth-secondary button');
+    await click('.password-input button');
+    assert.equal(await run('document.querySelector(".password-input input").type'),'text');
+    await click('.password-input button');
+    await value('#auth-content input[type=email]','staff@example.invalid');
+    await value('#auth-content input[type=password]','incorrect');
+    await click('#auth-content button[type=submit]');
+    await waitFor('document.querySelector("[role=alert]")?.textContent.includes("Credenciais inválidas")');
+    await value('#auth-content input[type=email]','pending@example.invalid');
+    await value('#auth-content input[type=password]','correct-demo-password');
+    await click('#auth-content button[type=submit]');
+    await waitFor('document.querySelector("#auth-content h1").textContent==="Acesso por aprovar"');
+    assert.equal(await run('document.querySelector("#admin-shell").hidden'),true);
+    await click('#auth-content button');
+    await waitFor('Boolean(document.querySelector("#auth-content input[type=password]"))');
+    await value('#auth-content input[type=email]','staff@example.invalid');
+    await value('#auth-content input[type=password]','correct-demo-password');
+    await click('#auth-content button[type=submit]');
+    await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
+    assert.equal(await run('document.querySelector("#auth-screen").hidden'),true);
+    assert.equal(await run('document.querySelector("#navigation button[aria-current=page]").dataset.area'),'Visão geral');
+    await click('#sidebar-toggle');
+    assert.equal(await run('document.documentElement.dataset.sidebar'),'collapsed');
+    await click('#theme-toggle');
+    assert.equal(await run('document.documentElement.dataset.theme'),'dark');
+    await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}))');
+    await waitFor('document.querySelector("#admin-dialog").open');
+    await value('#admin-dialog input','Fornecedor');
+    await waitFor('document.querySelector("#admin-dialog").innerText.includes("Fornecedor Alfa")');
+    await run('document.querySelector("#admin-dialog").close()');
+    await viewport(768,900);
+    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
+    await viewport(320,780);
+    await waitFor('getComputedStyle(document.querySelector("#navigation-toggle")).display!=="none"');
+    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
+    await click('#navigation-toggle');
+    await waitFor('document.querySelector("#navigation-drawer").open');
+    await click('[data-area=Encomendas]');
+    await waitFor('!document.querySelector("#navigation-drawer").open');
+    await click('#quick-create');
+    await run('[...document.querySelectorAll(".command-results button")].find(button=>button.textContent==="Nova encomenda").click()');
+    await waitFor('document.querySelector(".order-steps")');
+    await click('.order-steps button:nth-child(2)');
+    await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="+ Adicionar veículo").click()');
+    await waitFor('Boolean(document.querySelector("[data-model-pick]"))');
+    await click('.order-steps button:nth-child(3)');
+    await waitFor('document.querySelector("#main").innerText.includes("Rever configurações e quantidades")');
+    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
+    await click('#account-role');
+    await run('window.confirm=()=>true');
+    await click('#logout');
+    await waitFor('document.querySelector("#admin-shell").hidden');
+    assert.deepEqual(errors,[]);
+  } finally {
+    socket?.close();
+    if(browser && browser.exitCode===null){browser.kill();await once(browser,'close').catch(()=>{});}
+    server.close();
+    if(profile.startsWith(temp+sep+'luzion-admin-test-'))await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:100}).catch(()=>{});
+  }
+});

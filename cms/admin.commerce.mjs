@@ -1,4 +1,6 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
+import { formatDay,readPreference,writePreference } from './admin.ui.mjs';
+import { studioCover } from '/assets/site/product-studio.mjs';
 
 const money=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
 const count=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:1});
@@ -19,12 +21,13 @@ const configurationLabel=item=>item?.exterior && item.interior ? `${item.exterio
 
 export function createCommerce(ui) {
   const {db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,text,number,
-    slugify,validatedSlug,downloadCsv,memberId}=ui;
+    slugify,validatedSlug,downloadCsv,memberId,openOrder}=ui;
   const select=(table,columns)=>db.from(table).select(columns);
   const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
   const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status').order('name').limit(1000));
   const configurations=()=>query(select('cms_vehicle_configurations','id,product_id,exterior,interior,stock_quantity').order('exterior').order('interior'));
-  const campaignOptions=()=>query(select('cms_campaigns','id,name').order('name').limit(500));
+  const campaignOptions=(includeArchived=true)=>query((includeArchived?select('cms_campaigns','id,name'):
+    select('cms_campaigns','id,name').eq('archived',false)).order('name').limit(500));
 
   function labelledValues(parent, items) {
     const list=element('dl',null,parent);
@@ -63,7 +66,8 @@ export function createCommerce(ui) {
   async function inventory() {
     heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
     const [products,settings,reservations,combinations]=await Promise.all([
-      productOptions(),query(select('cms_product_operations','*')),
+      query(select('cms_products','id,slug,name,stock_quantity,status,data,price,price_mode,promotional_price').order('name').limit(1000)),
+      query(select('cms_product_operations','*')),
       query(select('cms_reservations','id,product_id,configuration_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false})),
       configurations()
     ]);
@@ -78,8 +82,10 @@ export function createCommerce(ui) {
     const search=field(filters,'Pesquisar modelo','','search');
     const onlyLow=field(filters,'Apenas stock baixo',false,'checkbox');
     const showInactive=field(filters,'Incluir produtos sem publicação e sem stock',false,'checkbox');
+    const stockFilter=field(filters,'Disponibilidade',readPreference('stock-view') || '','text',
+      {'':'Todas',available:'Disponível',reserved:'Com reservas',unavailable:'Indisponível',unknown:'Por confirmar'});
     const summary=section('Stock por produto');
-    const table=makeTable(['Produto','Disponibilidade','Cor exterior / interior','Ações'],summary);
+    const table=makeTable(['Produto','Stock','Preço de venda','Custo unitário','Configurações','Ações'],summary,'inventory');
     function render() {
       table.replaceChildren();
       for(const product of products) {
@@ -87,23 +93,123 @@ export function createCommerce(ui) {
         const available=product.stock_quantity==null?null:product.stock_quantity-held;
         const limit=metadata.get(product.id)?.low_stock ?? 0;
         const low=available!=null && available<=limit;
+        const matches=stockFilter.value==='' || ({
+          available:available>0,reserved:held>0,unavailable:available===0,unknown:available==null
+        })[stockFilter.value];
+        if(!matches)continue;
         if(!showInactive.checked && product.status!=='published' && !held && !product.stock_quantity) continue;
         if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(search.value.trim().toLocaleLowerCase('pt-PT'))) continue;
         const variants=combinations.filter(item=>item.product_id===product.id);
-        const tr=row(table,[product.name,available==null?'Por confirmar':`${numeric(available)} disponíveis${held?' · '+numeric(held)+' reservadas':''}${low?' · Stock baixo':''}`]);
-        const variantsCell=element('td',null,tr);
+        const tr=row(table,[null,null,product.price_mode==='promotion'?amount(product.promotional_price):amount(product.price),
+          amount(metadata.get(product.id)?.unit_cost),null,null]);
+        const identity=element('div',null,tr.cells[0]);identity.className='product-identity';
+        const cover=studioCover(product,product.data.images?.[0]) || product.data.images?.[0];
+        const local=cover?.src?.startsWith('/assets/')?cover.src:null;
+        const storage=cover?.thumbnailPath || cover?.storagePath;
+        const image=element('img',null,identity);image.alt='';image.loading='lazy';
+        image.src=local || (product.status==='published' && storage?'/media/'+storage:'/assets/site/product-fallback.svg');
+        if(!local && product.status!=='published' && storage) void db.storage.from('luzion-derivatives').createSignedUrl(storage,300).then(result=>{
+          if(result.data && image.isConnected)image.src=result.data.signedUrl;
+        });
+        image.addEventListener('error',()=>{image.src='/assets/site/product-fallback.svg';},{once:true});
+        element('strong',product.name,identity);
+        const label=available==null?'Por confirmar':held && !available?'Reservado':available>0?'Disponível':'Indisponível';
+        element('span',label,tr.cells[1]).className='status-tag '+(available>0?'status-published':'');
+        if(available!=null)element('small',numeric(available)+' livres · '+numeric(held)+' reservadas',tr.cells[1]).className='stock-quantity';
+        if(low)element('small','Stock baixo',tr.cells[1]).className='stock-quantity';
+        const variantsCell=tr.cells[4];
         if(variants.length) {
           const list=element('ul',null,variantsCell);
           for(const variant of variants) element('li',`${configurationLabel(variant)} · ${numeric(variant.stock_quantity-(byCombination.get(variant.id) || 0))} disponíveis`,list);
           const unassigned=available==null?0:available-variants.reduce((total,item)=>total+item.stock_quantity-(byCombination.get(item.id) || 0),0);
           if(unassigned>0) element('li',`${numeric(unassigned)} ainda sem combinação`,list);
         } else element('span','—',variantsCell);
-        button('Gerir',element('td',null,tr),()=>editStock(product));
+        button('Gerir',tr.cells[5],()=>editStock(product));
       }
-      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=4;
+      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=6;
     }
     search.oninput=render;onlyLow.onchange=render;showInactive.onchange=render;
+    stockFilter.onchange=()=>{writePreference('stock-view',stockFilter.value);render();};
     render();
+    const tracked=section('Unidades por VIN ou chassis');
+    const unitFilters=toolbar(tracked);
+    const serial=field(unitFilters,'Pesquisar VIN, modelo ou localização','','search');serial.maxLength=100;
+    const unitRows=element('div',null,tracked);
+    const selected=new Set();
+    let page=0,request=0,timer;
+    async function loadUnits() {
+      const version=++request;
+      unitRows.textContent='A carregar unidades…';
+      try {
+        const {items,total}=await query(db.rpc('cms_admin_inventory_units',{p_search:text(serial),p_page:page}));
+        if(version!==request || !unitRows.isConnected)return;
+        unitRows.replaceChildren();
+        if(!items.length){element('p','Sem unidades com VIN ou chassis neste filtro.',unitRows);return;}
+        const bulk=toolbar(unitRows);
+        const location=field(bulk,'Localização para unidades selecionadas');location.maxLength=100;
+        const selection=element('span',null,bulk);selection.setAttribute('role','status');
+        const save=button('Atualizar localização',bulk,async()=>{
+          const updated=await query(db.rpc('cms_set_vehicle_locations',{p_serials:[...selected],p_location:text(location)}));
+          selected.clear();done(updated+' localização(ões) atualizada(s).');await loadUnits();
+        });
+        const updateSelection=()=>{selection.textContent=selected.size+' selecionadas';save.disabled=!selected.size;};
+        const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda','Encomenda'],unitRows);
+        for(const item of items) {
+          const tr=row(body,[null,[item.model || item.name,item.colour,item.interior].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
+            item.storage_location || '—',formatDay(item.received_at),item.supplier || '—',
+            item.unit_price==null?'—':new Intl.NumberFormat('pt-PT',{style:'currency',currency:item.currency}).format(item.unit_price),
+            amount(item.price_mode==='promotion'?item.promotional_price:item.price)]);
+          const check=field(tr.cells[0],item.serial,selected.has(item.serial),'checkbox');
+          check.onchange=()=>{
+            if(check.checked)selected.add(item.serial);else selected.delete(item.serial);
+            if(selected.size>100){selected.delete(item.serial);check.checked=false;}
+            updateSelection();
+          };
+          button(item.number,element('td',null,tr),()=>openOrder(item.order_id));
+        }
+        updateSelection();
+        renderPages(unitRows,total,page,index=>{page=index;return loadUnits();});
+      } catch {
+        if(version!==request || !unitRows.isConnected)return;
+        unitRows.textContent='Não foi possível carregar as unidades.';
+        button('Tentar novamente',unitRows,loadUnits);
+      }
+    }
+    serial.oninput=()=>{request++;clearTimeout(timer);page=0;selected.clear();timer=setTimeout(loadUnits,200);};
+    void loadUnits();
+    const incoming=section('Veículos a receber');
+    const incomingBody=element('div',null,incoming);
+    const transit=field(toolbar(incoming),'Estado','','text',{'':'Todos',ordered:'Encomendado',transit:'Em trânsito'});
+    let deliveryVersion=0;
+    async function loadIncoming() {
+      const request=++deliveryVersion;
+      const ordered=['sent','quotation','confirmed','deposit','production','ready_shipping'];
+      const travelling=['shipped','customs'];
+      const statuses=transit.value==='ordered'?ordered:transit.value==='transit'?travelling:[...ordered,...travelling];
+      incomingBody.textContent='A carregar expedições…';
+      try {
+        const records=await query(select('cms_purchase_orders','id,number,status,expected_date,supplier_snapshot,cms_purchase_order_items(quantity,snapshot)')
+          .in('status',statuses).order('expected_date',{nullsFirst:false}).order('number').limit(50));
+        if(request!==deliveryVersion || !incomingBody.isConnected)return;
+        incomingBody.replaceChildren();
+        const active=records.filter(order=>order.cms_purchase_order_items.some(line=>line.quantity>0));
+        if(!active.length){element('p','Sem veículos a receber neste estado.',incomingBody);return;}
+        const body=makeTable(['Encomenda','Fornecedor','Modelos','Unidades','Estado','Chegada prevista','Ações'],incomingBody);
+        for(const order of active) {
+          const lines=order.cms_purchase_order_items.filter(line=>line.quantity>0);
+          const entry=row(body,[order.number,order.supplier_snapshot.name,[...new Set(lines.map(line=>line.snapshot.model))].join(', '),
+            lines.reduce((sum,line)=>sum+line.quantity,0),travelling.includes(order.status)?'Em trânsito':'Encomendado',formatDay(order.expected_date)]);
+          button('Abrir encomenda',element('td',null,entry),()=>openOrder(order.id));
+        }
+        if(records.length===50)element('p','A mostrar até 50 encomendas. Consulte Encomendas para ver todos os registos.',incomingBody);
+      } catch {
+        if(request!==deliveryVersion || !incomingBody.isConnected)return;
+        incomingBody.textContent='Não foi possível carregar as expedições.';
+        button('Tentar novamente',incomingBody,loadIncoming);
+      }
+    }
+    transit.onchange=loadIncoming;
+    void loadIncoming();
     const active=section('Reservas ativas');
     if(!reservations.length) element('p','Sem reservas ativas.',active);
     else {
@@ -186,7 +292,7 @@ export function createCommerce(ui) {
     }
   }
 
-  async function sales(initialLead=null) {
+  async function sales(initialLead=null,create=false) {
     heading('Vendas','Regista vendas, acompanha pagamentos e consulta margens.');
     const [products,employees]=await Promise.all([productOptions(),query(select('cms_users','user_id,display_name,role,enabled'))]);
     const names=options(products);
@@ -199,7 +305,7 @@ export function createCommerce(ui) {
     const until=field(filter,'Data final',date.end,'date');
     const output=element('div',null,main);
     let version=0;
-    const columns='id,sold_on,product_id,exterior,interior,quantity,net_revenue,vat_amount,gross_profit,payment_status,salesperson';
+    const columns='id,sold_on,product_id,exterior,interior,quantity,net_revenue,vat_amount,gross_profit,payment_status,salesperson,completed_at';
     const statement=()=>select('cms_sales',columns).gte('sold_on',from.value).lte('sold_on',until.value)
       .order('sold_on',{ascending:false}).order('id');
     async function load(page=0) {
@@ -220,16 +326,20 @@ export function createCommerce(ui) {
         for(const entry of entries) {
           const tr=row(list,[dateText(entry.sold_on),names[entry.product_id] || entry.product_id,configurationLabel(entry),salespersonNames[entry.salesperson] || '—',entry.quantity,amount(entry.net_revenue),amount(entry.vat_amount),amount(entry.gross_profit)]);
           const cell=element('td',null,tr);
-          const payment=field(cell,'Estado',entry.payment_status,'text',payments);
-          button('Guardar',cell,async()=>{
-            await query(db.from('cms_sales').update({payment_status:payment.value}).eq('id',entry.id).select('id').single());
-            done('Estado do pagamento atualizado.');
-          });
+          if(entry.completed_at) element('span','Paga · Concluída',cell);
+          else {
+            const payment=field(cell,'Estado',entry.payment_status,'text',payments);
+            button('Guardar',cell,async()=>{
+              await query(db.from('cms_sales').update({payment_status:payment.value}).eq('id',entry.id).select('id').single());
+              done('Estado do pagamento atualizado.');
+            });
+          }
           button('Ver venda',element('td',null,tr),async()=>{
             const sale=await query(select('cms_sales','*').eq('id',entry.id).single());
-            const [lead,campaign]=await Promise.all([
+            const [lead,campaign,referral]=await Promise.all([
               sale.lead_id?query(select('cms_enquiries','name').eq('id',sale.lead_id).maybeSingle()):null,
-              sale.campaign_id?query(select('cms_campaigns','name').eq('id',sale.campaign_id).maybeSingle()):null
+              sale.campaign_id?query(select('cms_campaigns','name').eq('id',sale.campaign_id).maybeSingle()):null,
+              sale.lead_id?db.rpc('cms_lead_referral',{p_id:sale.lead_id}):null
             ]);
             heading('Venda — '+(names[sale.product_id] || sale.product_id));
             const detail=section('Condições da venda');
@@ -237,7 +347,21 @@ export function createCommerce(ui) {
               ['Cliente associado',lead?.name || '—'],['Campanha',campaign?.name || '—'],['Preço unitário sem IVA',amount(sale.unit_price_net)],
               ['Desconto',amount(sale.discount_net)],['Receita sem IVA',amount(sale.net_revenue)],['IVA',amount(sale.vat_amount)],
               ['Custo unitário',amount(sale.unit_cost)],['Custos adicionais',amount(sale.additional_cost)],['Lucro bruto',amount(sale.gross_profit)],
-              ['Margem bruta',sale.net_revenue>0?percent.format(sale.gross_profit/sale.net_revenue):'—'],['Pagamento',payments[sale.payment_status]]]);
+              ['Margem bruta',sale.net_revenue>0?percent.format(sale.gross_profit/sale.net_revenue):'—'],['Pagamento',payments[sale.payment_status]],
+              ['Venda concluída',sale.completed_at?dateText(sale.completed_at):'Por confirmar'],
+              ['Código de referência',referral?.data?.code || '—'],['Parceiro',referral?.data?.affiliate || '—']]);
+            {
+              const finish=panel(sale.completed_at?'Atualizar entrega':'Confirmar conclusão');
+              const vehicle=field(finish,'Referência do veículo (quando aplicável)',sale.vehicle_ref);vehicle.maxLength=80;
+              const financing=field(finish,'Financiamento',sale.financing_status,'text',{not_applicable:'Sem financiamento',approved:'Aprovado',pending:'Em análise',declined:'Recusado'});
+              financing.disabled=Boolean(sale.completed_at);
+              const delivery=field(finish,'Entrega',sale.delivery_status,'text',{pending:'Pendente',scheduled:'Agendada',delivered:'Entregue'});
+              submitButton(finish,sale.completed_at?'Guardar entrega':'Concluir venda',async()=>{
+                if(!sale.completed_at && !confirm('Confirma que a venda está paga e pode concluir a venda e calcular a comissão?'))return;
+                await query(db.rpc('cms_finish_affiliate_sale',{p_sale:sale.id,p_vehicle:text(vehicle),p_financing:financing.value,p_delivery:delivery.value}));
+                done(sale.completed_at?'Entrega atualizada.':'Venda concluída.');await sales();
+              });
+            }
           });
         }
         renderPages(output,total,page,load);
@@ -265,7 +389,7 @@ export function createCommerce(ui) {
     async function edit(leadRecord) {
       heading('Registar venda','O stock e o pedido associado são atualizados quando a venda é guardada.');
       const [campaigns,leads,reservations,combinations]=await Promise.all([
-        campaignOptions(),
+        campaignOptions(false),
         query(select('cms_enquiries','id,name,product_id').order('created_at',{ascending:false}).limit(150)),
         query(select('cms_reservations','id,product_id,configuration_id,quantity,lead_id').eq('status','active').limit(500)),configurations()
       ]);
@@ -333,22 +457,33 @@ export function createCommerce(ui) {
       });
     }
 
-    if(initialLead) return edit(initialLead);
+    if(initialLead || create) return edit(initialLead);
     await load();
   }
 
-  async function campaigns() {
+  async function campaigns(archived=false) {
     heading('Campanhas','Gere canais, parceiros, custos e ligações de atribuição.');
-    const entries=await query(select('cms_campaigns','*').order('starts_on',{ascending:false}).limit(500));
-    button('Adicionar campanha',toolbar(),()=>edit(),true);
-    if(!entries.length) {element('p','Ainda não existem campanhas.',main);return;}
+    const entries=await query(select('cms_campaigns','*').eq('archived',archived).order('starts_on',{ascending:false}).limit(500));
+    const controls=toolbar();
+    button('Adicionar campanha',controls,()=>edit(),true);
+    button(archived?'Ver campanhas em uso':'Ver campanhas arquivadas',controls,()=>campaigns(!archived));
+    if(!entries.length) {element('p',archived?'Ainda não existem campanhas arquivadas.':'Ainda não existem campanhas em uso.',main);return;}
     const list=makeTable(['Campanha','Canal','Parceiro','Orçamento','Custo efetivo','Datas','Ações'],main);
     for(const entry of entries) {
       const tr=row(list,[entry.name,channels[entry.channel],entry.partner || '—',amount(entry.budget),amount(entry.actual_cost),
         dateText(entry.starts_on)+' – '+dateText(entry.ends_on)]);
       const actions=element('td',null,tr);
-      button('Editar',actions,()=>edit(entry));
-      button('Gerar ligação UTM',actions,()=>utm(entry));
+      if(!archived) {
+        button('Editar',actions,()=>edit(entry));
+        button('Gerar ligação UTM',actions,()=>utm(entry));
+      }
+      button(archived?'Restaurar':'Arquivar',actions,async()=>{
+        const message=archived?'Restaurar a campanha «'+entry.name+'»?':
+          'Arquivar a campanha «'+entry.name+'»? O histórico será conservado e as ligações deixam de atribuir novas visitas.';
+        if(!confirm(message)) return;
+        await query(db.from('cms_campaigns').update({archived:!archived}).eq('id',entry.id).eq('archived',archived).select('id').single());
+        done(archived?'Campanha restaurada.':'Campanha arquivada.');await campaigns(archived);
+      });
     }
     function edit(entry) {
       heading(entry?.name || 'Nova campanha');
@@ -377,10 +512,9 @@ export function createCommerce(ui) {
       const medium=field(form,'Meio UTM',entry.channel);
       const content=field(form,'Conteúdo ou variante do anúncio');
       const output=field(form,'Ligação para partilhar');output.readOnly=true;
-      const origin=ui.publicOrigin;
       function build() {
         if(!/^\/([a-z0-9-]+\/){0,12}$/.test(text(path))) {output.value='';return;}
-        const url=new URL(text(path),origin);
+        const url=new URL(text(path),location.origin);
         const values={utm_source:slugify(text(source)),utm_medium:slugify(text(medium)),utm_campaign:entry.code,utm_content:slugify(text(content))};
         for(const [key,value] of Object.entries(values)) if(value) url.searchParams.set(key,value.slice(0,80));
         output.value=url.href;
