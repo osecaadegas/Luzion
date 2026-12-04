@@ -256,6 +256,9 @@ pre { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .proc-option-visual { display: grid; align-content: start; gap: .45rem; }
 .proc-option-visual span { padding-inline-start: .5rem; }
 .proc-option-visual .proc-photo { max-width: 10rem; }
+.proc-colour-sample { display: flex; align-items: center; gap: .55rem; margin-block: .4rem; }
+.proc-colour-sample .proc-photo { flex: 0 0 4.5rem; height: 3rem; }
+.proc-colour-swatch { flex: 0 0 2.25rem; height: 2.25rem; border: 1px solid var(--line); border-radius: .25rem; }
 .proc-line-options label[hidden] { display: none; }
 .proc-order-layout .proc-summary {
   position: sticky;

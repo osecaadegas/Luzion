@@ -27,8 +27,14 @@ function authFixture() {
     cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
     cms_supplier_models:[
       {id:'model',supplier_id:'factory',product_id:'demo',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
-      {id:'pickup',supplier_id:'factory',currency:'EUR',category:'Veículos comerciais',reference:'X2',name:'Modelo B',active:true,options:{},price:null}
+      {id:'pickup',supplier_id:'factory',currency:'EUR',category:'Veículos comerciais',reference:'X2',name:'Modelo B',active:true,
+        image:'pickup.jpg',images:['pickup-side.jpg'],options:{interior:['Beige'],roof:['Body colour'],wheels:['Black'],
+          examples:[{image:'pickup-sim.png',label:'Simulação de cor',kind:'visualisation'}]},price:null}
     ],
+    cms_supplier_option_groups:[{id:'exterior',supplier_id:'factory',name:'Cor exterior',slot:'exterior',multiple:false}],
+    cms_supplier_options:[{id:'paint-23',supplier_id:'factory',group_id:'exterior',reference:'23',name:'Vermelho metalizado',
+      surcharge:0,active:true,all_models:false,image:'reference-23.jpg'}],
+    cms_supplier_option_models:[{supplier_id:'factory',option_id:'paint-23',model_id:'pickup',enabled:true}],
     cms_supplier_parts:[{id:'door-panel',supplier_id:'factory',reference:'SQ4-2',name:'Painel da porta',category:'Carroçaria',price:39.38,
       retail_price:118.14,stock:0,active:true},{id:'other-part',supplier_id:'factory',reference:'PICKUP-1',name:'Peça do pickup',category:'Carroçaria',stock:0,active:true}],
     cms_supplier_part_models:[{supplier_id:'factory',part_id:'door-panel',model_id:'model'},{supplier_id:'factory',part_id:'other-part',model_id:'pickup'}],
@@ -49,7 +55,7 @@ function authFixture() {
     onAuthStateChange:fn=>{listener=fn;}
   };
   window.supabase={createClient:()=>({
-    storage:{from:()=>({})},
+    storage:{from:()=>({createSignedUrl:path=>ok({signedUrl:'/assets/site/product-fallback.svg?'+path})})},
     auth,
     from(table){
       let records=items[table] || [], single=false, error=null;
@@ -153,7 +159,7 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
         await new Promise(resolve=>setTimeout(resolve,80));
       }
       assert.fail('Condição não cumprida: '+expression+'\n'+errors.join('\n')+'\n'+await run(
-        'location.href+" "+document.readyState+"\n"+document.body?.innerText.slice(0,800)'));
+        'location.href+" "+document.readyState+"\\n"+document.body?.innerText.slice(0,800)'));
     };
     const click=selector=>run(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const value=(selector,value)=>run(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -314,6 +320,31 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await run('[...document.querySelectorAll("#main tr")].find(row=>row.textContent.includes("LUZ-PO-002")).querySelector("button").click()');
     await waitFor('document.querySelector("#order-checklist-help")');
     assert.ok(await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="Descarregar folha de conferência (.xlsx)").disabled'));
+    await viewport(1440,900);
+    await click('[data-area="Peças"]');
+    await waitFor('Boolean(document.querySelector(".proc-tabs"))');
+    await orderAction('Catálogo');
+    await waitFor('Boolean(document.querySelector(".proc-card"))');
+    await orderAction('Ver fotografias');
+    await waitFor('document.querySelector("#main").textContent.includes("Simulação de cor")');
+    assert.ok(await run('[...document.querySelectorAll("#main img")].some(img=>img.alt==="Fotografia do modelo 2")'));
+    await orderAction('Voltar aos modelos');
+    await waitFor('Boolean(document.querySelector(".proc-card"))');
+    await orderAction('Ver catálogo de cores');
+    await waitFor('document.querySelector(".proc-card")?.textContent.includes("Cor 23 · Vermelho metalizado")');
+    assert.equal(await run('document.querySelectorAll(".proc-card").length'),1);
+    assert.ok(await run('document.querySelector(".proc-card img").alt==="Modelo B"'));
+    assert.ok(await run('document.querySelector(".proc-colour-sample img").alt==="Amostra de cor 23"'));
+    await orderAction('Adicionar à encomenda');
+    await orderAction('Abrir encomenda em preparação');
+    await waitFor('Boolean(document.querySelector(".order-steps"))');
+    await click('.order-steps button:nth-child(2)');
+    assert.equal(await run('document.querySelector("[data-model-pick]").value'),'pickup');
+    assert.equal(await run('document.querySelector("[data-option-control=exterior]").value'),'paint-23');
+    await changeOrderField('Preço por unidade','1234');
+    await click('.order-steps button:nth-child(3)');
+    await waitFor('[...document.querySelectorAll("#main td")].some(item=>item.textContent==="Vermelho metalizado")');
+    assert.ok(await run('document.querySelector("#main").textContent.includes("1234,00")'));
     await click('#account-role');
     await run('window.confirm=()=>true');
     await click('#logout');

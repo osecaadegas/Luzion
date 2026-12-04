@@ -372,7 +372,7 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
         row.getCell(8+index).dataValidation={type:'list',allowBlank:true,formulae:['"'+values+'"'],showErrorMessage:true};
       }
     }
-    await photo(sheet,row,3,sharedExterior?.image || item.image);
+    await photo(sheet,row,3,item.image || sharedExterior?.image);
   }
   const end=Math.max(9,sheet.rowCount);
   formula(sheet.getCell('F5'),`SUM(G9:G${end})`,totals.units);
@@ -396,6 +396,7 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
       if(model.options?.[key]?.length)append(options,[model.name,label,model.options[key].join(', ')]);
     }
     for(const example of model.options?.examples || []) {
+      if(example.kind==='visualisation')continue;
       const row=append(options,[model.name,example.label,example.description]);
       await photo(options,row,4,example.image);
     }

@@ -85,7 +85,8 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       '20261203145150_luzion_procurement','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
       '20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal','20261203181000_luzion_campaign_archive',
       '20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview',
-      '20261204123028_luzion_purchase_order_receiving','20261204123920_luzion_purchase_order_trash','20261204125449_luzion_purchase_order_container_costs'];
+      '20261204123028_luzion_purchase_order_receiving','20261204123920_luzion_purchase_order_trash','20261204125449_luzion_purchase_order_container_costs',
+      '20261204143738_luzion_colour_options_quoted_price'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
@@ -161,7 +162,9 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(report.cost[0].incomplete,1);
     assert.equal(report.cost[0].known_total,null);
     assert.equal(report.suppliers[0].measured,1);
-    const workbook=await purchaseWorkbook(Excel,{...data,logo:pixel,loadImage:async path=>images.get(path)});
+    const catalogueWithPreview=data.catalogue.map(model=>({...model,options:{...model.options,examples:[...(model.options.examples || []),
+      {label:'Simulação de cor',image:model.image,kind:'visualisation'}]}}));
+    const workbook=await purchaseWorkbook(Excel,{...data,catalogue:catalogueWithPreview,logo:pixel,loadImage:async path=>images.get(path)});
     const bytes=await workbook.xlsx.writeBuffer();
     const restored=new Excel.Workbook();
     await restored.xlsx.load(bytes);
@@ -174,6 +177,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(purchase.getImages().length,4);
     assert.equal(restored.getWorksheet('Vehicle Catalogue').getImages().length,31);
     assert.equal(restored.getWorksheet('Supplier Options').getImages().length,6);
+    assert.ok(!JSON.stringify(restored.getWorksheet('Supplier Options').getSheetValues()).includes('Simulação de cor'));
     assert.ok(Object.keys(unzipSync(new Uint8Array(bytes))).filter(path=>path.startsWith('xl/media/')&&!path.endsWith('/')).length>=36);
     assert.match(purchase.getCell('H9').dataValidation.formulae[0],/Black,Beige,White/);
     assert.equal(purchase.views[0].ySplit,8);
@@ -238,6 +242,13 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       parts:[{part_id:part,quantity:2}]};
     const selected=(model,quantity,supplier_options)=>({model_id:model,quantity,unit_price:1,configuration:{supplier_options}});
     const saveMixed=lines=>call('cms_save_purchase_order',[mixed,null,json(mixedOrder),json(lines)]);
+    const quotedOrder=randomUUID();
+    await db.query('update public.cms_supplier_models set price=null where id=$1',[second]);
+    await call('cms_save_purchase_order',[quotedOrder,null,json(order),json([{...selected(second,1,[red]),unit_price:1234}])]);
+    const quoted=(await call('cms_procurement_export',[quotedOrder])).lines[0];
+    assert.equal(Number(quoted.unit_price),1234);
+    assert.equal(quoted.snapshot.supplier_options[0].reference,'RED');
+    await db.query('update public.cms_supplier_models set price=400 where id=$1',[second]);
     await assert.rejects(saveMixed([selected(second,14,[roof])]),/incompatíveis/);
     await db.query("insert into public.cms_supplier_option_exclusions values($1,least($2::uuid,$3::uuid),greatest($2::uuid,$3::uuid))",[supplier,red,roof]);
     await assert.rejects(saveMixed([selected(third,14,[red,roof])]),/incompatíveis/);
