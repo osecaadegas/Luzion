@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
 import { business } from '../data/site.mjs';
+import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -24,6 +25,30 @@ test('catalogue publishes only complete, uniquely identified products', () => {
   }
   assert.ok(sitemap.includes('/produtos/luzion-tres-rodas/'));
   assert.ok(existsSync(join(root, 'produtos/luzion-tres-rodas/index.html')));
+});
+
+test('manufacturer sheets show the translated specifications of each model beside its gallery', () => {
+  const expected = new Map([
+    ['xiangyuan-sx-sq4', ['Até 80 ou 130 km', '282 kg', '125/65-12']],
+    ['luzion-tres-rodas', ['Até 80 ou 110 km', '270 kg', '120/70-12']],
+    ['xiangyuan-triciclo-lazer', ['Até 80 ou 110 km', '270 kg', '120/70-12']],
+    ['xiangyuan-sq3-pickup', ['100 a 180 km', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-pickup', ['100 a 180 km', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-cargo-box', ['100 a 180 km', '360 kg', '1 140 × 1 100 × 920 mm']]
+  ]);
+  for (const [slug, values] of expected) {
+    const path = `/produtos/${slug}/`;
+    for (const page of [read(`${path.slice(1)}index.html`)]) {
+      const sheet = page.match(/<section class="manufacturer-sheet"[\s\S]*?<\/section>/)?.[0];
+      assert.ok(sheet, `Missing sheet for ${slug}`);
+      assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
+      assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
+      assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
+      assert.match(sheet, /Ficha técnica do fabricante[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
+      for (const value of values) assert.ok(sheet.includes(value), `${value} missing for ${slug}`);
+    }
+  }
+  assert.doesNotMatch(read('produtos/luzion-microcarro-eletrico/index.html'), /class="manufacturer-sheet"/);
 });
 
 test('every internal page link and local media reference resolves', () => {
@@ -124,7 +149,7 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(threeWheels.includes('AERA-SQ3'));
   assert.ok(threeWheels.includes('aera-sq3-blue-front.png'));
   assert.ok(threeWheels.includes('aera-sq3-green-rear.png'));
-  assert.ok(threeWheels.includes('conforme a versão (fabricante)'));
+  assert.ok(threeWheels.includes('Os valores e equipamentos indicados podem variar conforme a versão.'));
   assert.ok(threeWheels.includes('ainda não foram confirmados'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
@@ -225,7 +250,12 @@ test('published product pages show their own price, documented specs and gallery
     assert.ok(page.includes('data-gallery-next') === (product.images.length > 1), product.slug);
     const expectedPrice = product.price?.amount != null ? `${new Intl.NumberFormat('de-DE').format(product.price.amount)} €` : 'Sob consulta';
     assert.ok(page.includes(expectedPrice), product.slug);
-    for (const value of Object.values(product.specs)) assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
+    const sheet = xiangyuanSpecSheet(product);
+    const translatedKeys = new Set(sheet?.groups.flatMap(([, rows]) => rows.map(([key]) => key)));
+    for (const [key, value] of Object.entries(product.specs)) {
+      if (translatedKeys.has(key) && /\((?:catálogo do )?fabricante\)$/iu.test(value)) continue;
+      assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
+    }
   }
 });
 
