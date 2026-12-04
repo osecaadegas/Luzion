@@ -174,7 +174,7 @@ export function createCommerce(ui) {
         const updateSelection=()=>{selection.textContent=selected.size+' selecionadas';save.disabled=!selected.size;};
         const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda','Encomenda'],unitRows);
         for(const item of items) {
-          const tr=row(body,[null,[item.model || item.name,item.colour,item.interior].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
+          const tr=row(body,[null,[item.model || item.name,item.colour,item.interior,item.configuration].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
             item.storage_location || '—',formatDay(item.received_at),item.supplier || '—',
             item.unit_price==null?'—':new Intl.NumberFormat('pt-PT',{style:'currency',currency:item.currency}).format(item.unit_price),
             amount(item.price_mode==='promotion'?item.promotional_price:item.price)]);
@@ -196,7 +196,7 @@ export function createCommerce(ui) {
     }
     serial.oninput=()=>{request++;clearTimeout(timer);page=0;selected.clear();timer=setTimeout(loadUnits,200);};
     void loadUnits();
-    const incoming=section('Veículos a receber');
+    const incoming=section('Material a receber');
     const incomingBody=element('div',null,incoming);
     const transit=field(toolbar(incoming),'Estado','','text',{'':'Todos',ordered:'Encomendado',transit:'Em trânsito'});
     let deliveryVersion=0;
@@ -207,18 +207,21 @@ export function createCommerce(ui) {
       const statuses=transit.value==='ordered'?ordered:transit.value==='transit'?travelling:[...ordered,...travelling];
       incomingBody.textContent='A carregar expedições…';
       try {
-        const records=await query(select('cms_purchase_orders','id,number,status,expected_date,supplier_snapshot,cms_purchase_order_items(quantity,snapshot)')
+        const records=await query(select('cms_purchase_orders','id,number,status,expected_date,supplier_snapshot,cms_purchase_order_items(quantity,snapshot),cms_purchase_order_parts(quantity,snapshot)')
           .in('status',statuses).order('expected_date',{nullsFirst:false}).order('number').limit(50));
         if(request!==deliveryVersion || !incomingBody.isConnected)return;
         incomingBody.replaceChildren();
-        const active=records.filter(order=>order.cms_purchase_order_items.some(line=>line.quantity>0));
-        if(!active.length){element('p','Sem veículos a receber neste estado.',incomingBody);return;}
-        const body=makeTable(['Encomenda','Fornecedor','Modelos','Unidades','Estado','Chegada prevista','Ações'],incomingBody);
+        const active=records.filter(order=>order.cms_purchase_order_items.some(line=>line.quantity>0) || order.cms_purchase_order_parts?.length);
+        if(!active.length){element('p','Sem material a receber neste estado.',incomingBody);return;}
+        const body=makeTable(['Encomenda','Fornecedor','Material','Unidades encomendadas','Estado','Chegada prevista','Ações'],incomingBody);
         for(const order of active) {
           const lines=order.cms_purchase_order_items.filter(line=>line.quantity>0);
-          const entry=row(body,[order.number,order.supplier_snapshot.name,[...new Set(lines.map(line=>line.snapshot.model))].join(', '),
-            lines.reduce((sum,line)=>sum+line.quantity,0),travelling.includes(order.status)?'Em trânsito':'Encomendado',formatDay(order.expected_date)]);
-          button('Abrir encomenda',element('td',null,entry),()=>openOrder(order.id));
+          const parts=order.cms_purchase_order_parts || [];
+          const material=[...new Set([...lines.map(line=>line.snapshot.model),...parts.map(part=>part.snapshot.name)])];
+          const canReceive=travelling.includes(order.status);
+          const entry=row(body,[order.number,order.supplier_snapshot.name,material.join(', '),
+            [...lines,...parts].reduce((sum,line)=>sum+line.quantity,0),canReceive?'Em trânsito':'Encomendado',formatDay(order.expected_date)]);
+          button(canReceive?'Dar entrada':'Abrir encomenda',element('td',null,entry),()=>openOrder(order.id,canReceive));
         }
         if(records.length===50)element('p','A mostrar até 50 encomendas. Consulte Encomendas para ver todos os registos.',incomingBody);
       } catch {

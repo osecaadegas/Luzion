@@ -18,14 +18,17 @@ const chrome=process.env.LUZION_BROWSER || [
 function authFixture() {
   let user=null, listener;
   const product={id:'demo',slug:'demo',name:'Veículo Alfa',category_id:'vehicles',data:{},status:'draft',price_mode:'fixed',price:1000,stock_quantity:3};
+  const order={id:'order',number:'LUZ-PO-001',supplier_id:'factory',supplier_snapshot:{name:'Fornecedor Alfa'},status:'shipped',
+    order_date:'2026-12-04',version:1,target:2,paid:0,currency:'EUR',cms_purchase_order_items:[{quantity:2}]};
   const items={cms_users:{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'},
     cms_products:[product],cms_categories:[{id:'vehicles',name:'Veículos'}],
     cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
     cms_supplier_models:[
-      {id:'model',supplier_id:'factory',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
+      {id:'model',supplier_id:'factory',product_id:'demo',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
       {id:'pickup',supplier_id:'factory',currency:'EUR',category:'Veículos comerciais',reference:'X2',name:'Modelo B',active:true,options:{},price:null}
     ],
-    cms_purchase_orders:[{id:'order',number:'LUZ-PO-001'}]};
+    cms_purchase_orders:[order],cms_purchase_order_items:[{order_id:'order',position:1,model_id:'model',quantity:2,unit_price:500,configuration:{},
+      snapshot:{model:'Modelo A',product_id:'demo',colour_name:'Branco'}}],cms_received_vehicles:[]};
   const snapshot={gross:1230,net:1000,profit:400,units:1,pendingSales:0,activeLeads:0,newLeads:0,converted:0,
     stock:3,pendingOrders:0,affiliateSales:0,commissions:0,daily:[],pipeline:{},models:[],sources:[],affiliates:[],deliveries:[],tasks:[],activity:[]};
   const ok=data=>Promise.resolve({data,error:null});
@@ -56,12 +59,23 @@ function authFixture() {
         limit(){return this;},range(){return this;},in(){return this;},
         ilike(key,value){if(Array.isArray(records))records=records.filter(record=>String(record[key]).toLowerCase().includes(value.slice(1,-1).toLowerCase()));return this;},
         maybeSingle(){single=true;return this;},
+        single(){single=true;return this;},
         then(resolve){resolve({data:single && Array.isArray(records)?records[0] || null:records,error:null,count:0});}
       };
       return builder;
     },
-    rpc(name){return ok(({cms_admin_overview:snapshot,cms_admin_channels:['website'],cms_search_referral_leads:{items:[],total:0},
-      cms_low_stock_count:0,cms_find_products:{items:[product],total:1},cms_catalogue_metrics:{products:[]}})[name] ?? []);}
+    rpc(name,args){
+      if(name==='cms_receive_purchase_order'){
+        window.lastReceipt=args;
+        const entry=args.p_entry;
+        items.cms_received_vehicles.push(...entry.serials.map(serial=>({serial,position:entry.position,storage_location:entry.location,
+          received_configuration:{model:'Modelo A',colour:entry.colour,reason:entry.reason}})));
+        order.version++;
+        return ok(null);
+      }
+      return ok(({cms_admin_overview:snapshot,cms_admin_channels:['website'],cms_search_referral_leads:{items:[],total:0},
+        cms_low_stock_count:0,cms_find_products:{items:[product],total:1},cms_catalogue_metrics:{products:[]}})[name] ?? []);
+    }
   })};
 }
 
@@ -192,6 +206,24 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     assert.ok(await run('[...document.querySelector("[data-model-pick]").options].some(option=>option.value==="pickup")'));
     await click('.order-steps button:nth-child(3)');
     await waitFor('document.querySelector("#main").innerText.includes("Rever configurações e quantidades")');
+    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
+    await run('window.confirm=()=>true');
+    await click('#navigation-toggle');
+    await waitFor('document.querySelector("#navigation-drawer").open');
+    await click('[data-area=Encomendas]');
+    await waitFor('[...document.querySelectorAll("#main button")].some(button=>button.textContent==="Dar entrada")');
+    await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="Dar entrada").click()');
+    await waitFor('document.querySelector("#main textarea[required]")');
+    await value('#main textarea[required]','test-vin-01');
+    await run('[...document.querySelectorAll("#main summary")].find(item=>item.textContent==="Corrigir detalhes do que chegou").click()');
+    const receiptField=(label,value)=>run(`(()=>{const label=[...document.querySelectorAll('#main label')].find(item=>item.firstChild?.textContent===${JSON.stringify(label)});
+      const input=label.querySelector('input,textarea');input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await receiptField('Cor exterior recebida','Azul');
+    await receiptField('Motivo da diferença','Cor trocada');
+    await run('[...document.querySelectorAll("#main button[type=submit]")].find(button=>button.textContent==="Dar entrada dos veículos").click()');
+    await waitFor('document.querySelector("#main").textContent.includes("TEST-VIN-01")');
+    assert.equal(await run('window.lastReceipt.p_entry.colour'),'Azul');
+    assert.equal(await run('window.lastReceipt.p_entry.reason'),'Cor trocada');
     assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
     await click('#account-role');
     await run('window.confirm=()=>true');

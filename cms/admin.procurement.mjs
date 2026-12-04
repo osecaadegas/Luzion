@@ -9,7 +9,8 @@ const states={draft:'Rascunho',pending_approval:'A aguardar aprovação',ready:'
   ready_shipping:'Pronta para expedição',shipped:'Em trânsito',customs:'Na alfândega',received:'Recebida',completed:'Concluída',cancelled:'Cancelada'};
 const transitions={draft:['pending_approval','cancelled'],pending_approval:['draft','ready','cancelled'],ready:['draft','sent','cancelled'],
   sent:['quotation','confirmed','cancelled'],quotation:['draft','confirmed','cancelled'],confirmed:['deposit','production','cancelled'],
-  deposit:['production','cancelled'],production:['ready_shipping','cancelled'],ready_shipping:['shipped','cancelled'],shipped:['customs','received'],customs:['received'],received:['completed']};
+  deposit:['production','cancelled'],production:['ready_shipping','cancelled'],ready_shipping:['shipped','cancelled'],shipped:['customs'],received:['completed']};
+const receivingStatuses=['shipped','customs','received','completed'];
 const labels={interior:'Interior',wheels:'Cor da jante',roof:'Tejadilho',hood:'Capô',mirrors:'Espelhos',equipment:'Equipamento opcional'};
 const roofChoices=['Body colour','Black','White'];
 const finishLabels={'Body colour':'Mesma cor do carro',Black:'Preto',White:'Branco',Beige:'Bege',Silver:'Prateado',Custom:'Personalizado'};
@@ -774,7 +775,9 @@ export function createProcurement(ui) {
       ]),'Não existem encomendas nestes filtros.');
       Array.from(body?.rows || []).forEach((line,index)=>{
         const cell=element('td',null,line);
-        button('Abrir',cell,()=>orderDetails(data[index].id));
+        const order=data[index];
+        button('Abrir',cell,()=>orderDetails(order.id));
+        if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
       });
       const pages=toolbar(results);
       if(page>0)button('« Anterior',pages,()=>{page--;return refresh();});
@@ -1271,7 +1274,131 @@ export function createProcurement(ui) {
     },footer);
   }
 
-  async function orderDetails(id) {
+  async function orderReceiving(order,lines,parts,container,loading) {
+    const [vehicles,receivedParts]=await Promise.all([
+      list(()=>db.from('cms_received_vehicles').select('serial,position,storage_location,received_configuration').eq('order_id',order.id).order('position').order('serial')),
+      list(()=>db.from('cms_received_parts').select('receipt_id,ordered_part_id,quantity,snapshot').eq('order_id',order.id).order('receipt_id'))
+    ]);
+    if(!container.isConnected)return;
+    loading.remove();
+    const legacyDelivery=['received','completed'].includes(order.status) && !receivedParts.length;
+    const vehicleCounts=Map.groupBy(vehicles,item=>item.position);
+    const partCounts=Map.groupBy(receivedParts,item=>item.ordered_part_id);
+    const vehicleLines=lines.filter(line=>line.quantity>0).map(line=>({...line,
+      pending:line.quantity-(vehicleCounts.get(line.position)?.length || 0)}));
+    const partLines=parts.map(part=>({...part,pending:legacyDelivery?0:part.quantity-(partCounts.get(part.part_id) || [])
+      .reduce((sum,item)=>sum+item.quantity,0)}));
+    const remainingVehicles=vehicleLines.filter(line=>line.pending>0);
+    const remainingParts=partLines.filter(part=>part.pending>0);
+    const byPosition=new Map(vehicleLines.map(line=>[line.position,line]));
+    const byPart=new Map(partLines.map(part=>[part.part_id,part]));
+    const optionName=(line,slot)=>line.snapshot.supplier_options?.find(option=>option.slot===slot)?.name;
+    const orderedColour=line=>line.snapshot.colour_name || line.snapshot.colour_reference || optionName(line,'exterior') || '';
+    const orderedInterior=line=>optionName(line,'interior') || finishLabel(line.configuration.interior);
+    const vehicleLabel=line=>[line.snapshot.model,orderedColour(line)].filter(Boolean).join(' · ');
+    const partLabel=part=>`${part.reference} · ${part.name}`;
+    const saveReceipt=()=>{
+      let payload,receiptId;
+      return async entry=>{
+        const next=JSON.stringify(entry);
+        if(next!==payload){payload=next;receiptId=crypto.randomUUID();}
+        await rpc('cms_receive_purchase_order',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entry:entry});
+        done('Entrada registada no inventário.');
+        await orderDetails(order.id,true);
+      };
+    };
+
+    if(remainingVehicles.length || remainingParts.length)
+      empty('Registe só o material que chegou. O restante fica pendente. Se houver diferenças, indique o que recebeu e o motivo.',container);
+    else empty('Todo o material desta encomenda já deu entrada.',container);
+    if(vehicleLines.length || partLines.length) table(container,['Encomendado','Quantidade','Por receber'],[
+      ...vehicleLines.map(line=>[vehicleLabel(line),line.quantity,line.pending]),
+      ...partLines.map(part=>[partLabel(part.snapshot),part.quantity,part.pending])
+    ]);
+
+    if(remainingVehicles.length) {
+      const [supplierModels,categories]=await Promise.all([models(order.supplier_id),
+        list(()=>db.from('cms_categories').select('id,name').order('name').order('id'))]);
+      if(!container.isConnected)return;
+      const form=panel('Dar entrada de veículos',container);
+      const controls=element('div',null,form);controls.className='proc-form-grid';
+      const line=field(controls,'Linha da encomenda',String(remainingVehicles[0].position),'text',
+        Object.fromEntries(remainingVehicles.map(item=>[item.position,`${item.position} · ${vehicleLabel(item)} (${item.pending} por receber)`])));
+      const location=field(controls,'Localização no armazém');location.maxLength=100;
+      const expected=element('p',null,form);
+      const serials=field(form,'VIN ou chassis, um por linha','','textarea');serials.required=true;serials.rows=3;serials.maxLength=10100;
+      const difference=element('details',null,form);element('summary','Corrigir detalhes do que chegou',difference);
+      const edits=element('div',null,difference);edits.className='proc-form-grid';
+      const actual=field(edits,'Modelo recebido','','text',choices(supplierModels,item=>`${item.name} · ${item.reference}`,'Como encomendado'));
+      const colour=field(edits,'Cor exterior recebida');colour.maxLength=180;
+      const interior=field(edits,'Interior recebido');interior.maxLength=180;
+      const configuration=field(difference,'Outras diferenças de configuração','','textarea');configuration.maxLength=1000;
+      const reason=field(difference,'Motivo da diferença','','textarea');reason.maxLength=1000;
+      const category=field(form,'Categoria do produto a criar em rascunho','','text',choices(categories,item=>item.name,'Selecione'));
+      const update=()=>{
+        const ordered=byPosition.get(Number(line.value));
+        const actualModel=supplierModels.find(item=>item.id===(actual.value || ordered.model_id));
+        const same=!actual.value || actual.value===ordered.model_id;
+        const needsProduct=!(same && ordered.snapshot.product_id) && !actualModel?.product_id;
+        category.required=needsProduct;category.parentElement.hidden=!needsProduct;
+        colour.placeholder=same?(orderedColour(ordered) || 'Por confirmar'):'';
+        interior.placeholder=same?(orderedInterior(ordered) || 'Por confirmar'):'';
+        const options=[...Object.entries(labels).flatMap(([key,label])=>ordered.configuration[key]?.length?
+          [label+' '+[ordered.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
+          ...(ordered.snapshot.supplier_options || []).map(option=>option.group+' '+option.name)];
+        expected.textContent='Encomendado · '+[vehicleLabel(ordered),...options].join(' · ');
+      };
+      line.onchange=()=>{
+        for(const input of [actual,colour,interior,configuration,reason,category])input.value='';
+        update();
+      };
+      actual.onchange=update;update();
+      const save=saveReceipt();
+      submitButton(form,'Dar entrada dos veículos',async()=>{
+        const ordered=byPosition.get(Number(line.value));
+        const values=serials.value.split(/\r?\n/).map(value=>value.trim().toUpperCase()).filter(Boolean);
+        if(!values.length || values.length>Math.min(100,ordered.pending) || new Set(values).size!==values.length || values.some(value=>value.length<3 || value.length>100))
+          throw Error('Verifique os VIN ou chassis. São aceites até '+Math.min(100,ordered.pending)+' unidades nesta linha, sem duplicados.');
+        await save({kind:'vehicles',position:ordered.position,serials:values,location:trim(location),model_id:actual.value,
+          colour:trim(colour),interior:trim(interior),configuration:trim(configuration),reason:trim(reason),category:category.required?category.value:''});
+      });
+    }
+
+    if(remainingParts.length) {
+      const catalogue=await partsFor(order.supplier_id);
+      if(!container.isConnected)return;
+      const form=panel('Dar entrada de peças',container);
+      const controls=element('div',null,form);controls.className='proc-form-grid';
+      const line=field(controls,'Peça encomendada',remainingParts[0].part_id,'text',Object.fromEntries(remainingParts.map(part=>[
+        part.part_id,`${partLabel(part.snapshot)} (${part.pending} por receber)`
+      ])));
+      const quantity=numeric(controls,'Quantidade recebida',1,1,'1');quantity.required=true;quantity.max=remainingParts[0].pending;
+      const difference=element('details',null,form);element('summary','Corrigir a peça recebida',difference);
+      const actual=field(difference,'Peça recebida','','text',choices(catalogue,partLabel,'Como encomendada'));
+      const reason=field(difference,'Motivo da troca','','textarea');reason.maxLength=1000;
+      line.onchange=()=>{quantity.max=byPart.get(line.value).pending;quantity.value=1;actual.value='';reason.value='';};
+      const save=saveReceipt();
+      submitButton(form,'Dar entrada das peças',()=>save({kind:'parts',ordered_part_id:line.value,part_id:actual.value,
+        quantity:number(quantity),reason:trim(reason)}));
+    }
+
+    if(vehicles.length || receivedParts.length) {
+      const history=element('details',null,container);element('summary','Material que já deu entrada',history);
+      if(vehicles.length)table(history,['VIN / chassis','Modelo recebido','Configuração recebida','Localização','Motivo'],vehicles.map(item=>{
+        const actual=item.received_configuration || {};
+        const ordered=byPosition.get(item.position);
+        return [item.serial,actual.model || ordered?.snapshot.model,
+          [actual.colour || (!actual.substituted && ordered && orderedColour(ordered)),
+            actual.interior || (!actual.substituted && ordered && orderedInterior(ordered)),actual.configuration].filter(Boolean).join(' · '),
+          item.storage_location,actual.reason];
+      }));
+      if(receivedParts.length)table(history,['Peça encomendada','Peça recebida','Quantidade','Motivo'],receivedParts.map(item=>[
+        byPart.get(item.ordered_part_id)?.snapshot.reference,partLabel(item.snapshot),item.quantity,item.snapshot.reason
+      ]));
+    }
+  }
+
+  async function orderDetails(id,focusReceiving=false) {
     layout('Encomenda a fornecedor');
     const [order,lines,parts,history,files,shared]=await Promise.all([
       one('cms_purchase_orders',id),itemRows(id),orderParts(id),
@@ -1284,6 +1411,22 @@ export function createProcurement(ui) {
     if(order.status==='draft')button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
     button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
+    if(receivingStatuses.includes(order.status)) {
+      const receiving=section('Receção e entrada em inventário');
+      receiving.tabIndex=-1;receiving.setAttribute('aria-busy','true');
+      const loading=element('p','A carregar a receção…',receiving);
+      const focus=()=>{receiving.focus();receiving.scrollIntoView({block:'start'});};
+      button('Receção e entrada em inventário',commands,focus,true);
+      if(focusReceiving)focus();
+      try {await orderReceiving(order,lines,parts,receiving,loading);}
+      catch(error) {
+        receiving.replaceChildren();
+        element('h2','Receção e entrada em inventário',receiving);
+        element('p',error.message || 'Não foi possível carregar a receção.',receiving).setAttribute('role','alert');
+        button('Tentar novamente',receiving,()=>orderDetails(id,true));
+      } finally {receiving.removeAttribute('aria-busy');}
+      if(!receiving.isConnected)return;
+    }
     const shareable=!['draft','pending_approval','cancelled'].includes(order.status);
     if(shareable)button(shared?'Atualizar Excel no portal':'Disponibilizar Excel ao fornecedor',commands,async()=>{
       if(!confirm('Disponibilizar este Excel às contas autorizadas do fornecedor?'))return;
@@ -1337,33 +1480,6 @@ export function createProcurement(ui) {
         done('Seguimento guardado.');await orderDetails(id);
       });
     }
-    if(['received','completed'].includes(order.status) && totals.units) {
-      const receipts=await list(()=>db.from('cms_received_vehicles').select().eq('order_id',id).order('serial'));
-      const receiving=panel('Receber veículos no inventário');
-      table(receiving,['VIN / chassis','Linha','Produto'],receipts.map(item=>[item.serial,item.position,item.product_id]));
-      const remaining=lines.filter(line=>line.quantity>receipts.filter(item=>item.position===line.position).length);
-      if(remaining.length) {
-        const line=field(receiving,'Linha',String(remaining[0].position),'text',Object.fromEntries(remaining.map(item=>[
-          item.position,item.position+' · '+item.snapshot.model
-        ])));
-        const serial=field(receiving,'VIN ou chassis');serial.required=true;serial.minLength=3;serial.maxLength=100;
-        const [catalogueModels,categories]=await Promise.all([models(order.supplier_id),
-          list(()=>db.from('cms_categories').select('id,name').order('name').order('id'))]);
-        const category=field(receiving,'Categoria para criar o produto em rascunho','','text',choices(categories,item=>item.name,'Selecione'));
-        const needsProduct=()=>{
-          const current=remaining.find(item=>item.position===Number(line.value));
-          return !current?.snapshot.product_id && !catalogueModels.find(model=>model.id===current?.model_id)?.product_id;
-        };
-        const updateCategory=()=>{category.required=needsProduct();category.parentElement.hidden=!category.required;};
-        line.onchange=updateCategory;updateCategory();
-        submitButton(receiving,'Receber veículo',async()=>{
-          const fields={p_order:id,p_position:Number(line.value),p_serial:trim(serial)};
-          if(needsProduct())await rpc('cms_receive_new_inventory_vehicle',{...fields,p_category:category.value});
-          else await rpc('cms_receive_vehicle',fields);
-          done('Unidade recebida no inventário.');await orderDetails(id);
-        });
-      } else empty('Todas as unidades foram recebidas.',receiving);
-    }
     if(transitions[order.status]?.length) {
       const form=panel('Alterar estado');
       const status=field(form,'Novo estado','','text',optionList([], 'Escolha o estado'));
@@ -1389,7 +1505,7 @@ export function createProcurement(ui) {
     const users=new Map(people.map(person=>[person.user_id,person.display_name]));
     table(section('Histórico'),['Data e hora','Responsável','Alteração','Motivo'],
       history.map(item=>[new Date(item.occurred_at).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),
-        users.get(item.actor) || item.actor,item.action==='status'?states[item.old_status]+' → '+states[item.new_status]:
+          users.get(item.actor) || item.actor,item.action==='receipt'?'Entrada em inventário':item.action==='status'?states[item.old_status]+' → '+states[item.new_status]:
           item.action==='created'?'Encomenda criada':item.action==='tracking'?'Seguimento atualizado':'Rascunho guardado',item.reason || '—']));
   }
 
@@ -1450,7 +1566,11 @@ export function createProcurement(ui) {
       .in('status',['production','ready_shipping','shipped','customs','received']).order('expected_date').order('id'));
     const body=table(main,['Encomenda','Fornecedor','Estado','Contentor','Chegada prevista','Ações'],
       rows.map(order=>[order.number,order.supplier_snapshot.name,states[order.status],order.container_reference || '—',order.expected_date || '—']));
-    Array.from(body?.rows || []).forEach((row,index)=>button('Abrir',element('td',null,row),()=>orderDetails(rows[index].id)));
+    Array.from(body?.rows || []).forEach((row,index)=>{
+      const order=rows[index],cell=element('td',null,row);
+      button('Abrir',cell,()=>orderDetails(order.id));
+      if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
+    });
   }
   async function costAnalysis() {
     layout('Análise de custos');
@@ -1626,6 +1746,6 @@ export function createProcurement(ui) {
     options:()=>navigate('options'),parts:()=>navigate('parts'),
     newOrder:()=>navigate('new'),newSupplier:()=>navigate('suppliers',()=>supplierEditor()),
     openSupplier:async id=>navigate('suppliers',async()=>supplierEditor(await one('cms_partners',id))),
-    openOrder:id=>navigate('orders',()=>orderDetails(id))
+    openOrder:(id,focusReceiving=false)=>navigate('orders',()=>orderDetails(id,focusReceiving))
   };
 }

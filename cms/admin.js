@@ -248,7 +248,7 @@ async function loadWorkspaces(version) {
   if(version!==sessionVersion)return false;
   commerce=commercial.createCommerce({db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,
     text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage,
-    openOrder:id=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id)})});
+    openOrder:(id,focusReceiving)=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id,focusReceiving)})});
   referrals=affiliate.createReferralAdmin({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,downloadCsv,
     role:()=>member?.role,publicOrigin:publicOrigin || location.origin,
     showLeads:code=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage(code)})});

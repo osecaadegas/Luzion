@@ -64,7 +64,10 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     `);
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows','20261203143000_luzion_vehicle_configurations',
-      '20261203145150_luzion_procurement','20261203180000_luzion_supplier_portal','20261204093137_luzion_supplier_catalogue_workflow'];
+      '20261203145150_luzion_procurement','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
+      '20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal','20261203181000_luzion_campaign_archive',
+      '20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview',
+      '20261204123028_luzion_purchase_order_receiving'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
@@ -270,10 +273,53 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(fullOrder.lines.length,14);
     assert.equal(new Set(fullOrder.lines.map(line=>line.snapshot.supplier_options[0].reference)).size,14);
     assert.equal(fullOrder.parts[0].quantity,2);
+    const receiving=randomUUID();
+    await call('cms_save_purchase_order',[receiving,null,json(mixedOrder),json([selected(second,3,[red])])]);
+    const receive=(version,id,entry)=>call('cms_receive_purchase_order',[receiving,version,id,json(entry)]);
+    const vehicle={kind:'vehicles',position:1,serials:[' new-vin-01 '],model_id:third,colour:'Azul',interior:'Cinzento',
+      configuration:'Teto fixo',reason:'Modelo trocado pelo fornecedor',location:'Armazém B'};
+    await assert.rejects(receive(1,randomUUID(),vehicle),/após a expedição/);
+    let receiptVersion=1;
+    for(const state of ['pending_approval','ready','sent','confirmed','production','ready_shipping','shipped']) {
+      await call('cms_transition_purchase_order',[receiving,receiptVersion++,state,'']);
+    }
+    const receiptId=randomUUID();
+    await assert.rejects(receive(receiptVersion,receiptId,{...vehicle,reason:''}),/motivo/);
+    await receive(receiptVersion++,receiptId,vehicle);
+    await receive(receiptVersion-1,receiptId,vehicle);
+    await assert.rejects(receive(receiptVersion,receiptId,{...vehicle,location:'Armazém C'}),/já utilizada/);
+    await assert.rejects(receive(receiptVersion-1,randomUUID(),vehicle),/foi atualizada/);
+    await assert.rejects(receive(receiptVersion,randomUUID(),{...vehicle,serials:['CHASSIS-001']}),/já deu entrada/);
+    await assert.rejects(call('cms_transition_purchase_order',[receiving,receiptVersion,'received','']),/Ainda há material/);
+    const partial=await call('cms_procurement_export',[receiving]);
+    assert.equal(partial.order.status,'shipped');
+    assert.equal(partial.lines[0].model_id,second);
+    assert.equal(partial.lines[0].quantity,3);
+    const arrived=await call('cms_admin_inventory_units',['NEW-VIN',0]);
+    assert.equal(arrived.total,1);
+    assert.equal(arrived.items[0].product_id,'supplier-'+third);
+    assert.equal(arrived.items[0].colour,'Azul');
+    assert.equal(arrived.items[0].interior,'Cinzento');
+    assert.equal(arrived.items[0].configuration,'Teto fixo');
+    assert.equal(arrived.items[0].storage_location,'Armazém B');
+    assert.equal((await db.query('select stock_quantity from public.cms_products where id=$1',['supplier-'+third])).rows[0].stock_quantity,2);
+    await call('cms_import_supplier_records',[supplier,'parts',json([{reference:'OEM-002',name:'Replacement charger',category:'Chargers'}])]);
+    const replacement=(await db.query("select id from public.cms_supplier_parts where reference='OEM-002'")).rows[0].id;
+    await receive(receiptVersion++,randomUUID(),{kind:'parts',ordered_part_id:part,part_id:replacement,quantity:1,reason:'Referência trocada'});
+    assert.equal((await call('cms_supplier_parts_on_order',[supplier]))[part],1);
+    await receive(receiptVersion++,randomUUID(),{kind:'vehicles',position:1,serials:['NEW-VIN-02','NEW-VIN-03']});
+    assert.equal((await call('cms_admin_inventory_units',['NEW-VIN-02',0])).items[0].colour,'Red');
+    await receive(receiptVersion++,randomUUID(),{kind:'parts',ordered_part_id:part,quantity:1});
+    assert.equal((await call('cms_procurement_export',[receiving])).order.status,'received');
+    assert.deepEqual((await db.query('select reference,stock from public.cms_supplier_parts where id in ($1,$2) order by reference',[part,replacement])).rows,
+      [{reference:'OEM-001',stock:3},{reference:'OEM-002',stock:1}]);
+    assert.equal((await db.query('select count(*)::int as count from public.cms_purchase_order_receipts where order_id=$1',[receiving])).rows[0].count,4);
     await as('authenticated',external);
     assert.equal((await db.query('select * from public.cms_supplier_options')).rows.length,0);
     assert.equal((await db.query('select * from public.cms_purchase_order_parts')).rows.length,0);
     await assert.rejects(call('cms_receive_vehicle',[mixed,1,'CHASSIS-003']),{code:'42501'});
+    await assert.rejects(receive(receiptVersion,randomUUID(),vehicle),{code:'42501'});
+    assert.equal((await db.query('select id from public.cms_purchase_order_receipts where order_id=$1',[receiving])).rows.length,0);
     await as('anon');
     await assert.rejects(call('cms_supplier_portal'),{code:'42501'});
     await assert.rejects(call('cms_procurement_export',[orderKey]),{code:'42501'});
