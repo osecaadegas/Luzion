@@ -155,6 +155,7 @@ body{background:var(--paper)}
 .product-gallery--configurable .gallery-main{height:auto;aspect-ratio:4/3;background:#edf0f3}
 .product-gallery--configurable .gallery-main img{position:absolute;inset:0}
 .product-gallery--configurable .gallery-thumbs button{height:auto;aspect-ratio:4/3;padding:0;overflow:hidden}
+.product-gallery--configurable .gallery-thumbs button[hidden]{display:none}
 .vehicle-configurator{margin-top:1.35rem;padding:1rem;border:1px solid var(--line);border-radius:.5rem;background:#092a52;min-width:0}
 .vehicle-configurator h2{margin:0 0 1rem;font-size:clamp(1.15rem,2vw,1.45rem)}
 .vehicle-paints{margin:0;padding:0;border:0;min-width:0}

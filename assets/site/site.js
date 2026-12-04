@@ -223,8 +223,10 @@ if (gallery) {
   const mainImage = gallery.querySelector('.gallery-main img');
   const zoomImage = document.querySelector('#image-dialog img');
   const position = gallery.querySelector('[data-gallery-position]');
+  const visibleThumbnails = () => thumbnails.filter(button => !button.hidden);
   const showImage = index => {
-    const thumbnail = thumbnails[(index + thumbnails.length) % thumbnails.length];
+    const visible = visibleThumbnails();
+    const thumbnail = visible[(index + visible.length) % visible.length];
     const selected = thumbnail?.querySelector('img');
     if (!selected || !mainImage) return;
     if (!gallery.dataset.vehicleMounted) {
@@ -235,21 +237,22 @@ if (gallery) {
       if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
     }
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
-    if (position) position.textContent = `${Number(thumbnail.dataset.galleryIndex) + 1} de ${thumbnails.length} fotografias`;
+    if (position) position.textContent = `${visible.indexOf(thumbnail) + 1} de ${visible.length} fotografias`;
     thumbnail.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     gallery.dispatchEvent(new CustomEvent('luzion:gallery-change', { detail:Number(thumbnail.dataset.galleryIndex) }));
   };
   thumbnails.forEach((button, index) => button.addEventListener('click', () => showImage(index)));
-  gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') - 1));
-  gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + 1));
+  const currentIndex = () => visibleThumbnails().findIndex(button => button.getAttribute('aria-pressed') === 'true');
+  gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(currentIndex() - 1));
+  gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(currentIndex() + 1));
   gallery.addEventListener('keydown', event => {
     if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key) ||
         !event.target.closest('[data-gallery-index], [data-gallery-previous], [data-gallery-next], [data-zoom]')) return;
     event.preventDefault();
-    showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + (event.key === 'ArrowRight' ? 1 : -1));
+    showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
   const config = gallery.querySelector('[data-vehicle-config]');
-  if (config) void import('./vehicle-configurator.mjs').then(({mountConfigurator}) => mountConfigurator(config));
+  if (config) void import('./vehicle-configurator.mjs?v=catalogo-z').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
