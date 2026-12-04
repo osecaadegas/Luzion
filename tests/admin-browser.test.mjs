@@ -268,6 +268,9 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('document.querySelector("#main").textContent.includes("Não existem encomendas eliminadas")');
     await orderAction('Eliminadas');
     await waitFor('document.querySelector("#main").textContent.includes("LUZ-PO-002")');
+    await run('[...document.querySelectorAll("#main tr")].find(row=>row.textContent.includes("LUZ-PO-002")).querySelector("button").click()');
+    await waitFor('document.querySelector("#order-checklist-help")');
+    assert.ok(await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="Descarregar folha de conferência (.xlsx)").disabled'));
     await click('#account-role');
     await run('window.confirm=()=>true');
     await click('#logout');

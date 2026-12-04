@@ -1438,8 +1438,14 @@ export function createProcurement(ui) {
     if(order.status==='draft' && !deleted)button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
     if(!deleted)button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
-    if(!deleted && order.status!=='cancelled' && (parts.length || lines.some(line=>line.quantity>0))) {
-      button('Descarregar folha de conferência (.xlsx)',commands,()=>exportReceiptChecklist(id));
+    if(!deleted && order.status!=='cancelled') {
+      const checklist=button('Descarregar folha de conferência (.xlsx)',commands,()=>exportReceiptChecklist(id));
+      if(!parts.length && !lines.some(line=>line.quantity>0)) {
+        checklist.disabled=true;
+        const note=element('p','Adicione material à encomenda para descarregar a folha de conferência.',main);
+        note.className='section-note';note.id='order-checklist-help';
+        checklist.setAttribute('aria-describedby',note.id);
+      }
     }
     orderRemovalAction(order,commands,()=>orders());
     if(receivingStatuses.includes(order.status)) {
