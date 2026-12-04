@@ -23,6 +23,9 @@ for (const product of publishedProducts) {
 }
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+const faviconPath = '/assets/favicon.png';
+const mapCoordinates = encodeURIComponent(business.mapCoordinates);
+const storeMapUrl = `https://www.google.com/maps/search/?api=1&query=${mapCoordinates}`;
 const canonical = path => `${business.domain}${path}`;
 // pt-PT Intl omits the thousands separator for four-digit values; prices use 7.995 €.
 const money = amount => `${new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 }).format(amount)} €`;
@@ -97,7 +100,7 @@ function footer() {
 
 function layout({ path, title, description, body, noindex = false, imageUrl = '/assets/site/car1-1200.png', structured = [], bodyClass = '' }) {
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
-  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(encodeURI(imageUrl)))}"><meta name="theme-color" content="#011834"><link rel="icon" href="/assets/logo.avif" type="image/avif"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css">${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer()}<script type="module" src="/assets/site/site.js"></script></body></html>`;
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(encodeURI(imageUrl)))}"><meta name="theme-color" content="#011834"><link rel="icon" href="${faviconPath}" type="image/png" sizes="144x144"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css">${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer()}<script type="module" src="/assets/site/site.js"></script></body></html>`;
 }
 
 function categoryCard(category, index, subcategory = null, featured = false) {
@@ -124,25 +127,47 @@ function productCard(product, comparisonEnabled = false) {
 }
 
 function storeBlock() {
-  const mapUrl = `https://maps.google.com/maps?q=${business.mapCoordinates.replace(',', '%2C')}&t=&z=18&ie=UTF8&iwloc=&output=embed`;
-  const directions = `https://www.google.com/maps/dir/?api=1&destination=${business.mapCoordinates.replace(',', '%2C')}`;
-  return `<section class="store-section" id="loja"><div class="container store-grid"><div class="store-copy"><span class="eyebrow">Loja física · Braga</span><h2>Venha falar connosco.</h2><p>Conte-nos o que procura. Ajudamos a encontrar o produto adequado e a confirmar as condições comerciais.</p><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><div class="store-links"><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></div><div class="actions">${enquiry('informacao', null, 'Marcar contacto')}${a(directions, 'Obter direções ↗', 'button button-outline')}</div></div><div class="map-frame"><button type="button" class="embed-consent" data-load-embed aria-label="Carregar mapa do Google Maps">Carregar mapa do Google Maps<span>O mapa é fornecido pela Google e pode definir cookies.</span></button><iframe title="Mapa da loja Luzion, ${esc(business.streetAddress)}, Braga" data-src="${esc(mapUrl)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen hidden></iframe></div></div></section>`;
+  const mapUrl = `https://maps.google.com/maps?q=${mapCoordinates}&t=&z=18&ie=UTF8&iwloc=&output=embed`;
+  const directions = `https://www.google.com/maps/dir/?api=1&destination=${mapCoordinates}`;
+  return `<section class="store-section" id="loja"><div class="container store-grid"><div class="store-copy"><span class="eyebrow">Loja física · Braga</span><h2>Venha falar connosco.</h2><p>Conte-nos o que procura. Ajudamos a encontrar o produto adequado e a confirmar as condições comerciais.</p><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><div class="store-links"><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></div><div class="actions">${enquiry('informacao', null, 'Marcar contacto')}${a(directions, 'Obter direções no Google Maps ↗', 'button button-outline')}</div></div><div class="map-frame"><button type="button" class="embed-consent" data-load-embed aria-label="Carregar mapa do Google Maps">Carregar mapa do Google Maps<span>O mapa é fornecido pela Google e pode definir cookies.</span></button><iframe title="Mapa da loja Luzion, ${esc(business.streetAddress)}, Braga" data-src="${esc(mapUrl)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen hidden></iframe></div></div></section>`;
 }
 
 function home() {
   const featured = publishedProducts.filter(product => product.featured);
   const heroProduct = publishedProducts.find(product => product.categoryId === 'urban' && product.subcategory === 'microcarros');
   const heroSocial = business.socialLinks.map(({ url, label }) => a(url, label)).join('');
-  const body = `<section class="home-hero" id="home"><img class="home-hero-image" src="/assets/site/hero-1920.jpg" alt="Microcarro elétrico Luzion numa rua da cidade" width="1920" height="1405" fetchpriority="high" decoding="async"><div class="container home-hero-content"><h1 class="sr-only">Soluções que movem o seu mundo.</h1><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">Até 100 km</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">${esc(heroProduct.specs.maxSpeed)}</span><span class="label">velocidade máxima</span></div><div class="stat highlight"><span class="value">0%</span><span class="label">emissões</span></div></div></div></div>` : ''}<nav class="social-links hero-social" aria-label="Redes sociais da Luzion">${heroSocial}</nav></div></div></section>
+  const body = `<section class="home-hero" id="home"><img class="home-hero-image" src="/assets/site/hero-1920.jpg" alt="Microcarro elétrico Luzion numa rua da cidade" width="1920" height="1405" fetchpriority="high" decoding="async"><div class="container home-hero-content"><h1 class="sr-only">Soluções que movem o seu mundo.</h1><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">${esc(heroProduct.specs.range)}</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">${esc(heroProduct.specs.maxSpeed)}</span><span class="label">velocidade máxima</span></div><div class="stat highlight"><span class="value">0%</span><span class="label">emissões</span></div></div></div></div>` : ''}<nav class="social-links hero-social" aria-label="Redes sociais da Luzion">${heroSocial}</nav></div></div></section>
   <section class="section categories-home" id="categorias"><div class="container"><div class="section-heading"><span class="eyebrow">Áreas de atuação</span><h2>Uma resposta para cada necessidade.</h2><p>Explore as nossas áreas comerciais. Os produtos são publicados à medida que a informação técnica é confirmada.</p></div><div class="category-grid">${categoryEntrances()}</div></div></section>
   <section class="section featured-section"><div class="container"><div class="section-heading split-heading"><div><span class="eyebrow">Catálogo</span><h2>Produtos em destaque.</h2></div>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div><div class="products-grid">${featured.map(productCard).join('')}</div></div></section>
   <section class="section professional-section"><div class="container professional-grid"><div><span class="eyebrow">Soluções profissionais</span><h2>Equipamento para quem trabalha no terreno.</h2><p>Jardinagem, agricultura, autarquias, construção, aluguer, instituições e transporte interno. Conte-nos a sua aplicação e prepararemos uma resposta comercial adequada.</p>${enquiry('proposta', null, 'Solicitar proposta comercial')}</div><div class="professional-list"><span>01 · Manutenção de espaços</span><span>02 · Construção e maquinaria</span><span>03 · Mobilidade institucional</span></div></div></section>
   <section class="section why-section"><div class="container why-grid"><div class="section-heading"><span class="eyebrow">Porquê a Luzion</span><h2>Proximidade e aconselhamento.</h2></div><div class="why-points"><article><b>01</b><div><h3>Atendimento personalizado</h3><p>Uma conversa para perceber o contexto de utilização antes de recomendar um produto.</p></div></article><article><b>02</b><div><h3>Loja física em Braga</h3><p>Um ponto de contacto onde pode conhecer a equipa e pedir informações.</p></div></article><article><b>03</b><div><h3>Escolha informada</h3><p>Características técnicas e condições comerciais confirmadas antes da decisão.</p></div></article></div></div></section>
   <section class="section story-strip"><div class="container story-grid"><span class="eyebrow">Sobre nós</span><div><h2>Tecnologia útil, para pessoas e profissionais.</h2><p>Na Luzion reunimos soluções de mobilidade e equipamentos orientados para necessidades reais. Trabalhamos com clientes particulares e organizações que valorizam uma escolha acompanhada.</p>${a('/sobre-nos/', 'Conhecer a Luzion ↗', 'text-link')}</div></div></section>${storeBlock()}`;
-  return layout({ path: '/', title: 'Mobilidade, Tecnologia e Soluções', description: 'Veículos, equipamentos profissionais e soluções de mobilidade. Conheça o catálogo Luzion e fale com a equipa em Braga.', body, structured: [organizationData()] });
+  return layout({ path: '/', title: 'Mobilidade, Tecnologia e Soluções', description: heroProduct ? `Microcarro elétrico Luzion em Braga com autonomia de ${heroProduct.specs.range.toLowerCase()} conforme a versão e velocidade máxima de ${heroProduct.specs.maxSpeed}. Conheça o catálogo e visite a nossa loja.` : 'Veículos, equipamentos profissionais e soluções de mobilidade. Conheça o catálogo Luzion e fale com a equipa em Braga.', body, structured: [organizationData()] });
 }
 
-function organizationData() { const [latitude, longitude] = business.mapCoordinates.split(',').map(Number); return { '@context': 'https://schema.org', '@type': 'Store', name: business.name, url: business.domain, telephone: business.phoneHref, email: business.email, address: { '@type': 'PostalAddress', streetAddress: business.streetAddress, addressLocality: 'Braga', addressCountry: 'PT' }, geo: { '@type': 'GeoCoordinates', latitude, longitude }, openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', ...business.openingHours }] }; }
+function organizationData() {
+  const [latitude, longitude] = business.mapCoordinates.split(',').map(Number);
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'Store',
+    name: business.name,
+    alternateName: business.brand,
+    url: business.domain,
+    logo: canonical(faviconPath),
+    hasMap: storeMapUrl,
+    telephone: business.phoneHref,
+    email: business.email,
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: business.streetAddress,
+      postalCode: business.postalCode,
+      addressLocality: business.locality,
+      addressCountry: 'PT'
+    },
+    geo: { '@type': 'GeoCoordinates', latitude, longitude },
+    openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', ...business.openingHours }]
+  };
+}
 
 function cataloguePage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Produtos' }];

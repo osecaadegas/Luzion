@@ -154,6 +154,27 @@ test('homepage hero displays the microcar price, specifications and social links
   }
 });
 
+test('microcar specifications agree in the homepage card, product page and search metadata', () => {
+  const home = read('index.html');
+  const product = read('produtos/luzion-microcarro-eletrico/index.html');
+  const card = home.match(/<article class="product-card" data-slug="luzion-microcarro-eletrico"[\s\S]*?<\/article>/)?.[0];
+  assert.ok(card);
+  for (const html of [card, product]) {
+    assert.ok(html.includes('Até 100 km'));
+    assert.ok(html.includes('45 km/h'));
+    assert.ok(!html.includes('Mais de 45 km'));
+  }
+  for (const html of [home, product]) {
+    const description = html.match(/<meta name="description" content="([^"]+)">/)?.[1];
+    assert.match(description, /até 100 km.*45 km\/h/);
+    assert.ok(html.includes('<link rel="icon" href="/assets/favicon.png" type="image/png" sizes="144x144">'));
+  }
+  const image = readFileSync(join(root, 'assets/favicon.png'));
+  assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(image.readUInt32BE(16), 144);
+  assert.equal(image.readUInt32BE(20), 144);
+});
+
 test('new manuals are assigned only to their documented product families', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const mower = read('produtos/corta-relvas-amd/index.html');

@@ -1,5 +1,7 @@
 const streetAddress = 'Rua 1º de Janeiro, n.º 2';
-const postalArea = '4700-112 Ferreiros, Braga';
+const postalCode = '4700-112';
+const locality = 'Braga';
+const postalArea = `${postalCode} Ferreiros, ${locality}`;
 
 export const business = {
   name: 'Luzion Import, Lda.',
@@ -8,6 +10,8 @@ export const business = {
   domain: 'https://luzion.pt',
   streetAddress,
   postalArea,
+  postalCode,
+  locality,
   address: `${streetAddress}, ${postalArea}`,
   mapCoordinates: '41.5350596,-8.440873',
   hours: 'Segunda a sexta-feira, das 08h às 19h',
