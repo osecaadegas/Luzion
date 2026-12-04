@@ -29,6 +29,9 @@ function authFixture() {
       {id:'model',supplier_id:'factory',product_id:'demo',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
       {id:'pickup',supplier_id:'factory',currency:'EUR',category:'Veículos comerciais',reference:'X2',name:'Modelo B',active:true,options:{},price:null}
     ],
+    cms_supplier_parts:[{id:'door-panel',supplier_id:'factory',reference:'SQ4-2',name:'Painel da porta',category:'Carroçaria',price:39.38,
+      retail_price:118.14,stock:0,active:true},{id:'other-part',supplier_id:'factory',reference:'PICKUP-1',name:'Peça do pickup',category:'Carroçaria',stock:0,active:true}],
+    cms_supplier_part_models:[{supplier_id:'factory',part_id:'door-panel',model_id:'model'},{supplier_id:'factory',part_id:'other-part',model_id:'pickup'}],
     cms_purchase_orders:[order,draft],cms_purchase_order_items:[{order_id:'order',position:1,model_id:'model',quantity:2,unit_price:500,configuration:{},
       snapshot:{model:'Modelo A',product_id:'demo',colour_name:'Branco'}}],cms_received_vehicles:[]};
   const snapshot={gross:1230,net:1000,profit:400,units:1,pendingSales:0,activeLeads:0,newLeads:0,converted:0,
@@ -208,6 +211,13 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('!document.querySelector("#admin-dialog").open');
     assert.equal(await run('window.updatedPrice.price'),1230);
     assert.equal(await run('window.updatedPrice.vat_included'),true);
+    await click('[data-area="Peças"]');
+    await waitFor('document.querySelector("#main").textContent.includes("SQ4-2")');
+    await waitFor('document.querySelector("#main").textContent.includes("145,31")');
+    await run(`(()=>{const label=[...document.querySelectorAll('#main label')].find(item=>item.firstChild?.textContent==='Modelo compatível');
+      const select=label.querySelector('select');select.value='model';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    assert.equal(await run('document.querySelector("#main").textContent.includes("PICKUP-1")'),false);
+    assert.ok(await run('document.querySelector("#main").textContent.includes("SQ4-2")'));
     await click('[data-area="Visão geral"]');
     await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     await click('#sidebar-toggle');

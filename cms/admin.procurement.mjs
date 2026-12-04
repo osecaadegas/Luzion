@@ -480,7 +480,10 @@ export function createProcurement(ui) {
         partsFor(id),models(id),partModels(id),rpc('cms_supplier_parts_on_order',{p_supplier:id})
       ]);
       content.replaceChildren();
-      const search=field(toolbar(content),'Pesquisar por OEM, nome ou categoria','','search');
+      const filters=toolbar(content);
+      const search=field(filters,'Pesquisar por OEM, nome ou categoria','','search');
+      const modelFilter=field(filters,'Modelo compatível','','text',choices(vehicleModels,item=>`${item.name} · ${item.reference}`,'Todos'));
+      const modelsByPart=Map.groupBy(links,item=>item.part_id);
       const editor=element('div',null,content);
       const results=element('div',null,content);
       const edit=item=>{
@@ -500,6 +503,7 @@ export function createProcurement(ui) {
         const days=numeric(form,'Prazo estimado em dias',item?.lead_days,0,'1');
         const warranty=field(form,'Garantia',item?.warranty,'textarea');
         const picture=imageField(form,'Fotografia');
+        if(item?.image)photo(item.image,item.name,form);
         const active=field(form,'Peça ativa',item?.active ?? true,'checkbox');
         const compatible=vehicleModels.map(model=>[model.id,field(form,model.name,
           links.some(link=>link.part_id===item?.id && link.model_id===model.id),'checkbox')]);
@@ -516,10 +520,12 @@ export function createProcurement(ui) {
       button('Adicionar peça',toolbar(content),()=>edit(null),true);
       const render=()=>{
         results.replaceChildren();
-        const found=parts.filter(item=>normalize([item.reference,item.name,item.category].join(' ')).includes(normalize(search.value)));
-        const body=table(results,['OEM','Peça','Categoria','Stock','Encomendadas','Compra','Ações'],
+        const term=normalize(search.value);
+        const found=parts.filter(item=>normalize([item.reference,item.name,item.category].join(' ')).includes(term) &&
+          (!modelFilter.value || modelsByPart.get(item.id)?.some(link=>link.model_id===modelFilter.value)));
+        const body=table(results,['OEM','Peça','Categoria','Stock','Encomendadas','Compra','Venda sem IVA','Venda com IVA ('+VAT_RATE+'%)','Ações'],
           found.map(item=>[item.reference,item.name,item.category,item.stock,ordered[item.id] || 0,
-            money(item.price,supplier.private_data.currency || 'EUR')]));
+            money(item.price,supplier.private_data.currency || 'EUR'),money(item.retail_price,'EUR'),money(withVat(item.retail_price),'EUR')]));
         Array.from(body?.rows || []).forEach((row,index)=>{
           const item=found[index],cell=element('td',null,row);
           button('Editar',cell,()=>edit(item));
@@ -532,7 +538,7 @@ export function createProcurement(ui) {
           });
         });
       };
-      search.oninput=render;render();
+      search.oninput=render;modelFilter.onchange=render;render();
     });
   }
   async function catalogue(showColours) {
