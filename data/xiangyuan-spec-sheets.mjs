@@ -30,13 +30,23 @@ const models = new Map([
   ['aera-sq4-cargo with box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]
 ]);
 
+// Some published CMS records use a shorter commercial reference.
+const catalogueAliases = new Map([
+  ['luzion-tres-rodas', { model: 'sq3', reference: 'AERA-SQ3' }],
+  ['xiangyuan-triciclo-lazer', { model: 'aera-leisure', reference: 'AERA-Tricycle-Leisure' }]
+]);
+
 export const xiangyuanEquipment = 'Ecrã tátil de 7 polegadas com legendas em inglês, botão de ligar e desligar, câmara de marcha-atrás, vidros elétricos nas portas, rádio, iluminação LED, consola central, cintos de segurança, claraboia e bancos em pele.';
 
 export function xiangyuanSpecSheet(product) {
-  const model = models.get(product.model?.trim().toLowerCase());
+  const publicReference = product.model?.trim() || '';
+  const alias = catalogueAliases.get(product.slug);
+  const reference = alias?.model === publicReference.toLowerCase() ? alias.reference : publicReference;
+  const model = models.get(reference.toLowerCase());
   if (!model || product.categoryId !== 'urban') return null;
 
   return {
+    reference,
     groups: [
       ['Dimensões e desempenho', [
         ['dimensions', 'Dimensões (C × L × A)', model.dimensions],

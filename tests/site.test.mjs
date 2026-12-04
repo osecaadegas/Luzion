@@ -84,6 +84,11 @@ test('manufacturer sheets show the translated specifications of each model besid
   const preview = createRenderer({ dynamic: true }).productPage({ ...sxSq4, slug: 'sx-sq4-renamed', specs: { ...sxSq4.specs, range: 'Até 95 km na versão Luzion' } });
   assert.match(preview, /Até 80 ou 130 km/);
   assert.match(preview, /Até 95 km na versão Luzion/);
+  const cms = createRenderer({ dynamic: true });
+  for (const [slug, model, reference] of [['luzion-tres-rodas', 'SQ3', 'AERA-SQ3'], ['xiangyuan-triciclo-lazer', 'AERA-Leisure', 'AERA-Tricycle-Leisure']]) {
+    const product = products.find(item => item.slug === slug);
+    assert.ok(cms.productPage({ ...product, model }).includes(`<p class="manufacturer-sheet-model">${reference}</p>`));
+  }
 });
 
 test('every internal page link and local media reference resolves', () => {

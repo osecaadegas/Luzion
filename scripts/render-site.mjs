@@ -237,7 +237,7 @@ function productGallery(product) {
 function renderManufacturerSheet(product, sheet) {
   return `<section class="manufacturer-sheet" id="ficha-tecnica" aria-labelledby="manufacturer-sheet-title">
     <h2 id="manufacturer-sheet-title">Ficha técnica do fabricante</h2>
-    <p class="manufacturer-sheet-model">${esc(product.model)}</p>
+    <p class="manufacturer-sheet-model">${esc(sheet.reference)}</p>
     <table aria-labelledby="manufacturer-sheet-title" aria-describedby="manufacturer-sheet-note">
       <colgroup><col class="manufacturer-sheet-label"><col></colgroup>
       ${sheet.groups.map(([group, entries]) => `<tbody><tr class="manufacturer-sheet-group"><th colspan="2" scope="rowgroup">${esc(group)}</th></tr>${entries.map(([, label, value]) => `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join('')}</tbody>`).join('')}
