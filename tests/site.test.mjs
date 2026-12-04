@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { anglesFor, cabins, paintColours, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
@@ -49,6 +50,25 @@ test('manufacturer sheets show the translated specifications of each model besid
     }
   }
   assert.doesNotMatch(read('produtos/luzion-microcarro-eletrico/index.html'), /class="manufacturer-sheet"/);
+});
+
+test('Xiangyuan pages publish the complete numbered palette and consistent photogallery', () => {
+  assert.deepEqual(paintColours.map(paint => Number(paint.id)), Array.from({length:30},(_,index) => index+1));
+  const configurable = publishedProducts.filter(product => anglesFor(product.slug));
+  assert.equal(configurable.length,6);
+  for (const product of configurable) {
+    const page = read(`produtos/${product.slug}/index.html`);
+    const angles = anglesFor(product.slug);
+    assert.ok(angles.length>=2);
+    assert.equal((page.match(/data-vehicle-paint="\d+"/g) || []).length,30);
+    assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
+    for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
+  }
+  for (const sample of [...cabins,...wheels]) assert.ok(existsSync(join(root,sample.src.slice(1))));
+  const choice = new URLSearchParams('cor=23&interior=bege&jantes=pretas');
+  assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),'Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas');
+  assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none')),'');
+  assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
 });
 
 test('every internal page link and local media reference resolves', () => {

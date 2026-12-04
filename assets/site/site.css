@@ -172,3 +172,24 @@ body{background:var(--paper)}
 .manufacturer-sheet .small-note{margin:.8rem 1rem}
 @media(min-width:901px){.product-hero-grid--with-sheet{grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:clamp(2rem,4vw,4rem)}}
 @media(max-width:650px){.manufacturer-sheet th,.manufacturer-sheet td{padding:.48rem .7rem}}
+
+.product-gallery--configurable .gallery-main{height:auto;aspect-ratio:4/3;background:#edf0f3}
+.product-gallery--configurable .gallery-main img{position:absolute;inset:0}
+.product-gallery--configurable .gallery-thumbs button{height:auto;aspect-ratio:4/3;padding:0;overflow:hidden}
+.vehicle-configurator{margin-top:1.35rem;padding:1rem;border:1px solid var(--line);border-radius:.5rem;background:#092a52;min-width:0}
+.vehicle-configurator h2{margin:0 0 1rem;font-size:clamp(1.15rem,2vw,1.45rem)}
+.vehicle-paints{margin:0;padding:0;border:0;min-width:0}
+.vehicle-paints legend,.vehicle-finishes label{font-weight:600;font-size:.95rem}
+.vehicle-swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(2.65rem,1fr));gap:.35rem;margin-top:.65rem}
+.vehicle-swatch{display:grid;place-items:center;gap:.24rem;min-height:44px;padding:.3rem .1rem;border:1px solid var(--line);border-radius:.3rem;background:#082142;color:#fff;cursor:pointer;font:inherit;font-size:.75rem}
+.vehicle-swatch span{width:1.5rem;height:1.5rem;border:1px solid #ffffff80;border-radius:.2rem;background:var(--swatch)}
+.vehicle-swatch[aria-pressed=true]{border-color:var(--blue-bright);box-shadow:inset 0 0 0 1px var(--blue-bright);background:#12375e}
+.vehicle-swatch--original{text-decoration:underline;text-underline-offset:.2em}
+.vehicle-swatch:focus-visible,.vehicle-finishes select:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.vehicle-finish-status{margin:.65rem 0 1rem;color:var(--blue-bright);font-size:.875rem}
+.vehicle-finishes,.vehicle-finish-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.vehicle-finishes label{display:grid;gap:.3rem}
+.vehicle-finishes select{min-width:0;width:100%;min-height:44px;padding:.45rem;background:#082142;color:#fff;border:1px solid var(--line);border-radius:.3rem;font:inherit}
+.vehicle-finish-samples figure{margin:.65rem 0 0;font-size:.82rem;color:var(--muted)}
+.vehicle-finish-samples img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:.35rem;margin-bottom:.3rem}
+.vehicle-configurator .small-note{margin:.65rem 0 0}
