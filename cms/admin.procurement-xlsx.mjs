@@ -151,6 +151,61 @@ export function landedCosts(lines,order,parts=[]) {
 const colours = {blue:'082746',accent:'2B77B8',light:'EDF4FC',white:'FFFFFF',ink:'12314C'};
 const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+argb}});
 
+export function receivingLines(order,lines,parts,vehicles,receivedParts) {
+  const legacyDelivery=['received','completed'].includes(order.status) && !receivedParts.length;
+  const vehicleCounts=Map.groupBy(vehicles,item=>item.position);
+  const partCounts=Map.groupBy(receivedParts,item=>item.ordered_part_id);
+  return {
+    vehicleLines:lines.filter(line=>line.quantity>0).map(line=>({...line,
+      pending:line.quantity-(vehicleCounts.get(line.position)?.length || 0)})),
+    partLines:parts.map(part=>({...part,pending:legacyDelivery?0:part.quantity-(partCounts.get(part.part_id) || [])
+      .reduce((sum,item)=>sum+item.quantity,0)}))
+  };
+}
+
+export function receiptChecklistWorkbook(Excel,{order,generatedAt,rows}) {
+  const book=new Excel.Workbook();
+  book.creator='Luzion';
+  const sheet=book.addWorksheet('Conferência',{
+    views:[{state:'frozen',ySplit:6,showGridLines:false}],
+    pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'6:6'},
+    headerFooter:{oddFooter:'&LConferência Luzion | '+order.number+'&RPágina &P de &N'}
+  });
+  sheet.columns=[17,31,43,12,12,12,12,32].map(width=>({width}));
+  sheet.mergeCells('A1:H1');
+  sheet.getCell('A1').value='Luzion | Conferência da encomenda '+order.number;
+  sheet.getCell('A1').font={name:'Calibri',size:16,bold:true,color:{argb:'FF'+colours.blue}};
+  sheet.getRow(1).height=27;
+  sheet.mergeCells('A2:H2');
+  sheet.getCell('A2').value='Fornecedor: '+order.supplier_snapshot.name;
+  sheet.mergeCells('A3:D3');
+  sheet.getCell('A3').value='Responsável: _________________________________________';
+  sheet.mergeCells('E3:H3');
+  sheet.getCell('E3').value='Data da conferência: ______________________';
+  sheet.getRow(3).height=23;
+  sheet.mergeCells('A4:H4');
+  sheet.getCell('A4').value='Registo do sistema em '+generatedAt+' (Lisboa). Conte apenas o que chegou nesta entrega.';
+  sheet.getRow(6).values=['Linha / referência','Material','Configuração encomendada','Encomendado','Já registado','Por receber','Contado agora','VIN / chassis ou diferenças'];
+  sheet.getRow(6).height=25;
+  for(const item of rows) {
+    const row=sheet.addRow([item.reference,item.material,item.configuration,item.quantity,item.quantity-item.pending,item.pending,null,null]);
+    row.height=Math.min(380,Math.max(30,Math.ceil(item.configuration.length/41)*13+6));
+  }
+  const edge={style:'thin',color:{argb:'FFBDC7D2'}};
+  for(let index=6;index<=sheet.rowCount;index++) {
+    const header=index===6;
+    for(let column=1;column<=8;column++) {
+      const cell=sheet.getCell(index,column);
+      cell.font={name:'Calibri',size:11,bold:header,color:{argb:'FF'+colours.ink}};
+      cell.alignment={vertical:'middle',horizontal:column>=4 && column<=7?'center':'left',wrapText:true};
+      cell.border={top:edge,left:edge,bottom:edge,right:edge};
+      if(header)cell.fill=fill(colours.light);
+    }
+  }
+  sheet.pageSetup.printArea='A1:H'+sheet.rowCount;
+  return book;
+}
+
 export function inventoryWorkbook(Excel,products,stockDate) {
   const book=new Excel.Workbook();
   book.creator='Luzion';

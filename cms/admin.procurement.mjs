@@ -1,5 +1,5 @@
-import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
-import { downloadFile as download,loadLibrary } from './admin.ui.mjs';
+import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
+import { downloadFile as download,lisbonDateTime,loadLibrary } from './admin.ui.mjs';
 
 const bucket='luzion-procurement';
 const imageTypes=['image/jpeg','image/png'];
@@ -16,6 +16,12 @@ const labels={interior:'Interior',wheels:'Cor da jante',roof:'Tejadilho',hood:'C
 const roofChoices=['Body colour','Black','White'];
 const finishLabels={'Body colour':'Mesma cor do carro',Black:'Preto',White:'Branco',Beige:'Bege',Silver:'Prateado',Custom:'Personalizado'};
 const finishLabel=value=>Object.hasOwn(finishLabels,value)?finishLabels[value]:value;
+const configurationDescription=(line,includeReferences=false)=>[
+  ...Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
+    [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
+  ...(line.snapshot.supplier_options || []).map(option=>option.group+': '+option.name+
+    (includeReferences && option.reference?' ('+option.reference+')':''))
+];
 const nameStatuses={unconfirmed:'Por confirmar',suggested:'Nome sugerido',confirmed:'Nome confirmado'};
 const normalize=value=>String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const localeDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -1298,20 +1304,16 @@ export function createProcurement(ui) {
     },footer);
   }
 
+  const orderReceipts=id=>Promise.all([
+    list(()=>db.from('cms_received_vehicles').select('serial,position,storage_location,received_configuration').eq('order_id',id).order('position').order('serial')),
+    list(()=>db.from('cms_received_parts').select('receipt_id,ordered_part_id,quantity,snapshot').eq('order_id',id).order('receipt_id'))
+  ]);
+
   async function orderReceiving(order,lines,parts,container,loading) {
-    const [vehicles,receivedParts]=await Promise.all([
-      list(()=>db.from('cms_received_vehicles').select('serial,position,storage_location,received_configuration').eq('order_id',order.id).order('position').order('serial')),
-      list(()=>db.from('cms_received_parts').select('receipt_id,ordered_part_id,quantity,snapshot').eq('order_id',order.id).order('receipt_id'))
-    ]);
+    const [vehicles,receivedParts]=await orderReceipts(order.id);
     if(!container.isConnected)return;
     loading.remove();
-    const legacyDelivery=['received','completed'].includes(order.status) && !receivedParts.length;
-    const vehicleCounts=Map.groupBy(vehicles,item=>item.position);
-    const partCounts=Map.groupBy(receivedParts,item=>item.ordered_part_id);
-    const vehicleLines=lines.filter(line=>line.quantity>0).map(line=>({...line,
-      pending:line.quantity-(vehicleCounts.get(line.position)?.length || 0)}));
-    const partLines=parts.map(part=>({...part,pending:legacyDelivery?0:part.quantity-(partCounts.get(part.part_id) || [])
-      .reduce((sum,item)=>sum+item.quantity,0)}));
+    const {vehicleLines,partLines}=receivingLines(order,lines,parts,vehicles,receivedParts);
     const remainingVehicles=vehicleLines.filter(line=>line.pending>0);
     const remainingParts=partLines.filter(part=>part.pending>0);
     const byPosition=new Map(vehicleLines.map(line=>[line.position,line]));
@@ -1436,6 +1438,9 @@ export function createProcurement(ui) {
     if(order.status==='draft' && !deleted)button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
     if(!deleted)button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
+    if(!deleted && order.status!=='cancelled' && (parts.length || lines.some(line=>line.quantity>0))) {
+      button('Descarregar folha de conferência (.xlsx)',commands,()=>exportReceiptChecklist(id));
+    }
     orderRemovalAction(order,commands,()=>orders());
     if(receivingStatuses.includes(order.status)) {
       const receiving=section('Receção e entrada em inventário');
@@ -1492,9 +1497,7 @@ export function createProcurement(ui) {
     ]));
     table(section('Linhas guardadas'),['Modelo','Cor','Quantidade','Configuração','Preço por unidade','Notas internas'],
       lines.map(line=>[line.snapshot.model,[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · '),
-        line.quantity,[...Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
-          [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
-          ...(line.snapshot.supplier_options || []).map(option=>option.group+': '+option.name)].join(' · '),money(line.unit_price,order.currency),line.notes]));
+        line.quantity,configurationDescription(line).join(' · '),money(line.unit_price,order.currency),line.notes]));
     if(!deleted && !['draft','cancelled'].includes(order.status)) {
       const tracking=panel('Pagamentos e expedição');
       const amount=numeric(tracking,'Total pago ('+order.currency+')',order.paid);amount.required=true;
@@ -1565,6 +1568,24 @@ export function createProcurement(ui) {
     const {blob,filename}=await buildOrderFile(id);
     download(blob,filename);
     done('Ficheiro Excel preparado.');
+  }
+
+  async function exportReceiptChecklist(id) {
+    const [order,lines,parts,[vehicles,receivedParts],Excel]=await Promise.all([
+      one('cms_purchase_orders',id),itemRows(id),orderParts(id),orderReceipts(id),loadLibrary('procurement-excel.js','ExcelJS')
+    ]);
+    if(order.deleted_at || order.status==='cancelled')throw Error('Esta encomenda já não está disponível para conferência.');
+    const {vehicleLines,partLines}=receivingLines(order,lines,parts,vehicles,receivedParts);
+    const rows=[...vehicleLines.map(line=>{
+      const colour=[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · ');
+      return {reference:[line.position,line.snapshot.reference].filter(Boolean).join(' · '),material:line.snapshot.model,
+        configuration:[colour && 'Cor exterior: '+colour,...configurationDescription(line,true)].filter(Boolean).join(' · '),
+        quantity:line.quantity,pending:line.pending};
+    }),...partLines.map(part=>({reference:'OEM '+part.snapshot.reference,material:part.snapshot.name,
+      configuration:'',quantity:part.quantity,pending:part.pending}))];
+    if(!rows.length)throw Error('A encomenda ainda não tem material para conferir.');
+    const workbook=receiptChecklistWorkbook(Excel,{order,generatedAt:lisbonDateTime.format(new Date()),rows});
+    download(new Blob([await workbook.xlsx.writeBuffer()],{type:fileTypes[3]}),'Luzion_Conferencia_'+order.number+'.xlsx');
   }
 
   async function settings() {

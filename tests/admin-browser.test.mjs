@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join,resolve,sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { once } from 'node:events';
+import Excel from 'exceljs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const chrome=process.env.LUZION_BROWSER || [
@@ -95,6 +96,7 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     if(pathname==='/admin/config.json'){res.setHeader('content-type','application/json');return res.end('{}');}
     if(pathname==='/admin/supabase.js'){res.setHeader('content-type','text/javascript');return res.end('('+authFixture.toString()+')();');}
     const relative=pathname.startsWith('/assets/')?pathname.slice(1):
+      pathname==='/admin/procurement-excel.js'?'node_modules/exceljs/dist/exceljs.min.js':
       pathname.startsWith('/admin/admin.')?'cms/'+pathname.split('/').at(-1):'cms/admin.html';
     const file=resolve(root,relative);
     if(!file.startsWith(resolve(root)+sep)){res.statusCode=404;return res.end();}
@@ -234,6 +236,23 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     assert.equal(await run('window.lastReceipt.p_entry.colour'),'Azul');
     assert.equal(await run('window.lastReceipt.p_entry.reason'),'Cor trocada');
     assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
+    await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
+    await run('[...document.querySelectorAll("#main button")].find(button=>button.textContent==="Descarregar folha de conferência (.xlsx)").click()');
+    const checklistFile=join(profile,'Luzion_Conferencia_LUZ-PO-001.xlsx');
+    for(let attempt=0;attempt<55 && !existsSync(checklistFile);attempt++) await new Promise(resolve=>setTimeout(resolve,80));
+    const workbook=new Excel.Workbook();
+    await workbook.xlsx.readFile(checklistFile);
+    const checklist=workbook.getWorksheet('Conferência');
+    assert.match(checklist.getCell('A1').value,/LUZ-PO-001/);
+    assert.match(checklist.getCell('A2').value,/Fornecedor Alfa/);
+    assert.equal(checklist.getCell('C7').value,'Cor exterior: Branco');
+    assert.deepEqual(checklist.getRow(7).values.slice(4,7),[2,1,1]);
+    assert.equal(checklist.getCell('G7').value,null);
+    assert.equal(checklist.getCell('H7').value,null);
+    assert.equal(checklist.pageSetup.orientation,'landscape');
+    assert.equal(checklist.pageSetup.paperSize,9);
+    assert.equal(checklist.pageSetup.printTitlesRow,'6:6');
+    assert.equal(checklist.pageSetup.printArea,'A1:H7');
     await click('#navigation-toggle');
     await waitFor('document.querySelector("#navigation-drawer").open');
     await click('[data-area=Encomendas]');

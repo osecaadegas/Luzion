@@ -6,7 +6,7 @@ import {DOMParser} from '@xmldom/xmldom';
 import {unzipSync} from 'fflate';
 import Excel from 'exceljs';
 import {PGlite} from '@electric-sql/pglite';
-import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
+import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,receivingLines,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
 
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uQAAAAASUVORK5CYII=','base64');
 
@@ -253,6 +253,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     await call('cms_transition_purchase_order',[mixed,mixedVersion++,'received','']);
     assert.deepEqual(await call('cms_supplier_parts_on_order',[supplier]),{});
     assert.equal((await db.query('select stock from public.cms_supplier_parts where id=$1',[part])).rows[0].stock,2);
+    assert.equal(receivingLines({status:'received'},saved.lines,saved.parts,[],[]).partLines[0].pending,0);
     await assert.rejects(call('cms_receive_vehicle',[mixed,2,'UNLINKED']),/inventário/);
     await call('cms_receive_new_inventory_vehicle',[mixed,2,'CHASSIS-UNPUBLISHED','receipt']);
     const createdProduct=(await db.query('select status,stock_quantity from public.cms_products where id=$1',['supplier-'+third])).rows[0];
@@ -307,6 +308,11 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     const replacement=(await db.query("select id from public.cms_supplier_parts where reference='OEM-002'")).rows[0].id;
     await receive(receiptVersion++,randomUUID(),{kind:'parts',ordered_part_id:part,part_id:replacement,quantity:1,reason:'Referência trocada'});
     assert.equal((await call('cms_supplier_parts_on_order',[supplier]))[part],1);
+    const receivedParts=(await db.query('select ordered_part_id,quantity from public.cms_received_parts where order_id=$1',[receiving])).rows;
+    const receipts=(await db.query('select position from public.cms_received_vehicles where order_id=$1',[receiving])).rows;
+    const progress=receivingLines(partial.order,partial.lines,partial.parts,receipts,receivedParts);
+    assert.equal(progress.vehicleLines[0].pending,2);
+    assert.equal(progress.partLines[0].pending,1);
     await receive(receiptVersion++,randomUUID(),{kind:'vehicles',position:1,serials:['NEW-VIN-02','NEW-VIN-03']});
     assert.equal((await call('cms_admin_inventory_units',['NEW-VIN-02',0])).items[0].colour,'Red');
     await receive(receiptVersion++,randomUUID(),{kind:'parts',ordered_part_id:part,quantity:1});
