@@ -10,7 +10,7 @@ export const initialOptions = {
 export const statusLabels = {
   draft:'Draft',pending_approval:'Pending Approval',ready:'Ready to Send',sent:'Sent to Supplier',quotation:'Awaiting Quotation',
   confirmed:'Supplier Confirmed',deposit:'Deposit Paid',production:'In Production',ready_shipping:'Ready for Shipping',
-  shipped:'Shipped',received:'Received',completed:'Completed',cancelled:'Cancelled'
+  shipped:'Shipped',customs:'In Customs',received:'Received',completed:'Completed',cancelled:'Cancelled'
 };
 
 const children = (node,name) => Array.from(node?.children || []).filter(child=>child.localName===name);
@@ -121,15 +121,31 @@ export function mappedColours(sheet,map,existing=[]) {
 
 const columnNumber=label=>Array.from(label).reduce((total,letter)=>total*26+letter.charCodeAt(0)-64,0);
 const decimal=value=>value==null || value==='' ? null : Number(value);
-export function orderTotals(lines,order) {
+export function orderTotals(lines,order,parts=[]) {
   const ordered=lines.filter(line=>Number(line.quantity)>0);
   const units=ordered.reduce((total,line)=>total+Number(line.quantity),0);
-  const absent=ordered.filter(line=>decimal(line.unit_price)==null).length;
-  const subtotalCents=ordered.reduce((total,line)=>total+Number(line.quantity)*Math.round((decimal(line.unit_price) || 0)*100),0);
+  const billable=[...ordered,...parts];
+  const absent=billable.filter(line=>decimal(line.unit_price)==null).length;
+  const subtotalCents=billable.reduce((total,line)=>total+Number(line.quantity)*Math.round((decimal(line.unit_price) || 0)*100),0);
   const cents=key=>Math.round(Number(order[key] || 0)*100);
   return {units,remaining:Number(order.target)-units,models:new Set(ordered.map(line=>line.model_id)).size,configurations:ordered.length,
     absent,subtotal:subtotalCents/100,total:absent || decimal(order.shipping)==null ? null :
       (subtotalCents-cents('discount')+cents('shipping')+cents('expenses'))/100};
+}
+export function landedCosts(lines,order,parts=[]) {
+  const {units,total,subtotal}=orderTotals(lines,order,parts);
+  const rate=order.currency==='EUR'?1:Number(order.eur_rate);
+  const extra=['insurance','duties','taxes','homologation_cost'].reduce((sum,key)=>sum+Number(order[key] || 0),0);
+  const landed=total==null || !rate?null:total*rate+extra;
+  const standalone=parts.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.unit_price || 0),0);
+  const ordered=[...lines.filter(line=>Number(line.quantity)>0),...parts];
+  const sales=ordered.length && ordered.every(line=>line.snapshot?.retail_price!=null)?
+    ordered.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.snapshot.retail_price),0):null;
+  const vehicleCosts=landed==null?null:subtotal?landed*(subtotal-standalone)/subtotal:landed;
+  const profit=sales==null || landed==null?null:sales-landed;
+  return {landed,perVehicle:units && vehicleCosts!=null?vehicleCosts/units:null,sales,profit,
+    margin:profit!=null && sales>0?profit/sales:null,
+    outstanding:total==null?null:Math.max(0,total-Number(order.paid || 0))};
 }
 
 const colours = {blue:'082746',accent:'2B77B8',light:'EDF4FC',white:'FFFFFF',ink:'12314C'};
@@ -137,17 +153,24 @@ const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+argb}});
 const terms=['interior','wheels','roof','hood','mirrors'];
 const labelColour=item=>item.colour_name_status==='suggested' && item.colour_name ? item.colour_name+' (suggested)' : item.colour_name || '';
 
-export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,logo}) {
+export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,logo,parts=[]}) {
   const book=new Excel.Workbook();
   book.creator='Luzion';
   book.calcProperties.fullCalcOnLoad=true;
   const sections={
-    'Purchase Order':[['Line','Vehicle model','Supplier photo','Exterior ref.','Catalogue colour','Custom colour','Quantity','Interior','Wheels',
+    'Purchase Order':[['Line','Vehicle model / reference','Supplier photo','Exterior ref.','Catalogue colour','Custom colour','Quantity','Interior','Wheels',
       'Roof','Front hood','Mirrors','Optional equipment','Unit price','Line total','Supplier instructions'],[7,25,26,13,26,22,10,16,15,19,19,19,27,15,16,48]],
     'Vehicle Catalogue':[['Manufacturer','Vehicle model','Model ref.','Supplier photo','Exterior ref.','Colour name','Options','Availability'],[25,27,16,26,14,29,60,17]],
     'Supplier Options':[['Vehicle model','Option','Supplier information','Reference photo'],[26,21,80,28]],
     'Order Summary':[['Group','Reference','Quantity / Value'],[31,38,26]]
   };
+  if(order.costing_enabled) {
+    delete sections['Vehicle Catalogue'];
+    delete sections['Supplier Options'];
+  }
+  if(parts.length || order.costing_enabled)sections['Spare Parts']=[['OEM reference','Part','Quantity','Unit price','Line total','Photo'],[21,32,12,16,16,26]];
+  if(order.costing_enabled || lines.some(line=>line.snapshot.supplier_options?.length))sections['Configuration Details']=[
+    ['Vehicle line','Model reference','Group','Option reference','Option name','Supplier name'],[14,21,24,21,28,28]];
   for(const [name,[columns,widths]] of Object.entries(sections)) {
     const sheet=book.addWorksheet(name,{views:[{state:'frozen',ySplit:8}],pageSetup:{
       orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'8:8'
@@ -204,7 +227,7 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
   const currencyFormat='"'+order.currency+'" #,##0.00;[Red]"-'+order.currency+'" #,##0.00';
   const sheet=book.getWorksheet('Purchase Order');
   const supplier=order.supplier_snapshot;
-  const totals=orderTotals(lines,order);
+  const totals=orderTotals(lines,order,parts);
   sheet.getRow(2).values=['Purchase order',order.number,'Order date',order.order_date,'Status',statusLabels[order.status]];
   sheet.getRow(3).values=['Supplier',supplier.name,'Contact',supplier.contact || '', 'Email',supplier.email || ''];
   sheet.getRow(4).values=['Country',supplier.country || '','Telephone',supplier.phone || '', 'WhatsApp / WeChat',supplier.messenger || ''];
@@ -213,8 +236,16 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
   sheet.getRow(7).values=['Payment terms',supplier.payment_terms || '','Shipping conditions',supplier.shipping_terms || ''];
   for(const line of lines) {
     const item=line.snapshot,config=line.configuration;
-    const instructions=[line.instructions,...terms.filter(key=>config[key]==='Custom').map(key=>optionLabels[key]+': '+(config[key+'_custom'] || 'Confirm with supplier'))].filter(Boolean).join('\n');
-    const row=append(sheet,[line.position,item.model,'',item.colour_reference,labelColour(item),config.custom_colour,line.quantity,...terms.map(key=>config[key]),
+    const shared=item.supplier_options || [];
+    const sharedExterior=shared.find(option=>option.slot==='exterior');
+    const sharedValue=slot=>shared.filter(option=>option.slot===slot).map(option=>option.reference+' '+(option.supplier_name || option.name)).join(', ');
+    for(const option of shared)append(book.getWorksheet('Configuration Details'),[
+      line.position,item.reference,option.group,option.reference,option.name,option.supplier_name]);
+    const instructions=[line.instructions,...shared.map(option=>option.group+': '+option.reference+' '+(option.supplier_name || option.name)),
+      ...terms.filter(key=>config[key]==='Custom').map(key=>optionLabels[key]+': '+(config[key+'_custom'] || 'Confirm with supplier'))].filter(Boolean).join('\n');
+    const row=append(sheet,[line.position,[item.model,item.reference].filter(Boolean).join(' · '),'',sharedExterior?.reference || item.colour_reference,
+      sharedExterior?.supplier_name || sharedExterior?.name || labelColour(item),config.custom_colour,line.quantity,
+      ...terms.map(key=>sharedValue(key) || config[key]),
       (config.equipment || []).join(', '),decimal(line.unit_price),'',instructions]);
     const r=row.number;
     formula(row.getCell(15),`IF(OR(G${r}=0,NOT(ISNUMBER(N${r}))),"",ROUND(G${r}*N${r},2))`,
@@ -224,18 +255,18 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
     for(const [index,key] of terms.entries()) {
       const list=item.options?.[key] || [];
       const values=list.join(',');
-      if(list.length && values.length<250 && list.every(choice=>!/[,"]/.test(choice))) {
+      if(!sharedValue(key) && list.length && values.length<250 && list.every(choice=>!/[,"]/.test(choice))) {
         row.getCell(8+index).dataValidation={type:'list',allowBlank:true,formulae:['"'+values+'"'],showErrorMessage:true};
       }
     }
-    await photo(sheet,row,3,item.image);
+    await photo(sheet,row,3,sharedExterior?.image || item.image);
   }
   const end=Math.max(9,sheet.rowCount);
   formula(sheet.getCell('F5'),`SUM(G9:G${end})`,totals.units);
   filter(sheet,16);
   const catalog=book.getWorksheet('Vehicle Catalogue');
   const options=book.getWorksheet('Supplier Options');
-  for(const model of catalogue) {
+  for(const model of order.costing_enabled?[]:catalogue) {
     const choices=Object.entries(optionLabels).flatMap(([key,label])=>model.options?.[key]?.length?[label+': '+model.options[key].join(', ')]:[]);
     const colourPhotos=new Set((model.colours || []).map(colour=>colour.image));
     for(const path of new Set([model.image,...(model.images || [])])) {
@@ -257,11 +288,20 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
     }
     for(const note of model.options?.source_notes || [])append(options,[model.name,'Supplier note',note]);
   }
-  if(order.company_snapshot.supplier_instructions)append(options,['','Luzion instructions',order.company_snapshot.supplier_instructions]);
-  filter(catalog,8);filter(options,4);
+  if(options && order.company_snapshot.supplier_instructions)append(options,['','Luzion instructions',order.company_snapshot.supplier_instructions]);
+  if(catalog)filter(catalog,8);
+  if(options)filter(options,4);
   const summary=book.getWorksheet('Order Summary');
-  for(const [group,column,get] of [['Vehicle model','B',line=>line.snapshot.model],['Exterior colour','E',line=>labelColour(line.snapshot)],
-    ['Exterior reference','D',line=>line.snapshot.colour_reference],['Interior','H',line=>line.configuration.interior]]) {
+  const partsSheet=book.getWorksheet('Spare Parts');
+  if(partsSheet)for(const part of parts) {
+    const row=append(partsSheet,[part.snapshot.reference,part.snapshot.name,part.quantity,decimal(part.unit_price)]);
+    if(part.unit_price!=null)formula(row.getCell(5),`ROUND(C${row.number}*D${row.number},2)`,part.quantity*part.unit_price);
+    for(const column of [4,5])row.getCell(column).numFmt=currencyFormat;
+    await photo(partsSheet,row,6,part.snapshot.image);
+  }
+  const valueAt=key=>line=>sheet.getRow(line.position+8).getCell(key).value;
+  for(const [group,column] of [['Vehicle model','B'],['Exterior colour','E'],['Exterior reference','D'],['Interior','H']]) {
+    const get=valueAt(column);
     const byValue=new Map();
     for(const line of lines) {
       const value=get(line) || '';byValue.set(value,(byValue.get(value) || 0)+line.quantity);
@@ -279,15 +319,19 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
     return 'C'+row.number;
   }
   summaryValue('Total quantity',totals.units,"'Purchase Order'!F5");
+  const partsEnd=parts.length?partsSheet.rowCount:null;
   const unknown=summaryValue('Lines with missing prices',totals.absent,
-    `COUNTIF('Purchase Order'!G9:G${end},">0")-COUNT('Purchase Order'!O9:O${end})`);
-  const subtotal=summaryValue('Known-price subtotal',totals.subtotal,`SUM('Purchase Order'!O9:O${end})`,true);
+    `COUNTIF('Purchase Order'!G9:G${end},">0")-COUNT('Purchase Order'!O9:O${end})`+
+    (partsEnd?`+COUNTA('Spare Parts'!A9:A${partsEnd})-COUNT('Spare Parts'!D9:D${partsEnd})`:''));
+  const subtotal=summaryValue('Known-price subtotal',totals.subtotal,`SUM('Purchase Order'!O9:O${end})`+
+    (partsEnd?`+SUM('Spare Parts'!E9:E${partsEnd})`:''),true);
   const discount=summaryValue('Discount',Number(order.discount),null,true);
   const shipping=summaryValue('Estimated shipping',decimal(order.shipping),null,true);
   const expenses=summaryValue('Additional expenses',Number(order.expenses),null,true);
   summaryValue('Order total',totals.total??'',`IF(OR(${unknown}>0,NOT(ISNUMBER(${shipping}))),"",ROUND(${subtotal}-${discount}+${shipping}+${expenses},2))`,true);
   if(order.instructions)append(summary,['Supplier instructions',order.instructions]);
-  if(!lines.some(line=>line.quantity>0))append(summary,['Order note','Set the intended quantities before placing an order.']);
+  if(order.costing_enabled && order.company_snapshot.supplier_instructions)append(summary,['Luzion instructions',order.company_snapshot.supplier_instructions]);
+  if(!lines.some(line=>line.quantity>0) && !parts.length)append(summary,['Order note','Set the intended quantities before placing an order.']);
   append(summary,['Pricing note','Blank prices or shipping estimates require a quotation.']);
   return book;
 }

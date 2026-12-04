@@ -6,6 +6,21 @@ const {categories,publishedProducts,specificationLabels} = embedded
 const getCategory = id => categories.find(category => category.id === id);
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
 
+const adminLink=document.querySelector('[data-admin-link]');
+if(adminLink) void (async()=>{
+  try {
+    const {websiteSession,accountClient}=await import('./account-auth.mjs');
+    if(!await websiteSession()) return;
+    const db=await accountClient();
+    const {data:{user},error}=await db.auth.getUser();
+    if(error || !user) return;
+    const accountLink=document.querySelector('[data-luzion-account]');
+    if(accountLink) accountLink.textContent='Minha conta';
+    const {data:member, error:memberError}=await db.from('cms_users').select('role').eq('user_id',user.id).eq('enabled',true).maybeSingle();
+    if(!memberError && ['admin','super'].includes(member?.role)) adminLink.hidden=false;
+  } catch { /* The public site remains usable when account services are unavailable. */ }
+})();
+
 const menuToggle = document.getElementById('menu-toggle');
 const nav = document.getElementById('primary-nav');
 const submenuToggle = document.querySelector('.submenu-toggle');

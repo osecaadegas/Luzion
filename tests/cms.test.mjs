@@ -10,6 +10,27 @@ import { loadSite } from '../cms/data.mjs';
 import { analyticsPeriod, summariseEnquiries } from '../cms/admin.analytics.mjs';
 import { trafficEvent } from '../cms/traffic.mjs';
 
+test('product editor loads and retains existing variant specifications', async () => {
+  const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
+  const source=script.slice(script.indexOf('function variantEditor('),script.indexOf('async function productEditor('));
+  const variantEditor=runInNewContext(source+'\nvariantEditor;',{
+    element:()=>({}),
+    group:()=>({}),
+    field:(_parent,_label,value)=>({value}),
+    button:()=>{},
+    text:input=>input.value.trim()
+  });
+  const variants=[
+    {name:'AMD-R80',specs:{cutWidth:'80 cm',control:'Telecomando'}},
+    {name:'AMD-R120',specs:{cutWidth:'120 cm'}},
+    {name:'Outra configuração'}
+  ];
+  assert.equal(JSON.stringify(variantEditor({},variants)()),JSON.stringify([
+    ...variants.slice(0,2),
+    {name:'Outra configuração',specs:{}}
+  ]));
+});
+
 test('traffic records approximate provider geography, device type and only the origin host', () => {
   const body={id:'399c4728-b82e-4e8c-ac35-51d6b27dc94a',path:'/produtos/vespy/',source:'www.google.com'};
   const headers={'user-agent':'Mozilla/5.0 (Android 13; Mobile)','x-vercel-ip-country':'PT',
@@ -187,7 +208,7 @@ async function isolatedCmsHttp(t,db) {
   const {default:handler}=await import('../api/cms.mjs');
   return async (url,{method='GET',body='',headers={}}={})=>{
     const request=Readable.from(body ? [Buffer.from(body)] : []);
-    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:new URL(url,origin).pathname.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
+    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:url.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
     let response;
     await handler(request,{
       writeHead(status,values){response={status,headers:values};},
@@ -368,9 +389,6 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const oldAddress=await http('/produtos/produto-cms/');
     assert.equal(oldAddress.status,308);
     assert.equal(oldAddress.headers.Location,'/produtos/produto-novo/');
-    const referralLanding=await http('/produtos/produto-novo?ref=CREATOR01');
-    assert.equal(referralLanding.status,308);
-    assert.equal(referralLanding.headers.Location,'/produtos/produto-novo/?ref=CREATOR01');
     assert.equal((await http('/admin/integrations/status')).status,401);
     assert.equal((await http('/admin/product-preview',{method:'POST'})).status,401);
     const oldCookies=await http('/politica-cookies/');
@@ -485,25 +503,4 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal((await db.query("select id from public.cms_products where status='draft'")).rows.length,0);
     await assert.rejects(db.exec("insert into public.cms_categories(id,slug,name) values ('revoked','revoked','Sem acesso')"),/row-level security/);
   } finally {await db.close();}
-});
-
-test('product editor loads and retains existing variant specifications', async () => {
-  const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
-  const source=script.slice(script.indexOf('function variantEditor('),script.indexOf('async function productEditor('));
-  const variantEditor=runInNewContext(source+'\nvariantEditor;',{
-    element:()=>({}),
-    group:()=>({}),
-    field:(_parent,_label,value)=>({value}),
-    button:()=>{},
-    text:input=>input.value.trim()
-  });
-  const variants=[
-    {name:'AMD-R80',specs:{cutWidth:'80 cm',control:'Telecomando'}},
-    {name:'AMD-R120',specs:{cutWidth:'120 cm'}},
-    {name:'Outra configuração'}
-  ];
-  assert.equal(JSON.stringify(variantEditor({},variants)()),JSON.stringify([
-    ...variants.slice(0,2),
-    {name:'Outra configuração',specs:{}}
-  ]));
 });

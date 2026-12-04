@@ -76,7 +76,7 @@ function header(path) {
     <nav class="primary-nav" id="primary-nav" aria-label="Navegação principal"><ul class="main-menu">
       ${mainRoutes.map(([url, name]) => url === '/produtos/' ? `<li class="menu-product"><div class="menu-product-top">${a(url, esc(name), active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Quatro áreas, uma equipa para o ajudar a escolher.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>` : `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`).join('')}
     </ul></nav>
-    <div class="header-actions">${a('/produtos/#pesquisa', '<span class="search-symbol" aria-hidden="true">⌕</span><span class="sr-only">Pesquisar produtos</span>', 'search-link')}${enquiry('informacao', null, 'Pedir contacto', 'button button-small button-primary')}${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a>' : ''}</div>
+    <div class="header-actions">${a('/produtos/#pesquisa', '<span class="search-symbol" aria-hidden="true">⌕</span><span class="sr-only">Pesquisar produtos</span>', 'search-link')}${enquiry('informacao', null, 'Pedir contacto', 'button button-small button-primary')}${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
   </div></header>`;
 }
 

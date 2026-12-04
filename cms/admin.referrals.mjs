@@ -31,10 +31,10 @@ export function createReferralAdmin(ui) {
     const from=field(filters,'De',date(-29),'date'),to=field(filters,'Até',date(0),'date');
     const filter=field(filters,'Parceiro','','text',{'':'Todos os parceiros'});
     const status=element('p',null,main);status.setAttribute('role','status');
-    const body=element('div',null,main);let request=0,busy=false,previousData='',latest,selectedCode='',selectedMetric='clicks';
+    const body=element('div',null,main);let request=0,busy=false,previousData='',latest,selectedCode='',selectedMetric='clicks',view='performance';
     const selections=new Set();
     if(canEdit()) {
-      button('Adicionar parceiro',commands,()=>affiliateForm());
+      button('Adicionar parceiro',commands,()=>affiliateForm(),true);
       button('Adicionar código',commands,()=>codeForm());
     }
     const selectPreset=()=>{
@@ -56,7 +56,7 @@ export function createReferralAdmin(ui) {
     button('Atualizar',commands,()=>refresh());
 
     async function refresh(poll=false) {
-      if(poll && (busy || document.hidden || !navigator.onLine || !body.isConnected || selections.size)) return;
+      if(poll && (busy || document.hidden || !navigator.onLine || !body.isConnected || selections.size || body.contains(document.activeElement))) return;
       if(!from.value || !to.value || from.value>to.value) {status.textContent='Escolha datas válidas.';return;}
       const id=++request;busy=true;
       if(!poll) status.textContent='A carregar…';
@@ -75,7 +75,23 @@ export function createReferralAdmin(ui) {
     }
     function render(data) {
       body.replaceChildren();
-      const metrics=element('section',null,body);metrics.className='metrics';
+      const nav=element('nav',null,body);nav.className='proc-tabs';nav.setAttribute('aria-label','Áreas de afiliados');
+      const panels={};
+      const tabs={};
+      for(const [key,label] of Object.entries({performance:'Desempenho',partners:'Parceiros e códigos',commissions:'Vendas e comissões',payments:'Pagamentos'})) {
+        tabs[key]=button(label,nav,()=>show(key));
+        panels[key]=element('div',null,body);
+      }
+      function show(key) {
+        view=key;
+        for(const [id,panel] of Object.entries(panels)) {
+          panel.hidden=id!==view;
+          if(id===view)tabs[id].setAttribute('aria-current','page');
+          else tabs[id].removeAttribute('aria-current');
+        }
+      }
+      show(view);
+      const metrics=element('section',null,panels.performance);metrics.className='dashboard-metrics';
       const values=[['Parceiros ativos',data.affiliates.filter(item=>item.enabled).length],['Códigos ativos',data.codes.filter(item=>item.status==='active').length],
         ['Visitas por código',data.clicks],['Visitantes únicos',data.visitors],['Contas associadas',data.registrations],
         ['Contactos confirmados',data.leads],['Qualificados',data.qualified],['Pedidos de financiamento',data.finance],
@@ -88,7 +104,7 @@ export function createReferralAdmin(ui) {
         ['Contribuição após publicidade',amount(data.contribution-data.marketingCost)],
         ['Custo de aquisição por venda',data.sales?amount(data.marketingCost/data.sales):'—']);
       for(const [label,value] of values) {const tile=element('article',label,metrics);element('strong',value,tile);}
-      const history=element('section',null,body);history.className='panel';element('h2','Evolução e comparação',history);
+      const history=element('section',null,panels.performance);history.className='panel';element('h2','Evolução e comparação',history);
       element('p',`Período anterior: ${data.previous.clicks} cliques, ${data.previous.leads} contactos e ${data.previous.units} unidades vendidas.`,history);
       const chartLabels={clicks:'Cliques',leads:'Contactos',units:'Unidades vendidas',commissions:'Comissões',
         ...(data.revenue!=null?{revenue:'Receita sem IVA',contribution:'Contribuição'}:{})};
@@ -115,7 +131,7 @@ export function createReferralAdmin(ui) {
         }
       }
       metric.onchange=draw;draw();
-      const rankings=element('section',null,body);rankings.className='panel';element('h2','Códigos, campanhas e origens',rankings);
+      const rankings=element('section',null,panels.performance);rankings.className='panel';element('h2','Códigos, campanhas e origens',rankings);
       if(data.affiliatePerformance.length) {
         const ranking=makeTable(['Parceiro','Cliques','Contactos','Unidades vendidas'],rankings);
         for(const item of data.affiliatePerformance)row(ranking,[item.affiliate,item.visits,item.leads,item.units]);
@@ -144,12 +160,12 @@ export function createReferralAdmin(ui) {
         ['Contactos confirmados',data.leads],['Contactos qualificados',data.qualified],['Vendas concluídas',data.sales]])row(funnel,[label,value]);
       element('p','Cada indicador usa a data do respetivo evento. A venda pode ocorrer num período posterior ao primeiro acesso.',rankings);
 
-      const people=element('section',null,body);people.className='panel';element('h2','Parceiros',people);
+      const people=element('section',null,panels.partners);people.className='panel';element('h2','Parceiros',people);
       if(!data.affiliates.length) element('p','Ainda não existem parceiros.',people);
       for(const item of data.affiliates) {
         const actions=toolbar(people);element('strong',item.name,actions);element('span',item.email,actions);
         if(!item.enabled) element('span','Acesso revogado',actions).className='status-tag';
-        button('Ver desempenho',actions,()=>{filter.value=item.id;return filter.onchange();});
+        button('Ver desempenho',actions,()=>{show('performance');filter.value=item.id;return filter.onchange();});
         if(canEdit())button('Editar',actions,()=>affiliateForm(item));
         if(canEdit() && item.enabled)button('Revogar acesso',actions,async()=>{
           if(!confirm('Revogar o acesso de '+item.name+'? Os códigos deixam de aceitar novas referências.'))return;
@@ -157,7 +173,7 @@ export function createReferralAdmin(ui) {
           done('Acesso do parceiro revogado.');await refresh();
         });
       }
-      const links=element('section',null,body);links.className='panel';element('h2','Códigos de referência',links);
+      const links=element('section',null,panels.partners);links.className='panel';element('h2','Códigos de referência',links);
       const grid=element('div',null,links);grid.className='stock-grid';
       if(canEdit())button('+ Adicionar código',grid,()=>codeForm()).className='stock-create';
       if(!data.codes.length)element('p','Ainda não existem códigos nesta seleção.',grid);
@@ -176,13 +192,14 @@ export function createReferralAdmin(ui) {
         button('Ver vendas',card,()=>{
           selectedCode=code.code;
           selections.clear();
+          view='commissions';
           render(data);
           const section=body.querySelector('#referral-sales');
           section.focus();
           section.scrollIntoView({block:'start'});
         });
       }
-      const financial=element('section',null,body);financial.className='panel';element('h2','Vendas e comissões',financial);
+      const financial=element('section',null,panels.commissions);financial.className='panel';element('h2','Vendas e comissões',financial);
       financial.id='referral-sales';financial.tabIndex=-1;
       const codeFilter=field(financial,'Código',selectedCode,'text',{'':'Todos os códigos',
         ...Object.fromEntries(data.codes.map(item=>[item.code,item.code]))});
@@ -215,7 +232,7 @@ export function createReferralAdmin(ui) {
           conversions.map(s=>[s.reference,s.affiliate,s.code,s.product,s.units,
             ...(detailColumns.length?[s.revenue,s.cost,s.gross,s.contribution]:[]),s.commission,statuses[s.stage],s.date])));
       }
-      const payouts=element('section',null,body);payouts.className='panel';element('h2','Transferências registadas',payouts);
+      const payouts=element('section',null,panels.payments);payouts.className='panel';element('h2','Transferências registadas',payouts);
       if(!data.payouts.length)element('p','Ainda não existem pagamentos.',payouts);
       else {
         const list=makeTable(['Referência','Valor','Estado','Ações'],payouts);

@@ -309,6 +309,8 @@ export async function handleRequest(req,res,rewrittenPath) {
     if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
+    if (path === '/admin/admin.ui.mjs') return await serveFile(res,'cms/admin.ui.mjs',adminHeaders);
+    if (path === '/admin/admin.dashboard.mjs') return await serveFile(res,'cms/admin.dashboard.mjs',adminHeaders);
     if (path === '/admin/admin.analytics.mjs') return await serveFile(res,'cms/admin.analytics.mjs',adminHeaders);
     if (path === '/admin/admin.commerce.mjs') return await serveFile(res,'cms/admin.commerce.mjs',adminHeaders);
     if (path === '/admin/admin.referrals.mjs') return await serveFile(res,'cms/admin.referrals.mjs',adminHeaders);

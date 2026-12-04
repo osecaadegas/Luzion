@@ -6,7 +6,7 @@ import {DOMParser} from '@xmldom/xmldom';
 import {unzipSync} from 'fflate';
 import Excel from 'exceljs';
 import {PGlite} from '@electric-sql/pglite';
-import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,orderTotals,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
+import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
 
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uQAAAAASUVORK5CYII=','base64');
 
@@ -64,7 +64,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     `);
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows','20261203143000_luzion_vehicle_configurations',
-      '20261203145150_luzion_procurement','20261203180000_luzion_supplier_portal'];
+      '20261203145150_luzion_procurement','20261203180000_luzion_supplier_portal','20261204093137_luzion_supplier_catalogue_workflow'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
@@ -190,6 +190,90 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       assert.equal((await db.query("select * from storage.objects where bucket_id='luzion-procurement'")).rows.length,0);
       await assert.rejects(call('cms_save_purchase_order',[orderKey,null,json(order),json([black])]),{code:'42501'});
     }
+    await as('authenticated',admin);
+    assert.equal(await call('cms_import_supplier_records',[supplier,'models',json([
+      {reference:'第二',name:'Second unpublished model',category:'Microcar',manufacturer:'Factory',price:400,retail_price:1200},
+      {reference:'第三',name:'Third unpublished model',category:'Microcar',manufacturer:'Factory',price:500,retail_price:1300}
+    ])]),2);
+    await assert.rejects(call('cms_import_supplier_records',[supplier,'models',json([
+      {reference:'ROLLBACK',name:'Uncommitted',category:'Microcar',manufacturer:'Factory'},
+      {row_number:4,reference:'第二',name:'Duplicate',category:'Microcar',manufacturer:'Factory'}
+    ])]),/Linha 4/);
+    assert.equal((await db.query("select id from public.cms_supplier_models where reference='ROLLBACK'")).rows.length,0);
+    const [second,third]=(await db.query(
+      "select id from public.cms_supplier_models where reference in ('第二','第三') order by price"
+    )).rows.map(item=>item.id);
+    assert.equal(await call('cms_import_supplier_records',[supplier,'options',json([
+      {reference:'RED',name:'Red',supplier_name:'红色',category:'Exterior',slot:'exterior',price:50,hex:'#AA0000'},
+      {reference:'PAN',name:'Panoramic',category:'Roof',price:100,compatibility:['第三']}
+    ])]),2);
+    assert.equal(await call('cms_import_supplier_records',[supplier,'parts',json([
+      {reference:'OEM-001',name:'Charger',category:'Chargers',price:25,retail_price:40,compatibility:['第二']}
+    ])]),1);
+    const [roof,red]=(await db.query('select id from public.cms_supplier_options order by reference')).rows.map(item=>item.id);
+    const part=(await db.query('select id from public.cms_supplier_parts')).rows[0].id;
+    const mixed=randomUUID();
+    const mixedOrder={...order,shipping:0,expenses:0,discount:0,insurance:150,recoverable_vat:85,internal_notes:'PRIVATE-NOTES',eur_rate:1,
+      parts:[{part_id:part,quantity:2}]};
+    const selected=(model,quantity,supplier_options)=>({model_id:model,quantity,unit_price:1,configuration:{supplier_options}});
+    const saveMixed=lines=>call('cms_save_purchase_order',[mixed,null,json(mixedOrder),json(lines)]);
+    await assert.rejects(saveMixed([selected(second,14,[roof])]),/incompatíveis/);
+    await db.query("insert into public.cms_supplier_option_exclusions values($1,least($2::uuid,$3::uuid),greatest($2::uuid,$3::uuid))",[supplier,red,roof]);
+    await assert.rejects(saveMixed([selected(third,14,[red,roof])]),/incompatíveis/);
+    await db.query('insert into public.cms_supplier_option_models(supplier_id,option_id,model_id,surcharge) values($1,$2,$3,70)',[supplier,red,second]);
+    await db.query("insert into public.cms_categories(id,slug,name) values('receipt','receipt','Receipt')");
+    await db.query("insert into public.cms_products(id,category_id,slug,name) values('receipt-product','receipt','receipt-product','Receipt vehicle')");
+    await db.query("update public.cms_supplier_models set product_id='receipt-product' where id=$1",[second]);
+    assert.equal(await saveMixed([selected(second,1,[red]),selected(third,6,[red]),selected(third,7,[roof])]),mixed);
+    const saved=(await call('cms_procurement_export',[mixed]));
+    const parts=(await db.query('select * from public.cms_purchase_order_parts where order_id=$1',[mixed])).rows;
+    assert.deepEqual(saved.lines.map(line=>Number(line.unit_price)),[470,550,600]);
+    assert.equal(orderTotals(saved.lines,saved.order,parts).units,14);
+    assert.equal(landedCosts(saved.lines,saved.order,parts).landed,8170);
+    assert.equal(landedCosts(saved.lines,saved.order,parts).profit,10010);
+    const mixedWorkbook=await purchaseWorkbook(Excel,{...saved,parts,loadImage:async path=>images.get(path)});
+    assert.equal(mixedWorkbook.getWorksheet('Spare Parts').getCell('A9').value,'OEM-001');
+    assert.equal(mixedWorkbook.getWorksheet('Configuration Details').getCell('F9').value,'红色');
+    assert.equal(mixedWorkbook.getWorksheet('Purchase Order').getCell('D9').value,'RED');
+    assert.equal(mixedWorkbook.worksheets.length,4);
+    const xml=unzipSync(new Uint8Array(await mixedWorkbook.xlsx.writeBuffer()));
+    const sharedText=new TextDecoder().decode(xml['xl/sharedStrings.xml']);
+    assert.doesNotMatch(sharedText,/PRIVATE-NOTES|Gross profit|Recoverable VAT/);
+    await db.query('update public.cms_supplier_options set surcharge=900 where id=$1',[red]);
+    assert.equal(Number((await call('cms_procurement_export',[mixed])).lines[0].unit_price),470);
+    let mixedVersion=1;
+    for(const state of ['pending_approval','ready','sent','confirmed','deposit','production','ready_shipping','shipped','customs']) {
+      await call('cms_transition_purchase_order',[mixed,mixedVersion++,state,'']);
+    }
+    assert.deepEqual(await call('cms_supplier_parts_on_order',[supplier]),{[part]:2});
+    await call('cms_track_purchase_order',[mixed,mixedVersion++,1000,'CONTAINER',data.order.order_date]);
+    await call('cms_transition_purchase_order',[mixed,mixedVersion++,'received','']);
+    assert.deepEqual(await call('cms_supplier_parts_on_order',[supplier]),{});
+    assert.equal((await db.query('select stock from public.cms_supplier_parts where id=$1',[part])).rows[0].stock,2);
+    await assert.rejects(call('cms_receive_vehicle',[mixed,2,'UNLINKED']),/inventário/);
+    await call('cms_receive_new_inventory_vehicle',[mixed,2,'CHASSIS-UNPUBLISHED','receipt']);
+    const createdProduct=(await db.query('select status,stock_quantity from public.cms_products where id=$1',['supplier-'+third])).rows[0];
+    assert.deepEqual(createdProduct,{status:'draft',stock_quantity:1});
+    await call('cms_receive_vehicle',[mixed,1,' chassis-001 ']);
+    await assert.rejects(call('cms_receive_vehicle',[mixed,1,'CHASSIS-002']),/unidades por receber/);
+    assert.equal((await db.query("select stock_quantity from public.cms_products where id='receipt-product'")).rows[0].stock_quantity,1);
+    const partsOnly=randomUUID();
+    await call('cms_save_purchase_order',[partsOnly,null,json(mixedOrder),json([])]);
+    await call('cms_transition_purchase_order',[partsOnly,1,'pending_approval','']);
+    const colours=Array.from({length:13},(_,index)=>({reference:'C-'+index,name:'Color '+index,category:'Exterior'}));
+    await call('cms_import_supplier_records',[supplier,'options',json(colours)]);
+    const colourRows=(await db.query("select id from public.cms_supplier_options where reference='RED' or reference like 'C-%'")).rows;
+    const fourteen=randomUUID();
+    await call('cms_save_purchase_order',[fourteen,null,json(mixedOrder),
+      json(colourRows.map(colour=>selected(second,1,[colour.id])))]);
+    const fullOrder=await call('cms_procurement_export',[fourteen]);
+    assert.equal(fullOrder.lines.length,14);
+    assert.equal(new Set(fullOrder.lines.map(line=>line.snapshot.supplier_options[0].reference)).size,14);
+    assert.equal(fullOrder.parts[0].quantity,2);
+    await as('authenticated',external);
+    assert.equal((await db.query('select * from public.cms_supplier_options')).rows.length,0);
+    assert.equal((await db.query('select * from public.cms_purchase_order_parts')).rows.length,0);
+    await assert.rejects(call('cms_receive_vehicle',[mixed,1,'CHASSIS-003']),{code:'42501'});
     await as('anon');
     await assert.rejects(call('cms_supplier_portal'),{code:'42501'});
     await assert.rejects(call('cms_procurement_export',[orderKey]),{code:'42501'});

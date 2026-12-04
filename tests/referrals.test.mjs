@@ -99,8 +99,9 @@ test('referral attribution, verified accounts, completion, commission and payout
     `);
     const migrations=['20261202193511_luzion_cms','20261202231000_luzion_traffic','20261203100000_luzion_commerce',
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows',
-      '20261203143000_luzion_vehicle_configurations','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
-      '20261203175000_luzion_partner_documents','20261203181000_luzion_campaign_archive'];
+      '20261203143000_luzion_vehicle_configurations','20261203145150_luzion_procurement','20261203173000_luzion_referrals',
+      '20261203174000_luzion_affiliate_finance','20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal',
+      '20261203181000_luzion_campaign_archive','20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview'];
     for (const migration of migrations) await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,firstUser,secondUser,customer,existing]=Array.from({length:5},()=>randomUUID());
     await db.query(`insert into auth.users(id,email,email_confirmed_at) values
@@ -206,6 +207,44 @@ test('referral attribution, verified accounts, completion, commission and payout
     assert.equal(report.revenueVat,3690);
     assert.equal(report.productPerformance[0].units,3);
     assert.ok(report.conversions.every(item=>item.cost>0 && item.contribution>0));
+    const overview=await call('cms_admin_overview',[today,today,'urban',null,'social',first]);
+    assert.equal(overview.gross,3690);
+    assert.equal(overview.net,3000);
+    assert.equal(overview.profit,1420);
+    assert.equal(overview.units,3);
+    assert.equal(overview.affiliateSales,2);
+    assert.equal(overview.commissions,900);
+    assert.equal(overview.daily[0].units,3);
+    assert.equal(overview.stock,7);
+    assert.ok((await call('cms_admin_channels',[])).includes('social'));
+    assert.equal((await call('cms_admin_overview',[today,today,'urban',null,'__direct__',null])).units,0);
+    assert.equal((await call('cms_admin_overview',[today,today,null,randomUUID(),null,null])).units,0);
+    await assert.rejects(call('cms_move_lead_stage',[lead,'new','qualified']),/já foi atualizado/);
+    await call('cms_move_lead_stage',[lead,'won','negotiation']);
+    assert.equal((await db.query("select event from public.cms_lead_activity where lead_id=$1 and stage='negotiation'",[lead])).rows[0].event,'stage_changed');
+    await call('cms_move_lead_stage',[lead,'negotiation','won']);
+    const proposal=randomUUID();
+    assert.equal(await call('cms_make_lead_proposal',[proposal,lead,'car',2,990,23,today,'Entrega a combinar.']),proposal);
+    const quote=(await db.query('select product_name,unit_net,quantity,terms from public.cms_lead_proposals where id=$1',[proposal])).rows[0];
+    assert.equal(quote.product_name,'Veículo de teste');
+    assert.equal(Number(quote.unit_net),990);
+    assert.equal(quote.quantity,2);
+    const supplier=(await db.query("insert into public.cms_partners(kind,name) values('supplier','Fornecedor de teste') returning id")).rows[0].id;
+    const model=(await db.query("insert into public.cms_supplier_models(supplier_id,manufacturer,name,reference,category,currency,product_id) values($1,'Fábrica','Veículo de teste','A','Microcarros','EUR','car') returning id",[supplier])).rows[0].id;
+    const order=randomUUID();
+    await call('cms_save_purchase_order',[order,null,{supplier_id:supplier,currency:'EUR',target:1,shipping:0},
+      [{model_id:model,quantity:1,unit_price:550,configuration:{}}]]);
+    for(const [index,state] of ['pending_approval','ready','sent','confirmed','production','ready_shipping','shipped','received'].entries()) {
+      await call('cms_transition_purchase_order',[order,index+1,state,'']);
+    }
+    await call('cms_receive_vehicle',[order,1,'VIN-001']);
+    assert.equal(await call('cms_set_vehicle_locations',[['VIN-001'],'Armazém A']),1);
+    await assert.rejects(call('cms_set_vehicle_locations',[['VIN-001','UNKNOWN'],'Armazém B']),/já não está disponível/);
+    const inventory=await call('cms_admin_inventory_units',['armazém a',0]);
+    assert.equal(inventory.total,1);
+    assert.equal(inventory.items[0].order_id,order);
+    assert.equal(Number(inventory.items[0].unit_price),550);
+    assert.equal(inventory.items[0].storage_location,'Armazém A');
     const adjustment=randomUUID();
     await call('cms_reverse_affiliate_sale',[adjustment,secondSale,1,1000,500,'Devolução parcial']);
     await call('cms_reverse_affiliate_sale',[adjustment,secondSale,1,1000,500,'Devolução parcial']);
@@ -214,6 +253,11 @@ test('referral attribution, verified accounts, completion, commission and payout
     assert.equal(await call('cms_schedule_affiliate_payout',[first,[sale],'Transferência de teste']),payout);
     await call('cms_confirm_affiliate_payout',[payout,'Referência de confirmação']);
     await as('authenticated',firstUser);
+    await assert.rejects(call('cms_admin_overview',[today,today,null,null,null,null]),{code:'42501'});
+    await assert.rejects(call('cms_set_vehicle_locations',[['VIN-001'],'Armazém']),{code:'42501'});
+    await assert.rejects(call('cms_move_lead_stage',[lead,'won','new']),/indisponível/);
+    await assert.rejects(call('cms_make_lead_proposal',[randomUUID(),lead,'car',1,990,23,today,'']),{code:'42501'});
+    assert.equal((await db.query('select * from public.cms_lead_proposals')).rows.length,0);
     assert.equal((await call('cms_customer_portal')).affiliate,true);
     report=await call('cms_affiliate_report',[today,today,first]);
     assert.equal(report.units,2);

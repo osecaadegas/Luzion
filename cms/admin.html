@@ -6,34 +6,60 @@
   <meta name="robots" content="noindex,nofollow">
   <title>Administração | Luzion</title>
   <link rel="icon" href="/assets/logo.avif">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400..750&amp;display=swap" media="print" id="admin-font">
   <link rel="stylesheet" href="/admin/admin.css">
   <script defer src="/admin/supabase.js"></script>
   <script type="module" src="/admin/admin.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Saltar para o conteúdo</a>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Luzion — Página inicial"><img src="/assets/logo.avif" alt="Luzion" width="106"></a>
-    <span class="topbar-title">Administração</span>
-    <button id="sidebar-toggle" type="button" aria-controls="navigation" aria-expanded="true" hidden>Recolher menu</button>
-    <div class="topbar-actions">
-      <button id="global-search" type="button" hidden>Pesquisar</button>
-      <button id="notifications" type="button" hidden>Notificações</button>
-      <button id="theme-toggle" type="button" aria-pressed="false" hidden>Modo escuro</button>
-      <a href="/produtos/" target="_blank" rel="noopener">Ver catálogo ↗</a>
-      <details id="account" hidden>
-        <summary id="account-role">A minha conta</summary>
-        <div class="account-menu"><button id="logout" type="button">Terminar sessão</button></div>
-      </details>
+  <main id="auth-screen" class="auth-screen" tabindex="-1">
+    <div class="auth-frame">
+      <a class="brand auth-brand" href="/" aria-label="Luzion — Página inicial"><img src="/assets/logo.avif" alt="Luzion" width="104" height="32"></a>
+      <div id="auth-content" class="auth-content">
+        <h1>A verificar a sessão</h1>
+        <p role="status">A preparar o acesso à administração.</p>
+        <noscript>Ative o JavaScript para entrar na administração.</noscript>
+      </div>
+      <a class="auth-back" href="/">← Voltar ao site</a>
     </div>
-  </header>
-  <div class="workspace">
-    <aside id="sidebar" hidden>
-      <button id="navigation-toggle" type="button" aria-controls="navigation" aria-expanded="false">Áreas do painel</button>
-      <nav id="navigation" aria-label="Áreas do painel"></nav>
+  </main>
+
+  <div id="admin-shell" class="workspace" hidden>
+    <a class="skip-link" href="#main">Saltar para o conteúdo</a>
+    <aside id="sidebar" aria-label="Menu de administração">
+      <div class="sidebar-brand">
+        <a class="brand" href="/" aria-label="Luzion — Página inicial"><img src="/assets/logo.avif" alt="Luzion" width="104" height="28"></a>
+        <button id="drawer-close" class="icon-button" type="button" aria-label="Fechar menu"></button>
+      </div>
+      <nav id="navigation" aria-label="Navegação principal"></nav>
     </aside>
-    <main id="main" tabindex="-1"><p>A verificar a sessão…</p></main>
+    <div class="admin-body">
+      <header class="topbar">
+        <button id="sidebar-toggle" class="icon-button" type="button" aria-controls="sidebar" aria-expanded="true" aria-label="Recolher menu"></button>
+        <button id="navigation-toggle" class="icon-button" type="button" aria-controls="navigation-drawer" aria-expanded="false" aria-label="Abrir menu"></button>
+        <nav id="admin-crumbs" class="admin-crumbs" aria-label="Percurso no painel"></nav>
+        <div class="topbar-actions">
+          <button id="global-search" type="button" aria-label="Pesquisar no painel" aria-keyshortcuts="Control+K Meta+K"><span>Pesquisar</span><kbd>Ctrl K</kbd></button>
+          <button id="quick-create" type="button" aria-label="Criar novo" title="Criar novo" hidden><span>Criar</span></button>
+          <button id="notifications" class="icon-button" type="button" aria-label="Notificações" title="Notificações" hidden><span id="notification-count" class="notification-count" hidden></span></button>
+          <button id="theme-toggle" class="icon-button" type="button" aria-pressed="false" aria-label="Modo escuro"></button>
+          <a class="icon-button" href="/" target="_blank" rel="noopener" id="public-site" aria-label="Ver site público" title="Ver site público"></a>
+          <details id="account">
+            <summary id="account-role">A minha conta</summary>
+            <div class="account-menu">
+              <button id="account-settings" type="button">A minha conta</button>
+              <button id="logout" type="button">Terminar sessão</button>
+            </div>
+          </details>
+        </div>
+      </header>
+      <main id="main" class="admin-main" tabindex="-1"></main>
+    </div>
   </div>
+
+  <dialog id="navigation-drawer" aria-label="Menu de administração"></dialog>
   <dialog id="admin-dialog" aria-labelledby="admin-dialog-title">
     <div id="admin-dialog-content"></div>
     <form method="dialog" class="dialog-actions"><button>Fechar</button></form>
