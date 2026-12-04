@@ -2,7 +2,7 @@ import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
-import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime } from './admin.ui.mjs';
+import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
 
 const main = document.querySelector('#main');
 const shell = document.querySelector('#admin-shell');
@@ -233,13 +233,38 @@ function markDirty() {
   if(indicator) indicator.textContent='Alterações por guardar';
 }
 function priceLabel(product) {
-  if(product.price_mode==='from' && product.price!=null) return 'Desde '+euro.format(product.price);
-  if(product.price_mode==='promotion' && product.promotional_price!=null) return euro.format(product.promotional_price)+' · Promoção';
-  if(product.price_mode==='fixed' && product.price!=null) return euro.format(product.price);
+  const final=productGrossPrice(product);
+  if(product.price_mode==='from' && final!=null) return 'Desde '+euro.format(final);
+  if(product.price_mode==='promotion' && final!=null) return euro.format(final)+' · Promoção';
+  if(product.price_mode==='fixed' && final!=null) return euro.format(final);
   return priceModes[product.price_mode] || 'Sem preço';
 }
 const text = input => input.value.trim();
 const number = input => input.value === '' ? null : Number(input.value);
+
+function productPriceFields(parent,product) {
+  function amountField(label,key) {
+    const stored=product[key]==null?null:Number(product[key]);
+    const origin=product.vat_included===false?stored:withoutVat(stored);
+    const wrapper=element('div',null,parent);
+    const control=field(wrapper,label,origin,'number');control.min='0';control.step='.01';
+    const output=element('small',null,wrapper);output.setAttribute('role','status');
+    const priceWithVat=()=>number(control)===origin && product.vat_included!==false?stored:withVat(number(control));
+    const update=()=>{
+      const final=priceWithVat();
+      output.textContent=final==null?'Com IVA ('+VAT_RATE+'%): —':'Com IVA ('+VAT_RATE+'%): '+euro.format(final);
+    };
+    control.addEventListener('input',update);update();
+    return {control,priceWithVat,changed:()=>number(control)!==origin,stored};
+  }
+  const normal=amountField('Preço sem IVA (€)','price');
+  const special=amountField('Preço promocional sem IVA (€)','promotional_price');
+  return {price:normal.control,promotion:special.control,values:()=>{
+    if(!normal.changed() && !special.changed())return {price:normal.stored,promotional_price:special.stored,vat_included:product.vat_included ?? null};
+    const price=normal.priceWithVat(),promotional_price=special.priceWithVat();
+    return {price,promotional_price,vat_included:price!=null || promotional_price!=null?true:null};
+  }};
+}
 const slugify = input => input.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100);
 async function loadWorkspaces(version) {
   const [commercial,affiliate,purchasing]=await Promise.all([
@@ -915,12 +940,10 @@ async function productsPage() {
   if(canManage()) {
     const bulk=toolbar();
     const operation=field(bulk,'Ação para selecionados','','text',{'':'Escolher ação',published:'Publicar',draft:'Retirar do site',archived:'Arquivar',
-      featured:'Marcar em destaque',unfeatured:'Retirar destaque',vat:'Alterar IVA',category:'Mudar categoria'});
+      featured:'Marcar em destaque',unfeatured:'Retirar destaque',category:'Mudar categoria'});
     const targetCategory=field(bulk,'Categoria de destino','','text',{'':'Selecionar categoria',...categoryNames});
-    const targetVat=field(bulk,'IVA','included','text',{included:'Incluído',excluded:'Não incluído',unknown:'Por confirmar'});
     const toggleBulkFields=()=>{
       targetCategory.parentElement.hidden=operation.value!=='category';
-      targetVat.parentElement.hidden=operation.value!=='vat';
     };
     operation.onchange=toggleBulkFields;toggleBulkFields();
     button('Aplicar ação',bulk,async()=>{
@@ -928,7 +951,6 @@ async function productsPage() {
       if(operation.value==='category' && !targetCategory.value) throw new Error('Selecione a categoria de destino.');
       if(!confirm('Aplicar a alteração a '+selected.size+' produto(s)?')) return;
       const changes={
-        vat:{vat_included:{included:true,excluded:false,unknown:null}[targetVat.value]},
         category:{category_id:targetCategory.value},featured:{featured:true},unfeatured:{featured:false}
       }[operation.value] || {status:operation.value};
       const updated=await query(db.from('cms_products').update(changes).in('id',[...selected]).select('id'));
@@ -944,11 +966,10 @@ async function productsPage() {
     const form=panel('Edição rápida',dialogContent);
     form.oninput=null;
     const mode=field(form,'Apresentação do preço',product.price_mode,'text',priceModes);
-    const price=field(form,'Preço (€)',product.price,'number');price.step='.01';price.min='0';
-    const promotion=field(form,'Preço promocional (€)',product.promotional_price,'number');promotion.step='.01';promotion.min='0';
+    const pricing=productPriceFields(form,product);
     const quantity=field(form,'Stock físico',product.stock_quantity,'number');quantity.min='0';quantity.step='1';
     submitButton(form,'Guardar',async()=>{
-      await change(product,{price_mode:mode.value,price:number(price),promotional_price:number(promotion),stock_quantity:number(quantity)},'Preço e stock atualizados.');
+      await change(product,{price_mode:mode.value,...pricing.values(),stock_quantity:number(quantity)},'Preço e stock atualizados.');
       dialog.close();
     });
   }
@@ -997,7 +1018,7 @@ async function productsPage() {
     const photo=initial?.src?.startsWith('/assets/')?initial.src:
       thumb && product.status==='published'?'/media/'+thumb:null;
     const model=catalogueCard({name:product.name,slug:product.slug,images:cover?[cover]:product.data.images,
-      shortDescription:product.data.shortDescription,price:{mode:product.price_mode,amount:product.price_mode==='promotion'?product.promotional_price:product.price}},
+      shortDescription:product.data.shortDescription,price:{mode:product.price_mode,amount:productGrossPrice(product)}},
       {imagePath:photo,categoryName:categoryNames[product.category_id]});
     const picture=element('img',null,block);picture.className='stock-card-image';picture.alt=model.alt;picture.loading='lazy';picture.src=model.image;
     picture.addEventListener('error',()=>{picture.src='/assets/site/product-fallback.svg';},{once:true});
@@ -1247,9 +1268,8 @@ async function productEditor(source,categories,definitions,duplicate) {
   const pricing=group(form,'Preços e margens');
   pricing.classList.add('editor-field-grid');
   const mode=field(pricing,'Apresentação do preço',initial.price_mode || 'request','text',priceModes);
-  const price=field(pricing,'Preço (€)',initial.price,'number'); price.step='.01';price.min='0';
-  const promotion=field(pricing,'Preço promocional (€)',initial.promotional_price,'number');promotion.step='.01';promotion.min='0';
-  const vat=field(pricing,'IVA',String(initial.vat_included ?? ''),'text',{'':'Por confirmar',true:'Incluído',false:'Não incluído'});
+  const priceFields=productPriceFields(pricing,initial);
+  const {price,promotion}=priceFields;
   const inventory=group(form,'Inventário');inventory.classList.add('editor-field-grid');
   const stock=field(inventory,'Quantidade em stock',duplicate?'':initial.stock_quantity,'number');stock.min='0';
   const operation=source&&!duplicate?await query(db.from('cms_product_operations').select('unit_cost').eq('product_id',source.id).maybeSingle()):null;
@@ -1258,11 +1278,11 @@ async function productEditor(source,categories,definitions,duplicate) {
   const margin=element('output',null,pricing);
   const updateMargin=()=>{
     const unitPrice=number(mode.value==='promotion'?promotion:price),cost=number(purchaseCost);
-    margin.textContent=vat.value!=='false' || cost==null || unitPrice==null || !['fixed','from','promotion'].includes(mode.value)?
+    margin.textContent=cost==null || unitPrice==null || !['fixed','from','promotion'].includes(mode.value)?
       'Margem disponível com preço e custo sem IVA.' :
       'Margem unitária estimada sem IVA: '+euro.format(unitPrice-cost);
   };
-  for(const control of [mode,price,promotion,purchaseCost,vat])control.addEventListener('input',updateMargin);
+  for(const control of [mode,price,promotion,purchaseCost])control.addEventListener('input',updateMargin);
   updateMargin();
   const media=group(form,'Fotografias e vídeo');
   const images=await imageEditor(media,data.images || []);
@@ -1317,8 +1337,8 @@ async function productEditor(source,categories,definitions,duplicate) {
       }
     }
     return {id:source&&!duplicate?source.id:currentSlug,slug:currentSlug,name:text(name),category_id:category.value,model:text(model)||null,
-      sku:text(sku)||null,status:publication.value,price_mode:mode.value,price:number(price),promotional_price:number(promotion),
-      vat_included:vat.value===''?null:vat.value==='true',stock_quantity:number(stock),availability:text(availability)||null,
+      sku:text(sku)||null,status:publication.value,price_mode:mode.value,...priceFields.values(),
+      stock_quantity:number(stock),availability:text(availability)||null,
       featured:featured.checked,display_order:number(order)||0,data:{...data,brand:text(brand),manufacturer:text(manufacturer),
         shortDescription:text(summary),description:text(description),specs,variants:variants(),colours:text(colours).split(',').map(colour=>colour.trim()).filter(Boolean),images:images(),videoUrl:text(video),warranty:text(warranty),
         financing:text(finance),deliveryInfo:text(deliveryInfo),keyFeatures:text(benefits).split('\n').map(line=>line.trim()).filter(Boolean),
@@ -1776,7 +1796,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   const due=field(controls,'Seguimento até hoje',initialDue,'checkbox');
   const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros de referência',advanced);
   const filters=element('div',null,advanced);filters.className='list-controls';
-  const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users'):[],list('cms_products','name'),
+  const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users','user_id'):[],list('cms_products','name'),
     list('cms_categories','name'),list('cms_campaigns','name')]);
   const selections=items=>({'':'Todos',...Object.fromEntries(items.map(item=>[item.id,item.name]))});
   const refCode=field(filters,'Código de referência',typeof initialCode==='string'?initialCode:'');
@@ -1854,7 +1874,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   async function edit(id) {
     const [item,users,activity,campaigns,attribution]=await Promise.all([
       query(db.from('cms_enquiries').select().eq('id',id).single()),
-      canManage()?list('cms_users'):[],
+      canManage()?list('cms_users','user_id'):[],
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
       canManage()?query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500)):[],
       db.rpc('cms_lead_referral',{p_id:id})
@@ -2010,21 +2030,22 @@ async function leadProposal(lead,products,back) {
   vehicle.required=true;
   const quantity=field(form,'Quantidade',1,'number');quantity.required=true;quantity.min='1';quantity.max='1000';quantity.step='1';
   const unit=field(form,'Preço por unidade sem IVA (€)','','number');unit.required=true;unit.min='0';unit.step='.01';
-  const tax=field(form,'Taxa de IVA (%)','','number');tax.required=true;tax.min='0';tax.max='100';tax.step='.01';
+  const tax=field(form,'Taxa de IVA (%)',VAT_RATE,'number');tax.readOnly=true;
   const until=field(form,'Válida até','','date');until.required=true;until.min=todayInLisbon();
   const terms=field(form,'Condições para o cliente','','textarea');terms.maxLength=3000;
   const total=element('output',null,form);total.setAttribute('aria-live','polite');
   const update=()=>{
-    const values=[number(quantity),number(unit),number(tax)];
-    total.textContent=values.some(value=>value==null)?'Indique o preço e a taxa de IVA.':
-      'Total estimado com IVA · '+euro.format(values[0]*values[1]*(1+values[2]/100));
+    const count=number(quantity),price=number(unit);
+    total.textContent=count==null || price==null?'Indique o preço unitário sem IVA.':
+      'Total com IVA ('+VAT_RATE+'%) · '+euro.format(withVat(count*price));
   };
-  for(const input of [quantity,unit,tax])input.addEventListener('input',update);
-  update();
+  const updateProduct=()=>{unit.value=productNetPrice(products.find(item=>item.id===vehicle.value)) ?? '';update();};
+  for(const input of [quantity,unit])input.addEventListener('input',update);
+  vehicle.onchange=updateProduct;updateProduct();
   const id=crypto.randomUUID();
   submitButton(form,'Guardar proposta',async()=>{
     const proposalId=await query(db.rpc('cms_make_lead_proposal',{p_id:id,p_lead:lead.id,p_product:vehicle.value,
-      p_quantity:number(quantity),p_unit_net:number(unit),p_vat_rate:number(tax),p_valid_until:until.value,p_terms:text(terms)}));
+      p_quantity:number(quantity),p_unit_net:number(unit),p_vat_rate:VAT_RATE,p_valid_until:until.value,p_terms:text(terms)}));
     const saved=await query(db.from('cms_lead_proposals').select().eq('id',proposalId).single());
     done('Proposta guardada.');
     showProposal(saved,back);

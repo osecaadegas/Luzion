@@ -18,6 +18,8 @@ test('container freight and unit charges are allocated to vehicles even when the
   assert.deepEqual(result.container,{total:60,perVehicle:30});
   assert.equal(orderTotals(vehicles,order,parts).total,480);
   assert.equal(result.landed,290);
+  assert.equal(result.vat,66.70);
+  assert.equal(result.landedWithVat,356.70);
   assert.equal(result.perVehicle,95);
   assert.equal(result.profit,510);
   assert.equal(landedCosts([],order,parts).perVehicle,null);

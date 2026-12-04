@@ -1,5 +1,5 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
-import { downloadFile,formatDay,lisbonDateTime,loadLibrary,readPreference,writePreference } from './admin.ui.mjs';
+import { downloadFile,formatDay,lisbonDateTime,loadLibrary,readPreference,writePreference,VAT_RATE,vatAmount,withVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
 import { inventoryWorkbook } from './admin.procurement-xlsx.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 
@@ -25,7 +25,7 @@ export function createCommerce(ui) {
     slugify,validatedSlug,downloadCsv,memberId,openOrder}=ui;
   const select=(table,columns)=>db.from(table).select(columns);
   const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
-  const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status').order('name').limit(1000));
+  const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status,price_mode,price,promotional_price,vat_included').order('name').limit(1000));
   const configurations=()=>query(select('cms_vehicle_configurations','id,product_id,exterior,interior,stock_quantity').order('exterior').order('interior'));
   const campaignOptions=(includeArchived=true)=>query((includeArchived?select('cms_campaigns','id,name'):
     select('cms_campaigns','id,name').eq('archived',false)).order('name').limit(500));
@@ -67,12 +67,13 @@ export function createCommerce(ui) {
   async function inventory() {
     heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
     const [products,settings,reservations,combinations]=await Promise.all([
-      query(select('cms_products','id,slug,name,sku,stock_quantity,status,data,price,price_mode,promotional_price').order('name').limit(1000)),
+      query(select('cms_products','id,slug,name,sku,stock_quantity,status,data,price,price_mode,promotional_price,vat_included').order('name').limit(1000)),
       query(select('cms_product_operations','*')),
       query(select('cms_reservations','id,product_id,configuration_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false})),
       configurations()
     ]);
     const stockDate=new Date();
+    const productsById=new Map(products.map(product=>[product.id,product]));
     const metadata=new Map(settings.map(x=>[x.product_id,x]));
     const reserved=new Map();
     const byCombination=new Map();
@@ -96,7 +97,7 @@ export function createCommerce(ui) {
       done('Folha de inventário pronta. Abra o ficheiro no Excel para imprimir.');
     });
     const summary=section('Stock por produto');
-    const table=makeTable(['Produto','Stock','Preço de venda','Custo unitário','Configurações','Ações'],summary,'inventory');
+    const table=makeTable(['Produto','Stock','Venda com IVA','Custo unitário sem IVA','Configurações','Ações'],summary,'inventory');
     function filteredStock() {
       const visible=[];
       const term=search.value.trim().toLocaleLowerCase('pt-PT');
@@ -119,7 +120,7 @@ export function createCommerce(ui) {
       table.replaceChildren();
       for(const {product,held,available,low} of filteredStock()) {
         const variants=combinations.filter(item=>item.product_id===product.id);
-        const tr=row(table,[null,null,product.price_mode==='promotion'?amount(product.promotional_price):amount(product.price),
+        const tr=row(table,[null,null,amount(productGrossPrice(product)),
           amount(metadata.get(product.id)?.unit_cost),null,null]);
         const identity=element('div',null,tr.cells[0]);identity.className='product-identity';
         const cover=studioCover(product,product.data.images?.[0]) || product.data.images?.[0];
@@ -172,12 +173,12 @@ export function createCommerce(ui) {
           selected.clear();done(updated+' localização(ões) atualizada(s).');await loadUnits();
         });
         const updateSelection=()=>{selection.textContent=selected.size+' selecionadas';save.disabled=!selected.size;};
-        const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda','Encomenda'],unitRows);
+        const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda com IVA','Encomenda'],unitRows);
         for(const item of items) {
           const tr=row(body,[null,[item.model || item.name,item.colour,item.interior,item.configuration].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
             item.storage_location || '—',formatDay(item.received_at),item.supplier || '—',
             item.unit_price==null?'—':new Intl.NumberFormat('pt-PT',{style:'currency',currency:item.currency}).format(item.unit_price),
-            amount(item.price_mode==='promotion'?item.promotional_price:item.price)]);
+            amount(productGrossPrice(productsById.get(item.product_id) || item))]);
           const check=field(tr.cells[0],item.serial,selected.has(item.serial),'checkbox');
           check.onchange=()=>{
             if(check.checked)selected.add(item.serial);else selected.delete(item.serial);
@@ -428,15 +429,17 @@ export function createCommerce(ui) {
       const quantity=pricedField(form,'Quantidade',1,'1');quantity.required=true;quantity.min='1';
       const price=pricedField(form,'Preço unitário sem IVA (€)');price.required=true;
       const discount=pricedField(form,'Desconto total sem IVA (€)',0);
-      const vat=pricedField(form,'Taxa de IVA (%)');vat.required=true;vat.max='100';
+      const vat=pricedField(form,'Taxa de IVA (%)',VAT_RATE);vat.readOnly=true;
       const cost=pricedField(form,'Custo de compra unitário sem IVA (€)');
       element('small','Deixe vazio para usar o custo interno guardado no Inventário.',form);
       const additional=pricedField(form,'Custos adicionais da venda (€)',0);
       const payment=field(form,'Estado do pagamento','pending','text',payments);
       const total=element('p',null,form);total.setAttribute('role','status');
       function updateTotal() {
-        const revenue=(number(price) ?? 0)*(number(quantity) ?? 0)-(number(discount) ?? 0);
-        total.textContent='Receita líquida '+amount(revenue)+' · Total com IVA '+amount(revenue*(1+(number(vat) ?? 0)/100));
+        const unit=number(price),units=number(quantity);
+        const revenue=unit==null || units==null?null:unit*units-(number(discount) ?? 0);
+        total.textContent=revenue==null?'Indique o preço unitário sem IVA.':revenue<0?'O desconto ultrapassa o subtotal da venda.':
+          'Receita sem IVA '+amount(revenue)+' · IVA '+amount(vatAmount(revenue))+' · Total com IVA '+amount(withVat(revenue));
       }
       function updateReservations() {
         reservation.replaceChildren();
@@ -456,7 +459,11 @@ export function createCommerce(ui) {
         combination.parentElement.hidden=!variants.length;
         combination.disabled=false;
       }
-      product.onchange=updateReservations;
+      const updateProduct=()=>{
+        price.value=productNetPrice(products.find(item=>item.id===product.value)) ?? '';
+        updateReservations();updateTotal();
+      };
+      product.onchange=updateProduct;
       reservation.onchange=()=>{
         const chosen=reservations.find(item=>item.id===reservation.value);
         combination.disabled=Boolean(chosen);
@@ -465,14 +472,14 @@ export function createCommerce(ui) {
           quantity.value=chosen.quantity;if(chosen.lead_id) lead.value=chosen.lead_id;updateTotal();
         }
       };
-      for(const field of [quantity,price,discount,vat]) field.addEventListener('input',updateTotal);
-      updateReservations();updateTotal();
+      for(const field of [quantity,price,discount]) field.addEventListener('input',updateTotal);
+      updateProduct();
       const id=crypto.randomUUID();
       submitButton(form,'Confirmar venda',async()=>{
         if(!confirm('Registar a venda e abater as unidades ao stock?')) return;
         await query(db.rpc('cms_register_configured_sale',{p_id:id,p_product:product.value,p_lead:lead.value || null,p_campaign:campaign.value || null,
           p_reservation:reservation.value || null,p_sold_on:sold.value,p_quantity:number(quantity),p_unit_price:number(price),
-          p_discount:number(discount) ?? 0,p_vat:number(vat),p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
+          p_discount:number(discount) ?? 0,p_vat:VAT_RATE,p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
           p_salesperson:seller.value || null,p_configuration:combination.value || null}));
         done('Venda registada.');
         await sales();

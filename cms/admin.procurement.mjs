@@ -1,5 +1,5 @@
 import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
-import { downloadFile as download,lisbonDateTime,loadLibrary } from './admin.ui.mjs';
+import { downloadFile as download,lisbonDateTime,loadLibrary,VAT_RATE,withVat } from './admin.ui.mjs';
 
 const bucket='luzion-procurement';
 const imageTypes=['image/jpeg','image/png'];
@@ -37,7 +37,7 @@ const presets=[
   ['orders','Encomendas'],['new','Criar encomenda'],['shipments','Expedições'],['cost','Custos'],['imports','Importar / exportar'],['settings','Definições']
 ];
 const costLabels={insurance:'Seguro',duties:'Direitos aduaneiros',taxes:'Impostos não recuperáveis',
-  homologation_cost:'Homologação',recoverable_vat:'IVA recuperável'};
+  homologation_cost:'Homologação',recoverable_vat:'IVA recuperável apurado'};
 const attachmentKinds={invoice:'Fatura',packing:'Lista de embalagem',shipping:'Documento de transporte',
   payment:'Comprovativo de pagamento',quotation:'Cotação',other:'Outro'};
 
@@ -144,6 +144,11 @@ export function createProcurement(ui) {
   }
   function numeric(parent,label,value,min=0,step='.01') {
     const input=field(parent,label,value,'number');input.min=min;input.step=step;return input;
+  }
+  function showRetailVat(input) {
+    const preview=element('small',null,input.parentElement);preview.setAttribute('role','status');
+    const update=()=>{preview.textContent='Com IVA ('+VAT_RATE+'%): '+money(withVat(number(input)),'EUR');};
+    input.addEventListener('input',update);update();
   }
   function table(parent,headers,rows,emptyMessage='Sem registos para apresentar.') {
     if(!rows.length){empty(emptyMessage,parent);return null;}
@@ -289,6 +294,7 @@ export function createProcurement(ui) {
     const category=field(form,'Categoria',item?.category);category.required=true;category.maxLength=100;
     const price=numeric(form,'Preço de compra',item?.price);
     const retail=numeric(form,'Preço recomendado (EUR, sem IVA)',item?.retail_price);
+    showRetailVat(retail);
     const products=await list(()=>db.from('cms_products').select('id,name').order('name').order('id'));
     const product=field(form,'Produto ligado ao inventário',item?.product_id,'text',choices(products,value=>value.name,'Sem ligação'));
     const stage=field(form,'Estado de produção',item?.production_status||'available','text',{available:'Disponível',planned:'Planeado',discontinued:'Descontinuado'});
@@ -488,6 +494,7 @@ export function createProcurement(ui) {
           'Pneus','Suspensão','Travões','Interior','Carregadores','Acessórios'])element('option',null,categories).value=label;
         const cost=numeric(form,'Preço de compra',item?.price);
         const retail=numeric(form,'Preço de venda (EUR, sem IVA)',item?.retail_price);
+        showRetailVat(retail);
         const stock=numeric(form,'Stock',item?.stock ?? 0,0,'1');
         const minimum=numeric(form,'Stock mínimo',item?.minimum_stock ?? 0,0,'1');
         const days=numeric(form,'Prazo estimado em dias',item?.lead_days,0,'1');
@@ -856,6 +863,7 @@ export function createProcurement(ui) {
     allocation.dataset.containerAllocation='';
     const otherCosts=costGroup('Outros valores da encomenda em euros');
     const costFields=Object.fromEntries(Object.entries(costLabels).map(([key,label])=>[key,numeric(otherCosts,label+' — total (EUR)',saved?.[key] ?? 0)]));
+    const taxPreview=element('output',null,otherCosts.parentElement);taxPreview.className='proc-container-allocation';
     const currencyCode=()=>trim(currency).toUpperCase();
     let rateCurrency=currencyCode();
     function updateCurrencyLabels() {
@@ -954,13 +962,19 @@ export function createProcurement(ui) {
         transport.perVehicle==null?'Indique a meta de veículos ou configure as quantidades para calcular a divisão do contentor.':
           (totals.units?'Contentor por veículo':'Estimativa pela meta')+' · '+money(transport.total,'EUR')+' ÷ '+planned+
           (planned===1?' veículo':' veículos')+' = '+money(transport.perVehicle,'EUR')+' por veículo';
+      taxPreview.textContent=totals.units || parts.length?
+        'Custo sem IVA: '+money(analysis.landed,'EUR')+' · IVA estimado ('+VAT_RATE+'%): '+money(analysis.vat,'EUR')+
+          ' · Custo com IVA: '+money(analysis.landedWithVat,'EUR'):
+        'Adicione material para calcular o custo e o IVA estimado ('+VAT_RATE+'%).';
       summaryData.replaceChildren();
       for(const [label,value] of [['Meta',target.value || '0'],['Selecionadas',totals.units],['Em falta',Math.max(0,totals.remaining)],
         ['Modelos',totals.models],['Linhas com unidades',totals.configurations],['Subtotal com preço',money(totals.subtotal,denom)],
         ['Desconto',money(formValues.discount || 0,denom)],['Transporte faturado',money(formValues.shipping,denom)],['Despesas faturadas',money(formValues.expenses || 0,denom)],
-        ['Total fornecedor',money(totals.total,denom)],['Custo em armazém',money(analysis.landed,'EUR')],
+        ['Total fornecedor',money(totals.total,denom)],['Custo em armazém sem IVA',money(analysis.landed,'EUR')],
+        ['IVA estimado ('+VAT_RATE+'%)',money(analysis.vat,'EUR')],['Custo com IVA estimado',money(analysis.landedWithVat,'EUR')],
         ['Contentor por veículo',money(analysis.container.perVehicle,'EUR')],
-        ['Custo médio por veículo',money(analysis.perVehicle,'EUR')],['Venda recomendada',money(analysis.sales,'EUR')],
+        ['Custo médio por veículo sem IVA',money(analysis.perVehicle,'EUR')],['Custo médio por veículo com IVA',money(analysis.perVehicleWithVat,'EUR')],
+        ['Venda recomendada com IVA',money(analysis.salesWithVat,'EUR')],
         ['Lucro bruto estimado',money(analysis.profit,'EUR')],['Margem bruta',analysis.margin==null?'Por confirmar':
           new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1}).format(analysis.margin)]]) {
         element('dt',label,summaryData);element('dd',value,summaryData);
@@ -1540,7 +1554,10 @@ export function createProcurement(ui) {
     if(totals.absent || order.shipping==null)element('p','Preços ou transporte por confirmar. Pode exportar a encomenda para pedir cotação.',summary);
     if(order.instructions)element('p',order.instructions,summary);
     if(order.internal_notes)element('p','Notas internas: '+order.internal_notes,summary);
-    element('p','Custo em armazém: '+money(analysis.landed,'EUR')+' · Em dívida: '+money(analysis.outstanding,order.currency),summary);
+    element('p','Custo sem IVA: '+money(analysis.landed,'EUR')+' · IVA estimado ('+VAT_RATE+'%): '+money(analysis.vat,'EUR')+
+      ' · Custo com IVA: '+money(analysis.landedWithVat,'EUR'),summary);
+    element('p','Em dívida ao fornecedor: '+money(analysis.outstanding,order.currency),summary);
+    if(Number(order.recoverable_vat)>0)element('p','IVA recuperável registado: '+money(order.recoverable_vat,'EUR'),summary);
     if(analysis.container.perVehicle!=null)element('p','Contentor: '+money(analysis.container.total,'EUR')+' ÷ '+totals.units+
       (totals.units===1?' veículo':' veículos')+' = '+money(analysis.container.perVehicle,'EUR')+' por veículo',summary);
     if(Number(order.per_vehicle_cost_eur)>0)element('p','Encargos unitários: '+money(order.per_vehicle_cost_eur,'EUR')+' por veículo',summary);
@@ -1689,9 +1706,10 @@ export function createProcurement(ui) {
       try {
         const rows=(await orderCostRows({from:from.value,to:to.value,supplier:supplier.value})).filter(({order})=>order.status!=='cancelled');
         output.replaceChildren();
-        const body=table(output,['Encomenda','Estado','Fornecedor','Total fornecedor','Saldo','Custo em armazém','Custo por veículo','Venda recomendada','Lucro estimado','Margem','Ações'],
+        const body=table(output,['Encomenda','Estado','Fornecedor','Total fornecedor','Saldo','Custo sem IVA','IVA estimado','Custo com IVA','Custo líquido por veículo','Venda c/ IVA','Lucro estimado','Margem','Ações'],
           rows.map(({order,totals,analysis})=>[order.number,states[order.status],order.supplier_snapshot.name,money(totals.total,order.currency),money(analysis.outstanding,order.currency),
-            money(analysis.landed,'EUR'),money(analysis.perVehicle,'EUR'),money(analysis.sales,'EUR'),money(analysis.profit,'EUR'),
+            money(analysis.landed,'EUR'),money(analysis.vat,'EUR'),money(analysis.landedWithVat,'EUR'),money(analysis.perVehicle,'EUR'),
+            money(analysis.salesWithVat,'EUR'),money(analysis.profit,'EUR'),
             analysis.margin==null?'—':new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1}).format(analysis.margin)]));
         Array.from(body?.rows || []).forEach((row,index)=>button('Abrir',element('td',null,row),()=>orderDetails(rows[index].order.id)));
       }catch(error){output.textContent='Não foi possível carregar os custos.';throw error;}

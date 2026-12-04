@@ -1,3 +1,5 @@
+import { vatAmount,withVat } from './admin.ui.mjs';
+
 export const initialReferences = ['30','29','28','27','26','2','9','5','7','6'];
 export const optionLabels = {
   interior:'Interior',wheels:'Wheels',roof:'Roof',hood:'Front hood',mirrors:'Mirrors',equipment:'Optional equipment'
@@ -156,7 +158,9 @@ export function landedCosts(lines,order,parts=[]) {
   const directVehicleCosts=(container.total ?? 0)+vehicleCharges;
   const vehicleCosts=landed==null?null:subtotal?(landed-directVehicleCosts)*(subtotal-standalone)/subtotal+directVehicleCosts:landed;
   const profit=sales==null || landed==null?null:sales-landed;
-  return {landed,container,perVehicle:units && vehicleCosts!=null?vehicleCosts/units:null,sales,profit,
+  const perVehicle=units && vehicleCosts!=null?vehicleCosts/units:null;
+  return {landed,container,perVehicle,sales,profit,vat:vatAmount(landed),landedWithVat:withVat(landed),
+    perVehicleWithVat:withVat(perVehicle),salesWithVat:withVat(sales),
     margin:profit!=null && sales>0?profit/sales:null,
     outstanding:total==null?null:Math.max(0,total-Number(order.paid || 0))};
 }

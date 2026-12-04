@@ -22,7 +22,7 @@ function authFixture() {
   const order={id:'order',number:'LUZ-PO-001',supplier_id:'factory',supplier_snapshot:{name:'Fornecedor Alfa'},status:'shipped',
     order_date:'2026-12-04',version:1,target:2,paid:0,currency:'EUR',cms_purchase_order_items:[{quantity:2}]};
   const draft={...order,id:'draft',number:'LUZ-PO-002',status:'draft',cms_purchase_order_items:[]};
-  const items={cms_users:{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'},
+  const items={cms_users:[{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'}],
     cms_products:[product],cms_categories:[{id:'vehicles',name:'Veículos'}],
     cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
     cms_supplier_models:[
@@ -49,22 +49,22 @@ function authFixture() {
     storage:{from:()=>({})},
     auth,
     from(table){
-      let records=items[table] || [], single=false;
+      let records=items[table] || [], single=false, error=null;
       const builder={
         select(_columns,options){if(options?.head)records={head:true};return this;},
         eq(key,value){
           if(Array.isArray(records) && records.some(record=>key in record))records=records.filter(record=>record[key]===value);
-          else if(table==='cms_users' && key==='user_id' && value!==records.user_id)records=[];
           return this;
         },
-        order(){return this;},lte(){return this;},
+        order(column){if(table==='cms_users' && column==='id')error={message:'column cms_users.id does not exist'};return this;},lte(){return this;},
+        update(values){if(table==='cms_products'){window.updatedPrice=values;Object.assign(product,values);}return this;},
         is(key,value){if(table==='cms_purchase_orders' && value===null)records=records.filter(record=>record[key]==null);return this;},
         not(key,operation,value){if(table==='cms_purchase_orders' && operation==='is' && value===null)records=records.filter(record=>record[key]!=null);return this;},
         limit(){return this;},range(){return this;},in(){return this;},
         ilike(key,value){if(Array.isArray(records))records=records.filter(record=>String(record[key]).toLowerCase().includes(value.slice(1,-1).toLowerCase()));return this;},
         maybeSingle(){single=true;return this;},
         single(){single=true;return this;},
-        then(resolve){resolve({data:single && Array.isArray(records)?records[0] || null:records,error:null,count:0});}
+        then(resolve){resolve({data:single && Array.isArray(records)?records[0] || null:records,error,count:0});}
       };
       return builder;
     },
@@ -189,6 +189,27 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     assert.equal(await run('document.querySelector("#auth-screen").hidden'),true);
     assert.equal(await run('document.querySelector("#navigation button[aria-current=page]").dataset.area'),'Visão geral');
+    await click('[data-area="Contactos comerciais"]');
+    await waitFor('document.querySelector("#main").textContent.includes("Sem contactos para os filtros atuais.")');
+    await click('[data-area=Produtos]');
+    await waitFor('Boolean(document.querySelector("#main .card-menu"))');
+    await click('#main .card-menu summary');
+    await run('[...document.querySelectorAll("#main .card-menu button")].find(button=>button.textContent==="Preço e stock").click()');
+    await waitFor('document.querySelector("#admin-dialog").open');
+    await click('#admin-dialog button[type=submit]');
+    await waitFor('!document.querySelector("#admin-dialog").open');
+    assert.equal(await run('window.updatedPrice.price'),1000);
+    assert.equal(await run('window.updatedPrice.vat_included'),null);
+    await click('#main .card-menu summary');
+    await run('[...document.querySelectorAll("#main .card-menu button")].find(button=>button.textContent==="Preço e stock").click()');
+    await value('#admin-dialog input[type=number]','1000');
+    await waitFor('Array.from(document.querySelectorAll("#admin-dialog [role=status]")).some(item=>item.textContent.includes("1230,00"))');
+    await click('#admin-dialog button[type=submit]');
+    await waitFor('!document.querySelector("#admin-dialog").open');
+    assert.equal(await run('window.updatedPrice.price'),1230);
+    assert.equal(await run('window.updatedPrice.vat_included'),true);
+    await click('[data-area="Visão geral"]');
+    await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     await click('#sidebar-toggle');
     assert.equal(await run('document.documentElement.dataset.sidebar'),'collapsed');
     await click('#theme-toggle');
