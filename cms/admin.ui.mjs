@@ -50,3 +50,27 @@ export function writePreference(key,value) {
 export const lisbonDate=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',dateStyle:'medium'});
 export const lisbonDateTime=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',dateStyle:'medium',timeStyle:'short'});
 export const formatDay=value=>value?lisbonDate.format(new Date(value.length===10?value+'T12:00:00Z':value)):'—';
+
+const libraries=new Map();
+export function loadLibrary(name,global) {
+  if(window[global])return Promise.resolve(window[global]);
+  if(!libraries.has(name)) libraries.set(name,new Promise((resolve,reject)=>{
+    const script=document.createElement('script');
+    script.src='/admin/'+name;
+    script.onload=()=>window[global]?resolve(window[global]):reject(Error('Biblioteca Excel indisponível.'));
+    script.onerror=()=>reject(Error('Não foi possível carregar a biblioteca Excel.'));
+    document.head.append(script);
+  }).catch(error=>{libraries.delete(name);throw error;}));
+  return libraries.get(name);
+}
+
+export function downloadFile(blob,name) {
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}

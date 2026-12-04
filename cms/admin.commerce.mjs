@@ -1,5 +1,6 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
-import { formatDay,readPreference,writePreference } from './admin.ui.mjs';
+import { downloadFile,formatDay,lisbonDateTime,loadLibrary,readPreference,writePreference } from './admin.ui.mjs';
+import { inventoryWorkbook } from './admin.procurement-xlsx.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 
 const money=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
@@ -66,11 +67,12 @@ export function createCommerce(ui) {
   async function inventory() {
     heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
     const [products,settings,reservations,combinations]=await Promise.all([
-      query(select('cms_products','id,slug,name,stock_quantity,status,data,price,price_mode,promotional_price').order('name').limit(1000)),
+      query(select('cms_products','id,slug,name,sku,stock_quantity,status,data,price,price_mode,promotional_price').order('name').limit(1000)),
       query(select('cms_product_operations','*')),
       query(select('cms_reservations','id,product_id,configuration_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false})),
       configurations()
     ]);
+    const stockDate=new Date();
     const metadata=new Map(settings.map(x=>[x.product_id,x]));
     const reserved=new Map();
     const byCombination=new Map();
@@ -84,10 +86,20 @@ export function createCommerce(ui) {
     const showInactive=field(filters,'Incluir produtos sem publicação e sem stock',false,'checkbox');
     const stockFilter=field(filters,'Disponibilidade',readPreference('stock-view') || '','text',
       {'':'Todas',available:'Disponível',reserved:'Com reservas',unavailable:'Indisponível',unknown:'Por confirmar'});
+    button('Descarregar folha Excel para impressão',filters,async()=>{
+      const visible=filteredStock();
+      if(!visible.length)throw Error('Sem produtos para exportar. Altere os filtros e tente novamente.');
+      const excel=await loadLibrary('procurement-excel.js','ExcelJS');
+      const book=inventoryWorkbook(excel,visible.map(({product})=>product),lisbonDateTime.format(stockDate));
+      const file=new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      downloadFile(file,'Luzion_Inventario_'+day.format(stockDate)+'.xlsx');
+      done('Folha de inventário pronta. Abra o ficheiro no Excel para imprimir.');
+    });
     const summary=section('Stock por produto');
     const table=makeTable(['Produto','Stock','Preço de venda','Custo unitário','Configurações','Ações'],summary,'inventory');
-    function render() {
-      table.replaceChildren();
+    function filteredStock() {
+      const visible=[];
+      const term=search.value.trim().toLocaleLowerCase('pt-PT');
       for(const product of products) {
         const held=reserved.get(product.id) ?? 0;
         const available=product.stock_quantity==null?null:product.stock_quantity-held;
@@ -98,7 +110,14 @@ export function createCommerce(ui) {
         })[stockFilter.value];
         if(!matches)continue;
         if(!showInactive.checked && product.status!=='published' && !held && !product.stock_quantity) continue;
-        if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(search.value.trim().toLocaleLowerCase('pt-PT'))) continue;
+        if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(term)) continue;
+        visible.push({product,held,available,low});
+      }
+      return visible;
+    }
+    function render() {
+      table.replaceChildren();
+      for(const {product,held,available,low} of filteredStock()) {
         const variants=combinations.filter(item=>item.product_id===product.id);
         const tr=row(table,[null,null,product.price_mode==='promotion'?amount(product.promotional_price):amount(product.price),
           amount(metadata.get(product.id)?.unit_cost),null,null]);

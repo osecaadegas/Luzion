@@ -1,4 +1,5 @@
 import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
+import { downloadFile as download,loadLibrary } from './admin.ui.mjs';
 
 const bucket='luzion-procurement';
 const imageTypes=['image/jpeg','image/png'];
@@ -31,19 +32,6 @@ const costLabels={insurance:'Seguro',duties:'Direitos aduaneiros',taxes:'Imposto
   homologation_cost:'Homologação',recoverable_vat:'IVA recuperável'};
 const attachmentKinds={invoice:'Fatura',packing:'Lista de embalagem',shipping:'Documento de transporte',
   payment:'Comprovativo de pagamento',quotation:'Cotação',other:'Outro'};
-
-const libraries=new Map();
-function loadLibrary(name,global) {
-  if(window[global])return Promise.resolve(window[global]);
-  if(!libraries.has(name)) libraries.set(name,new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src='/admin/'+name;
-    script.onload=()=>window[global]?resolve(window[global]):reject(Error('Biblioteca Excel indisponível.'));
-    script.onerror=()=>reject(Error('Não foi possível carregar a biblioteca Excel.'));
-    document.head.append(script);
-  }).catch(error=>{libraries.delete(name);throw error;}));
-  return libraries.get(name);
-}
 
 export function createProcurement(ui) {
   const {db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,requireClean,onSection}=ui;
@@ -145,11 +133,6 @@ export function createProcurement(ui) {
       if(error)throw error;
       download(data,file.name);
     });
-  }
-  function download(blob,name) {
-    const url=URL.createObjectURL(blob);
-    const link=element('a',null,document.body);link.href=url;link.download=name;
-    link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
   }
   function numeric(parent,label,value,min=0,step='.01') {
     const input=field(parent,label,value,'number');input.min=min;input.step=step;return input;

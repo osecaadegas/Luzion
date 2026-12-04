@@ -150,6 +150,47 @@ export function landedCosts(lines,order,parts=[]) {
 
 const colours = {blue:'082746',accent:'2B77B8',light:'EDF4FC',white:'FFFFFF',ink:'12314C'};
 const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+argb}});
+
+export function inventoryWorkbook(Excel,products,stockDate) {
+  const book=new Excel.Workbook();
+  book.creator='Luzion';
+  const sheet=book.addWorksheet('Inventário',{
+    views:[{state:'frozen',ySplit:5,showGridLines:false}],
+    pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'5:5'},
+    headerFooter:{oddFooter:'&LInventário Luzion&RPágina &P de &N'}
+  });
+  sheet.columns=[42,20,17,18,40].map(width=>({width}));
+  sheet.mergeCells('A1:E1');
+  sheet.getCell('A1').value='Luzion | Folha de contagem de inventário';
+  sheet.getCell('A1').font={name:'Calibri',size:16,bold:true,color:{argb:'FF'+colours.blue}};
+  sheet.getRow(1).height=27;
+  sheet.mergeCells('A2:E2');
+  sheet.getCell('A2').value='Stock registado em '+stockDate+' (hora de Lisboa). Inclui unidades reservadas.';
+  sheet.mergeCells('A3:B3');
+  sheet.getCell('A3').value='Responsável: ___________________________________';
+  sheet.mergeCells('C3:E3');
+  sheet.getCell('C3').value='Data e local da contagem: ________________________________________';
+  sheet.getRow(3).height=23;
+  sheet.getRow(5).values=['Produto','Referência','Stock registado','Quantidade contada','Observações'];
+  sheet.getRow(5).height=24;
+  const edge={style:'thin',color:{argb:'FFBDC7D2'}};
+  for(const product of products) {
+    sheet.addRow([product.name,product.sku || null,product.stock_quantity ?? 'Por confirmar',null,null]).height=30;
+  }
+  for(let index=5;index<=sheet.rowCount;index++) {
+    const header=index===5;
+    for(let column=1;column<=5;column++) {
+      const cell=sheet.getCell(index,column);
+      cell.font={name:'Calibri',size:11,bold:header,color:{argb:'FF'+colours.ink}};
+      cell.alignment={vertical:'middle',horizontal:column===3 || column===4?'center':'left',wrapText:true};
+      cell.border={top:edge,left:edge,bottom:edge,right:edge};
+      if(header)cell.fill=fill(colours.light);
+    }
+  }
+  sheet.pageSetup.printArea='A1:E'+sheet.rowCount;
+  return book;
+}
+
 const terms=['interior','wheels','roof','hood','mirrors'];
 const labelColour=item=>item.colour_name_status==='suggested' && item.colour_name ? item.colour_name+' (suggested)' : item.colour_name || '';
 
