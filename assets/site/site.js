@@ -227,23 +227,29 @@ if (gallery) {
     const thumbnail = thumbnails[(index + thumbnails.length) % thumbnails.length];
     const selected = thumbnail?.querySelector('img');
     if (!selected || !mainImage) return;
-    mainImage.src = selected.src;
-    mainImage.alt = selected.alt;
-    mainImage.style.objectFit = selected.style.objectFit;
-    mainImage.style.objectPosition = selected.style.objectPosition;
-    if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+    if (!gallery.dataset.vehicleMounted) {
+      mainImage.src = selected.src;
+      mainImage.alt = selected.alt;
+      mainImage.style.objectFit = selected.style.objectFit;
+      mainImage.style.objectPosition = selected.style.objectPosition;
+      if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+    }
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
     if (position) position.textContent = `${Number(thumbnail.dataset.galleryIndex) + 1} de ${thumbnails.length} fotografias`;
     thumbnail.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    gallery.dispatchEvent(new CustomEvent('luzion:gallery-change', { detail:Number(thumbnail.dataset.galleryIndex) }));
   };
   thumbnails.forEach((button, index) => button.addEventListener('click', () => showImage(index)));
   gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') - 1));
   gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + 1));
   gallery.addEventListener('keydown', event => {
-    if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key) ||
+        !event.target.closest('[data-gallery-index], [data-gallery-previous], [data-gallery-next], [data-zoom]')) return;
     event.preventDefault();
     showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + (event.key === 'ArrowRight' ? 1 : -1));
   });
+  const config = gallery.querySelector('[data-vehicle-config]');
+  if (config) void import('./vehicle-configurator.mjs').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -264,6 +270,13 @@ if (form) {
   if (selectedType && [...type.options].some(option => option.value === selectedType)) type.value = selectedType;
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
+  if (selectedProduct && ['cor','interior','jantes'].some(key => params.has(key))) {
+    void import('./vehicle-configurations.mjs').then(({selectionSummary}) => {
+      const message = form.querySelector('#form-message');
+      const selection = selectionSummary(selectedProduct.slug, params);
+      if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;
+    });
+  }
   form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
   const updateContext = () => {
     const selected = publishedProducts.find(item => item.slug === product.value);

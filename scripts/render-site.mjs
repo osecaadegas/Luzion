@@ -5,6 +5,7 @@ import * as fallback from '../data/catalogue.mjs';
 import { business as defaultBusiness, mainRoutes as defaultRoutes } from '../data/site.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { catalogueCard } from '../assets/site/product-card.mjs';
+import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(await readFile(join(root, 'data/site-config.json'), 'utf8'));
@@ -230,8 +231,9 @@ function categoryPage(category, subcategory = null) {
 }
 
 function productGallery(product) {
-  const { images } = product;
-  return `<div class="product-gallery" data-product-gallery><button class="gallery-main" type="button" aria-label="Ampliar imagem de ${esc(product.name)}" data-zoom>${image(images[0].src, images[0].alt, '', true, images[0])}<span class="gallery-zoom-hint" aria-hidden="true">Ampliar imagem ↗</span></button>${images.length > 1 ? `<div class="gallery-toolbar"><span class="gallery-position" data-gallery-position aria-live="polite">1 de ${images.length} fotografias</span><div class="gallery-controls"><button type="button" data-gallery-previous aria-label="Fotografia anterior">←</button><button type="button" data-gallery-next aria-label="Fotografia seguinte">→</button></div></div><div class="gallery-thumbs" role="group" aria-label="Fotografias de ${esc(product.name)}">${images.map((item, i) => `<button type="button" data-gallery-index="${i}" aria-label="Ver fotografia ${i + 1} de ${images.length}" aria-pressed="${i === 0}">${image(item.src, item.alt, '', false, item)}</button>`).join('')}</div>` : ''}${product.mediaNote ? `<p class="product-media-note">${esc(product.mediaNote)}</p>` : ''}</div>`;
+  const images = vehicleGalleryImages(product);
+  const configurator = renderVehicleConfigurator(product, esc);
+  return `<div class="product-gallery${configurator ? ' product-gallery--configurable' : ''}" data-product-gallery><button class="gallery-main" type="button" aria-label="Ampliar imagem de ${esc(product.name)}" data-zoom>${image(images[0].src, images[0].alt, '', true, images[0])}<span class="gallery-zoom-hint" aria-hidden="true">Ampliar imagem ↗</span></button>${images.length > 1 ? `<div class="gallery-toolbar"><span class="gallery-position" data-gallery-position aria-live="polite">1 de ${images.length} fotografias</span><div class="gallery-controls"><button type="button" data-gallery-previous aria-label="Fotografia anterior">←</button><button type="button" data-gallery-next aria-label="Fotografia seguinte">→</button></div></div><div class="gallery-thumbs" role="group" aria-label="Fotografias de ${esc(product.name)}">${images.map((item, i) => `<button type="button" data-gallery-index="${i}" aria-label="${esc(item.angle || `Ver fotografia ${i + 1} de ${images.length}`)}" aria-pressed="${i === 0}">${image(item.src, item.alt, '', false, item)}</button>`).join('')}</div>` : ''}${configurator || (product.mediaNote ? `<p class="product-media-note">${esc(product.mediaNote)}</p>` : '')}</div>`;
 }
 
 function renderManufacturerSheet(product, sheet) {
