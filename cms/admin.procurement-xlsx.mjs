@@ -121,6 +121,15 @@ export function mappedColours(sheet,map,existing=[]) {
 
 const columnNumber=label=>Array.from(label).reduce((total,letter)=>total*26+letter.charCodeAt(0)-64,0);
 const decimal=value=>value==null || value==='' ? null : Number(value);
+const euroRate=order=>order.currency==='EUR'?1:Number(order.eur_rate);
+
+export function containerAllocation(order,vehicles) {
+  const shipping=decimal(order.shipping);
+  const rate=euroRate(order);
+  const total=shipping==null || !(rate>0)?null:shipping*rate+Number(order.container_cost_eur || 0);
+  return {total,perVehicle:total!=null && vehicles>0?total/vehicles:null};
+}
+
 export function orderTotals(lines,order,parts=[]) {
   const ordered=lines.filter(line=>Number(line.quantity)>0);
   const units=ordered.reduce((total,line)=>total+Number(line.quantity),0);
@@ -134,16 +143,20 @@ export function orderTotals(lines,order,parts=[]) {
 }
 export function landedCosts(lines,order,parts=[]) {
   const {units,total,subtotal}=orderTotals(lines,order,parts);
-  const rate=order.currency==='EUR'?1:Number(order.eur_rate);
+  const rate=euroRate(order);
+  const container=containerAllocation(order,units);
+  const vehicleCharges=Number(order.per_vehicle_cost_eur || 0)*units;
   const extra=['insurance','duties','taxes','homologation_cost'].reduce((sum,key)=>sum+Number(order[key] || 0),0);
-  const landed=total==null || !rate?null:total*rate+extra;
+  const landed=total==null || !(rate>0)?null:total*rate+extra+Number(order.container_cost_eur || 0)+vehicleCharges;
   const standalone=parts.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.unit_price || 0),0);
   const ordered=[...lines.filter(line=>Number(line.quantity)>0),...parts];
   const sales=ordered.length && ordered.every(line=>line.snapshot?.retail_price!=null)?
     ordered.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.snapshot.retail_price),0):null;
-  const vehicleCosts=landed==null?null:subtotal?landed*(subtotal-standalone)/subtotal:landed;
+  // Only costs shared with spare parts are split by merchandise value. Freight and per-vehicle charges go to vehicles.
+  const directVehicleCosts=(container.total ?? 0)+vehicleCharges;
+  const vehicleCosts=landed==null?null:subtotal?(landed-directVehicleCosts)*(subtotal-standalone)/subtotal+directVehicleCosts:landed;
   const profit=sales==null || landed==null?null:sales-landed;
-  return {landed,perVehicle:units && vehicleCosts!=null?vehicleCosts/units:null,sales,profit,
+  return {landed,container,perVehicle:units && vehicleCosts!=null?vehicleCosts/units:null,sales,profit,
     margin:profit!=null && sales>0?profit/sales:null,
     outstanding:total==null?null:Math.max(0,total-Number(order.paid || 0))};
 }

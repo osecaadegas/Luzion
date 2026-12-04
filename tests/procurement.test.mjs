@@ -6,9 +6,25 @@ import {DOMParser} from '@xmldom/xmldom';
 import {unzipSync} from 'fflate';
 import Excel from 'exceljs';
 import {PGlite} from '@electric-sql/pglite';
-import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,receivingLines,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
+import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
 
 const pixel=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uQAAAAASUVORK5CYII=','base64');
+
+test('container freight and unit charges are allocated to vehicles even when the order includes parts',()=>{
+  const vehicles=[{quantity:2,unit_price:100,snapshot:{retail_price:300}}];
+  const parts=[{quantity:1,unit_price:200,snapshot:{retail_price:200}}];
+  const order={currency:'USD',eur_rate:.5,shipping:80,discount:10,expenses:10,container_cost_eur:20,per_vehicle_cost_eur:15};
+  const result=landedCosts(vehicles,order,parts);
+  assert.deepEqual(result.container,{total:60,perVehicle:30});
+  assert.equal(orderTotals(vehicles,order,parts).total,480);
+  assert.equal(result.landed,290);
+  assert.equal(result.perVehicle,95);
+  assert.equal(result.profit,510);
+  assert.equal(landedCosts([],order,parts).perVehicle,null);
+  assert.equal(landedCosts(vehicles,{...order,eur_rate:null},parts).landed,null);
+  assert.deepEqual(containerAllocation({...order,shipping:null},14),{total:null,perVehicle:null});
+  assert.deepEqual(containerAllocation({currency:'EUR',eur_rate:20,shipping:0,container_cost_eur:1400},14),{total:1400,perVehicle:100});
+});
 
 async function sourceWorkbook() {
   if(process.env.LUZION_TEST_MASTER_XLSX)return readFile(process.env.LUZION_TEST_MASTER_XLSX);
@@ -67,7 +83,7 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
       '20261203145150_luzion_procurement','20261203173000_luzion_referrals','20261203174000_luzion_affiliate_finance',
       '20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal','20261203181000_luzion_campaign_archive',
       '20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview',
-      '20261204123028_luzion_purchase_order_receiving','20261204123920_luzion_purchase_order_trash'];
+      '20261204123028_luzion_purchase_order_receiving','20261204123920_luzion_purchase_order_trash','20261204125449_luzion_purchase_order_container_costs'];
     for (const migration of migrations)await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,commercial,external,supplier,otherSupplier,orderKey,otherAccount]=Array.from({length:7},randomUUID);
     await db.query('insert into auth.users(id) values($1),($2),($3)',[admin,commercial,external]);
@@ -234,6 +250,14 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(orderTotals(saved.lines,saved.order,parts).units,14);
     assert.equal(landedCosts(saved.lines,saved.order,parts).landed,8170);
     assert.equal(landedCosts(saved.lines,saved.order,parts).profit,10010);
+    const containerDraft=randomUUID();
+    const containerLines=json([selected(second,2,[red])]);
+    await call('cms_save_purchase_order',[containerDraft,null,json({...mixedOrder,container_cost_eur:41.21,per_vehicle_cost_eur:65}),containerLines]);
+    await call('cms_save_purchase_order',[containerDraft,1,json(mixedOrder),containerLines]);
+    const savedContainer=(await call('cms_procurement_export',[containerDraft])).order;
+    assert.equal(Number(savedContainer.container_cost_eur),41.21);
+    assert.equal(Number(savedContainer.per_vehicle_cost_eur),65);
+    assert.equal(Number(savedContainer.shipping),0);
     const mixedWorkbook=await purchaseWorkbook(Excel,{...saved,parts,loadImage:async path=>images.get(path)});
     assert.equal(mixedWorkbook.getWorksheet('Spare Parts').getCell('A9').value,'OEM-001');
     assert.equal(mixedWorkbook.getWorksheet('Configuration Details').getCell('F9').value,'红色');

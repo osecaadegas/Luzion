@@ -1,4 +1,4 @@
-import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
+import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
 import { downloadFile as download,lisbonDateTime,loadLibrary } from './admin.ui.mjs';
 
 const bucket='luzion-procurement';
@@ -827,18 +827,50 @@ export function createProcurement(ui) {
     const form=panel(null);
     const steps=element('nav',null,form);steps.className='order-steps';steps.setAttribute('aria-label','Etapas da encomenda');
     const setup=element('section',null,form);
-    element('h2','Fornecedor e condições',setup);
+    element('h2','Fornecedor e planeamento',setup);
     const details=element('div',null,setup);details.className='proc-form-grid';
     const supplier=field(details,'Fornecedor',source.supplier || available[0].id,'text',choices(available,supplierLabel));
     const supplierCurrency=()=>available.find(item=>item.id===supplier.value)?.private_data.currency || 'EUR';
     const currency=currencyInput(field(details,'Moeda (código ISO)',source.currency || supplierCurrency()));
-    const target=numeric(details,'Meta de unidades',saved?.target ?? 0,0,'1');target.required=true;target.max=100000;
+    const target=numeric(details,'Meta de veículos',saved?.target ?? 0,0,'1');target.required=true;target.max=100000;
     const due=field(details,'Entrega prevista',duplicate?'':saved?.expected_date,'date');
-    const discount=numeric(details,'Desconto',saved?.discount ?? 0);
-    const shipping=numeric(details,'Transporte estimado',saved?.shipping);
-    const expenses=numeric(details,'Despesas adicionais',saved?.expenses ?? 0);
-    const rate=numeric(details,'EUR por unidade de moeda do fornecedor',saved?.eur_rate,0.00000001,'0.00000001');
-    const costFields=Object.fromEntries(Object.entries(costLabels).map(([key,label])=>[key,numeric(details,label+' (EUR)',saved?.[key] ?? 0)]));
+    function costGroup(title) {
+      const group=element('section',null,setup);group.className='proc-cost-group';
+      element('h3',title,group);
+      const fields=element('div',null,group);fields.className='proc-form-grid';
+      return fields;
+    }
+    const billed=costGroup('Valores faturados pelo fornecedor');
+    const discount=numeric(billed,'Desconto total',saved?.discount ?? 0);
+    const shipping=numeric(billed,'Transporte faturado — total',saved?.shipping);
+    const expenses=numeric(billed,'Outras despesas faturadas — total',saved?.expenses ?? 0);
+    const rate=numeric(billed,'Taxa de câmbio',saved?.currency==='EUR'?null:saved?.eur_rate,0.00000001,'0.00000001');
+    const shippingHelp=element('small','Se o transporte for pago à parte, indique 0 aqui e registe o valor nos custos do contentor em euros.',billed.parentElement);
+    shippingHelp.className='section-note';shippingHelp.id='proc-shipping-help';shipping.setAttribute('aria-describedby',shippingHelp.id);
+    const logistics=costGroup('Contentor e encargos por veículo');
+    const containerCost=numeric(logistics,'Contentor e descarga pagos à parte — total (EUR)',saved?.container_cost_eur ?? 0);
+    const vehicleCost=numeric(logistics,'Encargos por veículo (EUR)',saved?.per_vehicle_cost_eur ?? 0);
+    const vehicleHelp=element('small','Inclua aqui valores unitários como matrícula, registo ou garantia.',vehicleCost.parentElement);
+    vehicleHelp.id='proc-vehicle-cost-help';vehicleCost.setAttribute('aria-describedby',vehicleHelp.id);
+    const allocation=element('output',null,logistics.parentElement);allocation.className='proc-container-allocation';
+    allocation.dataset.containerAllocation='';
+    const otherCosts=costGroup('Outros valores da encomenda em euros');
+    const costFields=Object.fromEntries(Object.entries(costLabels).map(([key,label])=>[key,numeric(otherCosts,label+' — total (EUR)',saved?.[key] ?? 0)]));
+    const currencyCode=()=>trim(currency).toUpperCase();
+    let rateCurrency=currencyCode();
+    function updateCurrencyLabels() {
+      const code=currencyCode();
+      const valid=/^[A-Z]{3}$/.test(code);
+      const denomination=valid?' ('+code+')':'';
+      discount.parentElement.firstChild.textContent='Desconto total'+denomination;
+      shipping.parentElement.firstChild.textContent='Transporte faturado — total'+denomination;
+      expenses.parentElement.firstChild.textContent='Outras despesas faturadas — total'+denomination;
+      rate.parentElement.firstChild.textContent='Taxa de câmbio (EUR por 1 '+code+')';
+      if(valid && rateCurrency!==code){rate.value='';rateCurrency=code;}
+      rate.disabled=!valid || code==='EUR';
+      rate.parentElement.hidden=rate.disabled;
+    }
+    updateCurrencyLabels();
     const internalNotes=field(setup,'Notas internas',saved?.internal_notes,'textarea');internalNotes.maxLength=6000;
     const instructions=field(setup,'Instruções para o fornecedor',saved?.instructions,'textarea');instructions.maxLength=6000;
     const work=element('div',null,form);work.className='proc-order-layout';
@@ -903,9 +935,11 @@ export function createProcurement(ui) {
     }
     const activeColours=id=>variants.filter(colour=>colour.model_id===id && colour.active)
       .sort((a,b)=>a.reference.localeCompare(b.reference,'pt-PT',{numeric:true}));
-    const getOrder=()=>({supplier_id:supplier.value,currency:trim(currency).toUpperCase(),target:number(target),
+    const getOrder=()=>({supplier_id:supplier.value,currency:currencyCode(),target:number(target),
       expected_date:due.value || null,discount:number(discount),shipping:number(shipping),expenses:number(expenses),instructions:trim(instructions),
-      internal_notes:trim(internalNotes),eur_rate:number(rate),parts:parts.map(({part_id,quantity})=>({part_id,quantity})),
+      internal_notes:trim(internalNotes),eur_rate:currencyCode()==='EUR'?1:number(rate),
+      container_cost_eur:number(containerCost) ?? 0,per_vehicle_cost_eur:number(vehicleCost) ?? 0,
+      parts:parts.map(({part_id,quantity})=>({part_id,quantity})),
       ...Object.fromEntries(Object.entries(costFields).map(([key,input])=>[key,number(input) ?? 0]))});
     function updateSummary() {
       const formValues=getOrder();
@@ -914,11 +948,18 @@ export function createProcurement(ui) {
       const totals=orderTotals(priced,formValues,parts);
       const analysis=landedCosts(priced,formValues,parts);
       const denom=/^[A-Z]{3}$/.test(formValues.currency)?formValues.currency:'EUR';
+      const planned=totals.units || Number(formValues.target || 0);
+      const transport=containerAllocation(formValues,planned);
+      allocation.textContent=transport.total==null?'Indique o transporte faturado e, se aplicável, a taxa de câmbio para calcular o custo do contentor.':
+        transport.perVehicle==null?'Indique a meta de veículos ou configure as quantidades para calcular a divisão do contentor.':
+          (totals.units?'Contentor por veículo':'Estimativa pela meta')+' · '+money(transport.total,'EUR')+' ÷ '+planned+
+          (planned===1?' veículo':' veículos')+' = '+money(transport.perVehicle,'EUR')+' por veículo';
       summaryData.replaceChildren();
       for(const [label,value] of [['Meta',target.value || '0'],['Selecionadas',totals.units],['Em falta',Math.max(0,totals.remaining)],
         ['Modelos',totals.models],['Linhas com unidades',totals.configurations],['Subtotal com preço',money(totals.subtotal,denom)],
-        ['Desconto',money(formValues.discount || 0,denom)],['Transporte',money(formValues.shipping,denom)],['Despesas',money(formValues.expenses || 0,denom)],
+        ['Desconto',money(formValues.discount || 0,denom)],['Transporte faturado',money(formValues.shipping,denom)],['Despesas faturadas',money(formValues.expenses || 0,denom)],
         ['Total fornecedor',money(totals.total,denom)],['Custo em armazém',money(analysis.landed,'EUR')],
+        ['Contentor por veículo',money(analysis.container.perVehicle,'EUR')],
         ['Custo médio por veículo',money(analysis.perVehicle,'EUR')],['Venda recomendada',money(analysis.sales,'EUR')],
         ['Lucro bruto estimado',money(analysis.profit,'EUR')],['Margem bruta',analysis.margin==null?'Por confirmar':
           new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1}).format(analysis.margin)]]) {
@@ -1206,11 +1247,13 @@ export function createProcurement(ui) {
     }
     supplier.onchange=async()=>{
       currency.value=supplierCurrency();
+      updateCurrencyLabels();updateSummary();
       try {if(await loadLibraryForSupplier()){renderLines();renderParts();updateSummary();}}
       catch(error){done(error.message,'error');}
     };
+    currency.oninput=()=>{updateCurrencyLabels();updateSummary();};
     currency.onchange=renderLines;
-    for(const input of [target,discount,shipping,expenses,rate,...Object.values(costFields)])input.oninput=updateSummary;
+    for(const input of [target,discount,shipping,expenses,rate,containerCost,vehicleCost,...Object.values(costFields)])input.oninput=updateSummary;
     let activeStep=0;
     function renderReview() {
       review.replaceChildren();
@@ -1498,6 +1541,9 @@ export function createProcurement(ui) {
     if(order.instructions)element('p',order.instructions,summary);
     if(order.internal_notes)element('p','Notas internas: '+order.internal_notes,summary);
     element('p','Custo em armazém: '+money(analysis.landed,'EUR')+' · Em dívida: '+money(analysis.outstanding,order.currency),summary);
+    if(analysis.container.perVehicle!=null)element('p','Contentor: '+money(analysis.container.total,'EUR')+' ÷ '+totals.units+
+      (totals.units===1?' veículo':' veículos')+' = '+money(analysis.container.perVehicle,'EUR')+' por veículo',summary);
+    if(Number(order.per_vehicle_cost_eur)>0)element('p','Encargos unitários: '+money(order.per_vehicle_cost_eur,'EUR')+' por veículo',summary);
     if(parts.length)table(section('Peças'),['OEM','Peça','Unidades','Preço unitário'],parts.map(part=>[
       part.snapshot.reference,part.snapshot.name,part.quantity,money(part.unit_price,order.currency)
     ]));
