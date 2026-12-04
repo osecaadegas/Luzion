@@ -149,7 +149,15 @@ pre { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .stock-card-body h2, .stock-card-body p { margin: 0; }
 .stock-card-body .status-tag { align-self: flex-start; }
 .stock-card-body .table-actions { margin-top: auto; }
-.stock-card-body .analytics-breakdown { font-size: .88rem; padding-top: .5rem; border-top: 1px solid var(--line); }
+.stock-card-body .analytics-breakdown {
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 1.25fr);
+  column-gap: .65rem;
+  font-size: .88rem;
+  padding-top: .5rem;
+  border-top: 1px solid var(--line);
+}
+.stock-card-body .analytics-breakdown dt { overflow-wrap: normal; }
+.stock-card-body .analytics-breakdown dd { overflow-wrap: anywhere; }
 .create-card { display: grid; place-content: center; align-content: center; min-height: 12rem; text-align: center; color: var(--blue); background: transparent; border: 2px dashed #7ca6c8; }
 .create-card span { font-size: 2.2rem; line-height: 1.15; place-self: center; }
 .stock-card [draggable=true] { cursor: grab; }
