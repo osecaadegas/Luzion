@@ -113,15 +113,22 @@ test('a provider response without an answer gives the customer a recoverable err
   assert.match((await response.json()).message, /fale com a equipa/);
 });
 
-test('the production Flash model limits reasoning for short support replies', async () => {
+test('production Flash models limit reasoning on the first attempt and fallback', async () => {
+  const calls = [];
   const handler = makeHandler({ model: 'gemini-3.6-flash', fetchImpl: async (target, options) => {
-    assert.match(target, /\/gemini-3\.6-flash:generateContent$/);
-    assert.equal(JSON.parse(options.body).generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
+    const model = /\/models\/([^:]+):/.exec(target)[1];
+    const { thinkingLevel } = JSON.parse(options.body).generationConfig.thinkingConfig;
+    calls.push({ model, thinkingLevel });
+    if (calls.length === 1) return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
       { text: JSON.stringify({ reply: 'Posso ajudá-lo a encontrar uma opção para esse percurso.', paths: [] }) }
     ] } }] });
   } });
   assert.equal((await post(handler, { message: 'Preciso de uma opção para ir trabalhar.' })).status, 200);
+  assert.deepEqual(calls, [
+    { model: 'gemini-3.6-flash', thinkingLevel: 'MINIMAL' },
+    { model: 'gemini-3.8-flash', thinkingLevel: 'LOW' }
+  ]);
 });
 
 test('a temporary Gemini failure tries one secondary model with the same conversation', async () => {

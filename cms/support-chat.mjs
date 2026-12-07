@@ -2,7 +2,15 @@ import { catalogueCard } from '../assets/site/product-card.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
-const SECONDARY_MODEL = 'gemini-3.5-flash-lite';
+const SECONDARY_MODELS = new Map([
+  [DEFAULT_MODEL, 'gemini-3.5-flash-lite'],
+  ['gemini-3.6-flash', 'gemini-3.8-flash'],
+  ['gemini-3.8-flash', 'gemini-3.6-flash']
+]);
+const THINKING_LEVELS = new Map([
+  ['gemini-3.6-flash', 'MINIMAL'],
+  ['gemini-3.8-flash', 'LOW']
+]);
 const TEMPORARY_GEMINI_STATUS = new Set([500, 502, 503, 504]);
 const MAX_QUESTION = 700;
 const MAX_REPLY = 1400;
@@ -79,6 +87,7 @@ function publicFacts({ business, categories, publishedProducts, specificationLab
 
 async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal) {
   const { facts, links } = publicData;
+  const thinkingLevel = THINKING_LEVELS.get(model);
   const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
@@ -86,7 +95,7 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
       contents,
       generationConfig: {
         maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
-        ...(model === 'gemini-3.6-flash' && { thinkingConfig: { thinkingLevel: 'MINIMAL' } })
+        ...(thinkingLevel && { thinkingConfig: { thinkingLevel } })
       }
     }),
     signal
@@ -114,7 +123,7 @@ async function replyWithGemini(apiKey, model, facts, contents, fetchImpl) {
     return await askGemini(apiKey, model, facts, contents, fetchImpl, firstAttempt);
   } catch (error) {
     if (deadline.aborted || (!firstAttempt.aborted && !TEMPORARY_GEMINI_STATUS.has(error.cause))) throw error;
-    const secondary = model === DEFAULT_MODEL ? SECONDARY_MODEL : DEFAULT_MODEL;
+    const secondary = SECONDARY_MODELS.get(model) || DEFAULT_MODEL;
     console.warn('Support chat Gemini fallback', model, secondary, Number.isInteger(error.cause) ? error.cause : 'timeout');
     return await askGemini(apiKey, secondary, facts, contents, fetchImpl, deadline);
   }
