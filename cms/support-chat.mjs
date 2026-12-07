@@ -84,7 +84,10 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }, { text: JSON.stringify(facts) }] },
       contents,
-      generationConfig: { maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema }
+      generationConfig: {
+        maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
+        ...(model === 'gemini-3.6-flash' && { thinkingConfig: { thinkingLevel: 'MINIMAL' } })
+      }
     }),
     signal
   });
@@ -105,8 +108,8 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
 }
 
 async function replyWithGemini(apiKey, model, facts, contents, fetchImpl) {
-  const deadline = AbortSignal.timeout(14000);
-  const firstAttempt = AbortSignal.any([deadline, AbortSignal.timeout(7000)]);
+  const deadline = AbortSignal.timeout(17000);
+  const firstAttempt = AbortSignal.any([deadline, AbortSignal.timeout(11000)]);
   try {
     return await askGemini(apiKey, model, facts, contents, fetchImpl, firstAttempt);
   } catch (error) {

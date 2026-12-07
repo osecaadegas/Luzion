@@ -111,6 +111,17 @@ test('a provider response without an answer gives the customer a recoverable err
   assert.match((await response.json()).message, /fale com a equipa/);
 });
 
+test('the production Flash model limits reasoning for short support replies', async () => {
+  const handler = makeHandler({ model: 'gemini-3.6-flash', fetchImpl: async (target, options) => {
+    assert.match(target, /\/gemini-3\.6-flash:generateContent$/);
+    assert.equal(JSON.parse(options.body).generationConfig.thinkingConfig.thinkingLevel, 'MINIMAL');
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: JSON.stringify({ reply: 'Posso ajudá-lo a encontrar uma opção para esse percurso.', paths: [] }) }
+    ] } }] });
+  } });
+  assert.equal((await post(handler, { message: 'Preciso de uma opção para ir trabalhar.' })).status, 200);
+});
+
 test('a temporary Gemini failure tries one secondary model with the same conversation', async () => {
   const calls = [];
   const handler = makeHandler({ fetchImpl: async (target, options) => {
