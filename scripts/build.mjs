@@ -50,20 +50,6 @@ const imageSizes = {
   '/assets/Luzion-carros/luzion-green-side.jpeg': [2400, 1792],
   '/assets/Luzion-carros/luzion-three-wheel-model.jpeg': [2752, 1536],
   '/assets/Luzion-carros/Luzion Microcars at Dusk.png': [1678, 937],
-  '/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-blue-side.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-green-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-green-rear.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sx-sq4-blue-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sx-sq4-blue-side.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sq3-pickup-1200.jpg': [1200, 845],
-  '/assets/manufacturer/xiangyuan/sq3-pickup-side-1200.jpg': [1200, 1020],
-  '/assets/manufacturer/xiangyuan/sq4-pickup-front-1200.jpg': [1200, 801],
-  '/assets/manufacturer/xiangyuan/sq4-pickup-side-1200.jpg': [1200, 929],
-  '/assets/manufacturer/xiangyuan/sq4-cargo-front-1200.jpg': [1200, 876],
-  '/assets/manufacturer/xiangyuan/sq4-cargo-side-1200.jpg': [1200, 1059],
-  '/assets/manufacturer/xiangyuan/tricycle-leisure-front-1200.jpg': [1200, 993],
-  '/assets/manufacturer/xiangyuan/tricycle-leisure-side-1200.jpg': [1200, 993],
   '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png': [1448, 1086],
   '/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png': [1672, 941],
   '/assets/mini escavadora/Red Mini Digger Excavating Field Soil.png': [1254, 1254],
@@ -214,7 +200,6 @@ function renderManufacturerSheet(product, sheet) {
       <tbody><tr><th scope="row">Equipamento</th><td>${esc(xiangyuanEquipment)}</td></tr></tbody>
     </table>
     <p id="manufacturer-sheet-note" class="small-note">Os valores e equipamentos indicados podem variar conforme a versão. Confirme com a Luzion a configuração disponível.</p>
-    ${product.sourceUrl ? `<p class="small-note">${a(product.sourceUrl, 'Catálogo do fabricante ↗', 'text-link')}</p>` : ''}
   </section>`;
 }
 
@@ -245,7 +230,7 @@ function productPage(product) {
   ${publishedProducts.some(p => p.categoryId === category.id && p.id !== product.id) ? `<section class="section"><div class="container"><h2>Produtos relacionados</h2><div class="products-grid">${publishedProducts.filter(p => p.categoryId === category.id && p.id !== product.id).slice(0, 3).map(productCard).join('')}</div></div></section>` : ''}
   <section class="section faq-section"><div class="container faq-grid"><div><span class="eyebrow">Perguntas frequentes</span><h2>Antes de decidir.</h2></div><div>${category.faqs.map(([q, answer]) => `<details><summary>${esc(q)}</summary><p>${esc(answer)}</p></details>`).join('')}<details><summary>Como funcionam a garantia e a assistência?</summary><p>As condições aplicáveis dependem do produto e da versão. Peça a documentação à equipa antes da compra.</p></details></div></div></section><section class="section category-cta"><div class="container"><h2>Quer saber mais sobre este produto?</h2><p>Fale connosco para confirmar disponibilidade, preço final e adequação à sua utilização.</p>${enquiry(type, product, cta)}</div></section><dialog class="image-dialog" id="image-dialog" aria-label="Imagem ampliada do produto"><button type="button" class="dialog-close" aria-label="Fechar imagem">Fechar ×</button>${image(product.images[0].src, product.images[0].alt)}</dialog>`;
   const productSchema = { '@context': 'https://schema.org', '@type': 'Product', name: product.name, description: product.shortDescription, image: product.images.map(item => canonical(encodeURI(item.src))), ...(product.brand ? { brand: { '@type': 'Brand', name: product.brand } } : {}), ...(product.manufacturer ? { manufacturer: { '@type': 'Organization', name: product.manufacturer } } : {}), sku: product.id, url: canonical(path) };
-  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=cores-fabricante' : '', imageUrl: product.mainImage, structured: [breadcrumbData(crumbs), productSchema] });
+  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=acabamentos-luzion' : '', imageUrl: product.mainImage, structured: [breadcrumbData(crumbs), productSchema] });
 }
 
 function renderForm({ businessForm = false } = {}) {
@@ -295,7 +280,7 @@ function assistancePage() {
 function contactPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Contactos' }];
   const body = `<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Contactos</span><h1>Vamos falar sobre o que precisa.</h1><p>Peça informações, agende um test drive ou envie uma questão à equipa Luzion.</p></div></section><section class="section contact-section"><div class="container contact-grid"><div><h2>Envie o seu pedido.</h2><p>Responderemos através dos contactos que indicar.</p>${renderForm()}</div><aside class="contact-aside"><h3>Contacto direto</h3><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p><h3>Visite-nos</h3><address>${esc(business.address)}</address><p>${esc(business.hours)}</p></aside></div></section>${storeBlock()}`;
-  return layout({ path: '/contactos/', assetsVersion: '?v=cores-fabricante', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
+  return layout({ path: '/contactos/', assetsVersion: '?v=acabamentos-luzion', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
 }
 
 function calculatorPage() {

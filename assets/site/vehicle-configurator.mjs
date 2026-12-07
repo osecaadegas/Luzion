@@ -1,4 +1,4 @@
-import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, supplierPaintPhoto, wheels } from './vehicle-configurations.mjs?v=cores-fabricante';
+import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, wheels } from './vehicle-configurations.mjs?v=acabamentos-luzion';
 
 export function mountConfigurator(config) {
   const gallery = config.closest('[data-product-gallery]');
@@ -9,20 +9,15 @@ export function mountConfigurator(config) {
   const main = gallery.querySelector('.gallery-main img');
   const zoom = document.querySelector('#image-dialog img');
   const thumbnails = [...gallery.querySelectorAll('[data-gallery-index]')];
-  const thumbnailStrip = gallery.querySelector('.gallery-thumbs');
-  const toolbar = gallery.querySelector('.gallery-toolbar');
   const position = gallery.querySelector('[data-gallery-position]');
   const status = config.querySelector('[data-finish-status]');
   const buttons = [...config.querySelectorAll('[data-vehicle-paint]')];
-  const modeGroup = config.querySelector('[data-preview-modes]');
-  const modes = [...modeGroup.querySelectorAll('[data-paint-mode]')];
   const roofInput = config.querySelector('[name=acabamento]');
   const cabinInput = config.querySelector('[name=interior]');
   const rimInput = config.querySelector('[name=jantes]');
   const enquiry = [...document.querySelectorAll('.product-summary .actions a, .category-cta .button')]
     .map(link => [link, new URL(link.href)]).filter(([,url]) => url.pathname === '/contactos/' && url.searchParams.get('produto') === slug);
   let paintId = '';
-  let previewMode = 'model';
   let baseIndex = 0;
   let paintIndex = 0;
   let version = 0;
@@ -38,12 +33,10 @@ export function mountConfigurator(config) {
     figure.querySelector('figcaption').textContent = key === 'interior' ? `Interior ${label}` : `Jantes ${label}`;
   }
 
-  function displayPhoto(src, alt, { supplier = false, rotated = false } = {}) {
+  function displayPhoto(src, alt) {
     for (const img of [main, zoom].filter(Boolean)) {
       img.src = src;
       img.alt = alt;
-      img.style.objectFit = supplier ? 'scale-down' : '';
-      img.toggleAttribute('data-rotate-quarter', rotated);
     }
   }
 
@@ -72,11 +65,6 @@ export function mountConfigurator(config) {
   async function showPhoto(index) {
     const request = ++version;
     const paint = paintColours.find(item => item.id === paintId);
-    const fromSupplier = Boolean(paint && previewMode === 'supplier');
-    if (toolbar) toolbar.hidden = fromSupplier;
-    if (thumbnailStrip) thumbnailStrip.hidden = fromSupplier;
-    modeGroup.hidden = !paint;
-    modes.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.paintMode === previewMode)));
     if (!paint) {
       const { src, alt } = modelView(null, index);
       gallery.removeAttribute('aria-busy');
@@ -86,9 +74,8 @@ export function mountConfigurator(config) {
     }
 
     const roof = roofFinishes.find(item => item.id === roofInput.value);
-    const label = fromSupplier ? `Amostra original do fabricante · Ref. ${paint.id} · ${paint.label}` :
-      `Vista ilustrativa · Ref. ${paint.id} · ${roof.label}`;
-    const view = fromSupplier ? { src: supplierPaintPhoto(paint.id), alt: label } : modelView(paint, index);
+    const label = `Vista ilustrativa · Ref. ${paint.id} · ${roof.label}`;
+    const view = modelView(paint, index);
     const photo = new Image();
     photo.src = view.src;
     gallery.setAttribute('aria-busy', 'true');
@@ -96,10 +83,7 @@ export function mountConfigurator(config) {
     try {
       await photo.decode();
       if (request !== version) return;
-      displayPhoto(view.src, fromSupplier ? view.alt : `${view.alt} · ${label}`, {
-        supplier: fromSupplier,
-        rotated: fromSupplier && paint.id === '1'
-      });
+      displayPhoto(view.src, `${view.alt} · ${label}`);
       status.textContent = label;
     } catch {
       if (request !== version) return;
@@ -126,18 +110,12 @@ export function mountConfigurator(config) {
 
   buttons.forEach(button => button.addEventListener('click', () => {
     paintId = button.dataset.vehiclePaint;
-    previewMode = 'model';
     if (!paintId) roofInput.selectedIndex = 0;
     syncSelection();
     void showPhoto();
   }));
-  modes.forEach(button => button.addEventListener('click', () => {
-    previewMode = button.dataset.paintMode;
-    void showPhoto();
-  }));
   roofInput.addEventListener('change', () => {
     if (!paintId) paintId = defaultPaintFor(slug);
-    previewMode = 'model';
     syncSelection();
     void showPhoto();
   });

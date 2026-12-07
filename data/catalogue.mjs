@@ -1,5 +1,7 @@
 // Public catalogue source. A draft never appears in generated customer pages.
 // Add specifications only when supported by a product sheet or the supplier.
+import { anglesFor, vehiclePhotos } from '../assets/site/vehicle-configurations.mjs';
+
 export const categories = [
   {
     id: 'urban', slug: 'mobilidade-urbana', name: 'Mobilidade Urbana',
@@ -9,8 +11,8 @@ export const categories = [
     image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade',
     subcategories: [
       { slug: 'microcarros', name: 'Microcarros elétricos', eyebrow: 'Mobilidade Urbana', description: 'Compare os modelos Luzion de três e quatro rodas para deslocações urbanas.', image: '/assets/site/category-car-red.jpg', imageAlt: 'Microcarro Luzion vermelho numa rua da cidade' },
-      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Conheça o AERA-SQ3 de três rodas. Preço e configuração Luzion sob consulta.', image: '/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png', imageAlt: 'Triciclo elétrico AERA-SQ3 azul e branco, fotografia do fabricante', imageNote: 'Fotografia do fabricante. Cor e configuração disponíveis na Luzion por confirmar.' },
-      { slug: 'veiculos-comerciais', name: 'Veículos comerciais compactos', description: 'Veículos de carga compactos da gama Xiangyuan. Equipamento, disponibilidade e preço sob consulta.', image: '/assets/manufacturer/xiangyuan/sq3-pickup-1200.jpg', imageAlt: 'Veículo elétrico de carga AERA-SQ3 Pickup de três rodas', imageNote: 'Fotografia do fabricante. Configuração e disponibilidade na Luzion por confirmar.' },
+      { slug: 'veiculos-tres-rodas', name: 'Veículos de três rodas', description: 'Conheça o AERA-SQ3 de três rodas. Preço e configuração Luzion sob consulta.', image: anglesFor('luzion-tres-rodas')[0].src, imageAlt: 'Microcarro elétrico Luzion AERA-SQ3 de três rodas', imageNote: 'Vista ilustrativa. Consulte a disponibilidade e a configuração.' },
+      { slug: 'veiculos-comerciais', name: 'Veículos comerciais compactos', description: 'Veículos de carga compactos da gama Xiangyuan. Equipamento, disponibilidade e preço sob consulta.', image: anglesFor('xiangyuan-sq3-pickup')[0].src, imageAlt: 'Veículo elétrico de carga AERA-SQ3 Pickup de três rodas', imageNote: 'Vista ilustrativa. Consulte a disponibilidade e a configuração.' },
       { slug: 'scooters-eletricas', name: 'Scooters elétricas', eyebrow: 'Mobilidade Urbana', description: 'Descubra uma opção de mobilidade para as suas deslocações.', image: '/assets/site/category-scooter.jpg', imageAlt: 'Scooter elétrica em circulação numa estrada' }
     ],
     applications: ['Deslocações urbanas', 'Percursos diários', 'Mobilidade compacta'],
@@ -72,12 +74,16 @@ export const categories = [
 ];
 
 // Manufacturer brochures describe a range of configurations, not the equipment of a confirmed Luzion unit.
-const xiangyuanVehicle = ({ slug, model, name, subcategory, additionalSubcategories = [], sourceUrl, shortDescription, description, images, specs, keyFeatures, applications, safety, seoDescription }) => ({
+const catalogueVehicleMedia = (slug, name) => {
+  const images = vehiclePhotos(slug, name);
+  return { mainImage: images[0].src, images, mediaNote: 'As cores e os acabamentos apresentados são ilustrativos.' };
+};
+
+const xiangyuanVehicle = ({ slug, model, name, subcategory, additionalSubcategories = [], sourceUrl, shortDescription, description, specs, keyFeatures, applications, safety, seoDescription }) => ({
   id: slug, slug, status: 'published', featured: false, brand: null,
   manufacturer: 'Taizhou Xiangyuan New Energy Technology Co., Ltd.', model, name,
   categoryId: 'urban', subcategory, additionalSubcategories,
-  shortDescription, description, mainImage: images[0].src, images, sourceUrl,
-  mediaNote: 'Fotografias do fabricante. Cor, equipamentos e configuração disponíveis na Luzion sujeitos a confirmação.',
+  shortDescription, description, sourceUrl, ...catalogueVehicleMedia(slug, name),
   commercialNote: 'Preço, disponibilidade e versão proposta pela Luzion sob consulta.',
   videoUrl: null, price: null, stockStatus: null, availability: null,
   specs, keyFeatures, applications, documentation: [], warranty: null, safety,
@@ -223,13 +229,7 @@ export const products = [
     sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-tricycle_h93n',
     shortDescription: 'Microcarro de três rodas AERA-SQ3. Consulte as configurações indicadas pelo fabricante e confirme a versão disponível.',
     description: 'O catálogo da Taizhou Xiangyuan identifica este microcarro de três rodas como AERA-SQ3. A ficha do fabricante apresenta alternativas de motor, bateria, dimensões, velocidade e autonomia. Esses valores descrevem a gama, não uma configuração Luzion já confirmada. Peça a ficha da unidade proposta, homologação, preço e disponibilidade à nossa equipa.',
-    mainImage: '/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png', images: [
-      { src: '/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png', alt: 'Microcarro AERA-SQ3 azul e branco visto de frente e de lado' },
-      { src: '/assets/manufacturer/xiangyuan/aera-sq3-blue-side.png', alt: 'Microcarro AERA-SQ3 azul e branco visto do lado oposto' },
-      { src: '/assets/manufacturer/xiangyuan/aera-sq3-green-front.png', alt: 'Microcarro AERA-SQ3 verde e branco visto de frente e de lado' },
-      { src: '/assets/manufacturer/xiangyuan/aera-sq3-green-rear.png', alt: 'Microcarro AERA-SQ3 verde e branco visto de trás' }
-    ],
-    mediaNote: 'Fotografias do catálogo do fabricante; as cores e a configuração disponíveis na Luzion podem ser diferentes.',
+    ...catalogueVehicleMedia('luzion-tres-rodas', 'Microcarro Luzion AERA-SQ3 de três rodas'),
     videoUrl: null, price: null, stockStatus: null, availability: null,
     specs: { wheelCount: '3 rodas', seating: '2 lugares (catálogo do fabricante)', wheelbase: '1620 mm (catálogo do fabricante)', dimensions: '2260 × 1000 × 1510 mm ou 2310 × 1100 × 1540 mm (fabricante)', motorPower: '1500 W ou 2000 W na versão EEC (fabricante)', batteryCapacity: '60 V; 58 ou 80 Ah, chumbo-ácido ou lítio (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: 'Até 80 ou 110 km, conforme a configuração (fabricante)', brakes: 'Discos hidráulicos dianteiro e traseiros (fabricante)' },
     keyFeatures: ['Cabina compacta de três rodas', 'Opções de bateria e motorização no catálogo do fabricante'], applications: ['Deslocações urbanas'], documentation: [],
@@ -237,30 +237,22 @@ export const products = [
     variants: [], relatedProducts: ['luzion-microcarro-eletrico'],
     enquiryType: 'produto', enquiryLabel: 'Pedir informações',
     seoTitle: 'Microcarro de três rodas AERA-SQ3 | Luzion',
-    seoDescription: 'Conheça o AERA-SQ3 de três rodas com imagens e configurações do fabricante. Preço e versão disponíveis na Luzion sob consulta.',
+    seoDescription: 'Conheça o AERA-SQ3 de três rodas com vistas Luzion e opções de configuração. Preço e versão disponíveis na Luzion sob consulta.',
     publishedAt: null, updatedAt: null
   },
   xiangyuanVehicle({
     slug: 'xiangyuan-sx-sq4', model: 'SX-SQ4', name: 'Mini carro elétrico SX-SQ4', subcategory: 'microcarros', sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-mini-car',
     shortDescription: 'Mini carro de quatro rodas SX-SQ4 da gama Xiangyuan. Versão e preço Luzion sob consulta.',
     description: 'O catálogo do fabricante identifica esta versão como SX-SQ4 e apresenta diferentes medidas, motores e baterias. A correspondência com o JJ2000DBP vendido pela Luzion não está confirmada; as duas fichas são mantidas separadas. Peça a configuração concreta e a documentação de homologação antes da compra.',
-    images: [
-      { src: '/assets/manufacturer/xiangyuan/sx-sq4-blue-front.png', alt: 'Mini carro SX-SQ4 azul e branco visto de frente e de lado' },
-      { src: '/assets/manufacturer/xiangyuan/sx-sq4-blue-side.png', alt: 'Mini carro SX-SQ4 azul e branco visto do lado oposto' }
-    ],
     specs: { wheelCount: '4 rodas', seating: '2 lugares (catálogo do fabricante)', dimensions: '2300 × 1000 × 1495 mm ou 2310 × 1100 × 1540 mm (fabricante)', wheelbase: '1540 mm (fabricante)', motorPower: '1500 W ou 2000 W na versão EEC (fabricante)', batteryCapacity: '60 V; 58 ou 80 Ah, chumbo-ácido ou lítio (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: 'Até 80 ou 110 km, conforme a configuração (fabricante)' },
     keyFeatures: ['Cabina compacta de quatro rodas', 'Opções de bateria e motorização no catálogo do fabricante'], applications: ['Deslocações urbanas'],
     safety: 'A equivalência ao JJ2000DBP, a configuração Luzion, a homologação e os requisitos de condução carecem de confirmação.',
-    seoDescription: 'Veja o mini carro SX-SQ4 da Xiangyuan, com imagens e opções técnicas do fabricante. Preço e configuração Luzion sob consulta.'
+    seoDescription: 'Veja o mini carro SX-SQ4 da Xiangyuan, com vistas Luzion e opções técnicas. Preço e configuração Luzion sob consulta.'
   }),
   xiangyuanVehicle({
     slug: 'xiangyuan-sq3-pickup', model: 'AERA-SQ3-Pickup Truck', name: 'Veículo de carga AERA-SQ3 Pickup', subcategory: 'veiculos-comerciais', additionalSubcategories: ['veiculos-tres-rodas'], sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-sq3-pickup-truck',
     shortDescription: 'Pickup elétrico compacto de três rodas da gama Xiangyuan. Preço e configuração sob consulta.',
     description: 'AERA-SQ3 Pickup é uma configuração de carga compacta com três rodas. A ficha do fabricante apresenta alternativas de potência, bateria, velocidade e autonomia. As características da unidade proposta pela Luzion, a capacidade de carga e a homologação devem ser confirmadas antes da encomenda.',
-    images: [
-      { src: '/assets/manufacturer/xiangyuan/sq3-pickup-1200.jpg', alt: 'Pickup AERA-SQ3 branca de três rodas, vista lateral dianteira' },
-      { src: '/assets/manufacturer/xiangyuan/sq3-pickup-side-1200.jpg', alt: 'Pickup AERA-SQ3 de três rodas em outra perspetiva' }
-    ],
     specs: { wheelCount: '3 rodas', dimensions: '3000 × 1100 × 1540 mm (fabricante)', wheelbase: '1540 mm (fabricante)', seating: '2 lugares (fabricante)', motorPower: '3, 5 ou 7 kW, conforme a versão (fabricante)', batteryCapacity: '60 V; 100 ou 200 Ah, LiFePO4 (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: '100 a 180 km, conforme a configuração (fabricante)', curbWeight: '320 kg (fabricante)' },
     keyFeatures: ['Caixa de carga aberta', 'Três rodas'], applications: ['Transporte interno', 'Operações de manutenção'],
     safety: 'Capacidade de carga, homologação, requisitos de condução e versão Luzion por confirmar. Não utilize os valores máximos do catálogo como garantia de desempenho.',
@@ -270,10 +262,6 @@ export const products = [
     slug: 'xiangyuan-sq4-pickup', model: 'AERA-SQ4-Pickup Truck', name: 'Veículo de carga AERA-SQ4 Pickup', subcategory: 'veiculos-comerciais', sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-sq4-pickup-truck',
     shortDescription: 'Pickup elétrico compacto de quatro rodas da gama Xiangyuan. Preço e configuração sob consulta.',
     description: 'AERA-SQ4 Pickup apresenta uma caixa de carga aberta e quatro rodas. A tabela do fabricante indica várias opções de motor e bateria; confirme com a Luzion a configuração encomendada, a capacidade de carga e a homologação.',
-    images: [
-      { src: '/assets/manufacturer/xiangyuan/sq4-pickup-front-1200.jpg', alt: 'Pickup AERA-SQ4 branca de quatro rodas, vista lateral dianteira' },
-      { src: '/assets/manufacturer/xiangyuan/sq4-pickup-side-1200.jpg', alt: 'Pickup AERA-SQ4 de quatro rodas em outra perspetiva' }
-    ],
     specs: { wheelCount: '4 rodas', dimensions: '3000 × 1100 × 1540 mm (fabricante)', wheelbase: '1540 mm (fabricante)', seating: '2 lugares (fabricante)', motorPower: '3, 5 ou 7 kW, conforme a versão (fabricante)', batteryCapacity: '60 V; 100 ou 200 Ah, LiFePO4 (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: '100 a 180 km, conforme a configuração (fabricante)', curbWeight: '320 kg (fabricante)' },
     keyFeatures: ['Caixa de carga aberta', 'Quatro rodas'], applications: ['Transporte interno', 'Operações de manutenção'],
     safety: 'Capacidade de carga, homologação, requisitos de condução e versão Luzion por confirmar. Não utilize os valores máximos do catálogo como garantia de desempenho.',
@@ -283,27 +271,19 @@ export const products = [
     slug: 'xiangyuan-sq4-cargo-box', model: 'AERA-SQ4-Cargo With Box', name: 'Veículo de carga AERA-SQ4 com caixa', subcategory: 'veiculos-comerciais', sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-cargo-with-box',
     shortDescription: 'Veículo elétrico compacto de quatro rodas com caixa fechada. Configuração e preço sob consulta.',
     description: 'O AERA-SQ4 Cargo With Box combina uma cabina compacta com caixa de carga fechada. A ficha do fabricante descreve opções de bateria e motor, sem confirmar a versão fornecida pela Luzion. Solicite a capacidade de carga, dimensões úteis da caixa, homologação e proposta comercial.',
-    images: [
-      { src: '/assets/manufacturer/xiangyuan/sq4-cargo-front-1200.jpg', alt: 'Veículo AERA-SQ4 com caixa de carga fechada visto de frente e de lado' },
-      { src: '/assets/manufacturer/xiangyuan/sq4-cargo-side-1200.jpg', alt: 'Veículo AERA-SQ4 com caixa de carga fechada visto do lado oposto' }
-    ],
     specs: { wheelCount: '4 rodas', dimensions: '3000 × 1100 × 1540 mm (fabricante)', cargoBoxDimensions: '1140 × 1100 × 920 mm (fabricante)', wheelbase: '1540 mm (fabricante)', seating: '2 lugares (fabricante)', motorPower: '3, 5 ou 7 kW, conforme a versão (fabricante)', batteryCapacity: '60 V; 100 ou 200 Ah, LiFePO4 (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: '100 a 180 km, conforme a configuração (fabricante)', curbWeight: '360 kg (fabricante)' },
     keyFeatures: ['Caixa de carga fechada', 'Quatro rodas'], applications: ['Transporte interno', 'Distribuição em percursos curtos'],
     safety: 'Capacidade de carga, homologação, requisitos de condução e versão Luzion por confirmar. Consulte as condições de utilização antes da compra.',
-    seoDescription: 'Conheça o AERA-SQ4 com caixa de carga fechada. Fotografias do fabricante, opções técnicas e proposta Luzion sob consulta.'
+    seoDescription: 'Conheça o AERA-SQ4 com caixa de carga fechada. Vistas Luzion, opções técnicas e proposta sob consulta.'
   }),
   xiangyuanVehicle({
     slug: 'xiangyuan-triciclo-lazer', model: 'AERA-Tricycle-Leisure', name: 'Triciclo elétrico AERA Leisure', subcategory: 'veiculos-tres-rodas', sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-tricycle-leisure',
     shortDescription: 'Triciclo elétrico de lazer com três rodas. Preço e configuração Luzion sob consulta.',
-    description: 'O AERA Tricycle Leisure é distinto do microcarro AERA-SQ3 de cabina rígida: as fotografias do fabricante mostram uma cobertura lateral flexível. A tabela apresenta várias opções de motor, bateria e dimensões. Peça informações sobre a versão disponível, a utilização prevista e a homologação.',
-    images: [
-      { src: '/assets/manufacturer/xiangyuan/tricycle-leisure-front-1200.jpg', alt: 'Triciclo AERA Leisure azul com cobertura lateral flexível visto de lado' },
-      { src: '/assets/manufacturer/xiangyuan/tricycle-leisure-side-1200.jpg', alt: 'Triciclo AERA Leisure azul visto noutra perspetiva' }
-    ],
+    description: 'O AERA Tricycle Leisure é distinto do microcarro AERA-SQ3 de cabina rígida e tem uma cobertura lateral flexível. A tabela apresenta várias opções de motor, bateria e dimensões. Peça informações sobre a versão disponível, a utilização prevista e a homologação.',
     specs: { wheelCount: '3 rodas', dimensions: '2260 × 1000 × 1510 mm ou 2310 × 1100 × 1540 mm (fabricante)', wheelbase: '1620 mm (fabricante)', seating: '2 lugares (fabricante)', motorPower: '1500 W ou 2000 W na versão EEC (fabricante)', batteryCapacity: '60 V; 58 ou 80 Ah, chumbo-ácido ou lítio (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: 'Até 80 ou 110 km, conforme a configuração (fabricante)' },
-    keyFeatures: ['Cobertura lateral flexível nas fotografias do fabricante', 'Três rodas'], applications: ['Deslocações em percursos curtos'],
+    keyFeatures: ['Cobertura lateral flexível', 'Três rodas'], applications: ['Deslocações em percursos curtos'],
     safety: 'A versão, a homologação e os requisitos de condução devem ser confirmados. As opções da ficha do fabricante não descrevem uma unidade Luzion já definida.',
-    seoDescription: 'Veja o triciclo elétrico AERA Leisure de três rodas, com fotografias e opções técnicas do fabricante. Preço Luzion sob consulta.'
+    seoDescription: 'Veja o triciclo elétrico AERA Leisure de três rodas, com vistas Luzion e opções técnicas. Preço Luzion sob consulta.'
   })
 ];
 

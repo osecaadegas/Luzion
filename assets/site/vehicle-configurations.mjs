@@ -1,6 +1,5 @@
 const directory = '/assets/configurador-xiangyuan/';
 const studio = directory + 'catalogo-z/';
-const supplierSamples = directory + 'amostras-fabricante/';
 const front = 'Frente a três quartos';
 const opposite = 'Lado oposto';
 const rear = 'Traseira';
@@ -13,15 +12,19 @@ const models = {
   'xiangyuan-sq4-cargo-box': { file: 'sq4-caixa', cover: '2', extra: [['sq4-caixa-traseira', rear]] }
 };
 
-// The supplier catalogue uses numbered references and suggested colour names.
+// Each chip samples the body paint in the corresponding Luzion studio preview.
 export const paintColours = [
-  'Azul violeta', 'Branco', 'Azul-claro / branco', 'Preto', 'Cinzento escuro',
-  'Verde acinzentado', 'Vermelho escuro', 'Prateado', 'Branco champanhe', 'Amarelo',
-  'Roxo', 'Laranja', 'Azul metalizado', 'Azul turquesa', 'Azul vivo',
-  'Azul-claro', 'Verde-claro', 'Rosa-claro', 'Cinzento lavanda', 'Verde lima',
-  'Castanho', 'Branco creme', 'Vermelho metalizado', 'Branco / cinzento-claro', 'Vermelho vivo',
-  'Azul-claro', 'Bege champanhe', 'Cinzento', 'Cinzento antracite', 'Verde acinzentado'
-].map((label, index) => ({ id: String(index + 1), label }));
+  ['Azul violeta', '#555f95'], ['Branco', '#d6d6d6'], ['Azul-claro / branco', '#7592ad'],
+  ['Preto', '#2e2e2e'], ['Cinzento escuro', '#646c72'], ['Verde acinzentado', '#79847e'],
+  ['Vermelho escuro', '#841427'], ['Prateado', '#a0a7b1'], ['Branco champanhe', '#d7ccc3'],
+  ['Amarelo', '#f7c415'], ['Roxo', '#663c80'], ['Laranja', '#e46617'],
+  ['Azul metalizado', '#366c98'], ['Azul turquesa', '#0288a7'], ['Azul vivo', '#0142c4'],
+  ['Azul-claro', '#a1b3c1'], ['Verde-claro', '#a2ae87'], ['Rosa-claro', '#edbec2'],
+  ['Cinzento lavanda', '#9a92a5'], ['Verde lima', '#97c040'], ['Castanho', '#926353'],
+  ['Branco creme', '#dbd2c5'], ['Vermelho metalizado', '#ae2c2e'], ['Branco / cinzento-claro', '#c1c1c1'],
+  ['Vermelho vivo', '#e3313c'], ['Azul-claro', '#899faf'], ['Bege champanhe', '#bea998'],
+  ['Cinzento', '#828689'], ['Cinzento antracite', '#545454'], ['Verde acinzentado', '#616f6f']
+].map(([label, hex], index) => ({ id: String(index + 1), label, hex }));
 
 const finish = (id, label, image, hex) => ({ id, label, src: directory + image + '.jpg', hex });
 export const cabins = [finish('preto','Preto','interior-preto','#292929'),finish('bege','Bege','interior-bege','#c4a982'),finish('branco','Branco','interior-branco','#e6decf')];
@@ -35,11 +38,6 @@ export const roofFinishes = [
 const modelFor = slug => Object.hasOwn(models, slug) ? models[slug] : null;
 export const defaultPaintFor = slug => modelFor(slug)?.cover || '';
 
-export function supplierPaintPhoto(reference, thumbnail = false) {
-  if (!paintColours.some(paint => paint.id === reference)) return null;
-  return supplierSamples + (thumbnail ? 'thumb-' : 'cor-') + reference + '.jpg';
-}
-
 export function paintPhotoFor(slug, reference, secondView = false, finish = roofFinishes[0].id) {
   const model = modelFor(slug);
   const roof = roofFinishes.find(item => item.id === finish);
@@ -52,6 +50,10 @@ export function anglesFor(slug) {
   if (!model) return null;
   return [{src: paintPhotoFor(slug,model.cover), label:front},
     ...model.extra.map(([file,label]) => ({src:studio + file + '.jpg',label}))];
+}
+
+export function vehiclePhotos(slug, name) {
+  return anglesFor(slug)?.map(({ src, label }) => ({ src, alt: `${name} · ${label}`, angle: label }));
 }
 
 export function selectionSummary(slug, params) {

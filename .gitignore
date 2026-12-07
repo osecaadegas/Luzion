@@ -1,3 +1,5 @@
 supabase/functions/.env
 .env
 .env.local
+
+/private-media/

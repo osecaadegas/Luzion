@@ -143,7 +143,7 @@ if (gallery) {
     showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
   const config = gallery.querySelector('[data-vehicle-config]');
-  if (config) void import('./vehicle-configurator.mjs?v=cores-fabricante').then(({mountConfigurator}) => mountConfigurator(config));
+  if (config) void import('./vehicle-configurator.mjs?v=acabamentos-luzion').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -163,7 +163,7 @@ if (form) {
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
   if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
-    void import('./vehicle-configurations.mjs?v=cores-fabricante').then(({selectionSummary}) => {
+    void import('./vehicle-configurations.mjs?v=acabamentos-luzion').then(({selectionSummary}) => {
       const message = form.querySelector('#form-message');
       const selection = selectionSummary(selectedProduct.slug, params);
       if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;
