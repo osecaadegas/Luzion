@@ -119,7 +119,7 @@ test('production Flash models limit reasoning on the first attempt and fallback'
     const model = /\/models\/([^:]+):/.exec(target)[1];
     const { thinkingLevel } = JSON.parse(options.body).generationConfig.thinkingConfig;
     calls.push({ model, thinkingLevel });
-    if (calls.length === 1) return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+    if (calls.length === 1) return Response.json({ error: { status: 'RESOURCE_EXHAUSTED' } }, { status: 429 });
     return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
       { text: JSON.stringify({ reply: 'Posso ajudá-lo a encontrar uma opção para esse percurso.', paths: [] }) }
     ] } }] });
@@ -155,4 +155,16 @@ test('a Gemini credential error is not retried on another model', async () => {
   } });
   assert.equal((await post(handler, { message: 'Qual é o horário?' })).status, 502);
   assert.equal(calls, 1);
+});
+
+test('exhausting both Gemini model quotas keeps the contact fallback available', async () => {
+  let calls = 0;
+  const handler = makeHandler({ fetchImpl: async () => {
+    calls++;
+    return Response.json({ error: { status: 'RESOURCE_EXHAUSTED' } }, { status: 429 });
+  } });
+  const response = await post(handler, { message: 'Podem ajudar?' });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).message, /fale com a equipa/);
+  assert.equal(calls, 2);
 });

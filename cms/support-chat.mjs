@@ -11,7 +11,7 @@ const THINKING_LEVELS = new Map([
   ['gemini-3.6-flash', 'MINIMAL'],
   ['gemini-3.8-flash', 'LOW']
 ]);
-const TEMPORARY_GEMINI_STATUS = new Set([500, 502, 503, 504]);
+const TEMPORARY_GEMINI_STATUS = new Set([429, 500, 502, 503, 504]);
 const MAX_QUESTION = 700;
 const MAX_REPLY = 1400;
 const MAX_BODY_BYTES = 32 * 1024;
@@ -167,7 +167,7 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, origins, loa
       return respond(200, await replyWithGemini(apiKey.trim(), model, facts, contents, fetchImpl));
     } catch (error) {
       if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);
-      return respond(502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });
+      return respond(error.cause === 429 ? 503 : 502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });
     }
   };
 }
