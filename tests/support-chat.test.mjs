@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportChatHandler } from '../cms/support-chat.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
@@ -48,6 +49,15 @@ test('only the homepage mounts the chat with the matching static or CMS API', as
   assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
   assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
   assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa podem ser enviadas à API Gemini da Google, diretamente ou através do Vercel AI Gateway/);
+});
+
+test('reply pacing scales with visible characters and reuses time already spent waiting', () => {
+  assert.equal(remainingReplyDelay('  🚗  ', 0), 712);
+  assert.equal(remainingReplyDelay('a'.repeat(100), 0), 1_900);
+  assert.equal(remainingReplyDelay('a'.repeat(250), 0), 3_700);
+  assert.equal(remainingReplyDelay('a'.repeat(1_400), 0), 5_000);
+  assert.equal(remainingReplyDelay('a'.repeat(100), 1_200), 700);
+  assert.equal(remainingReplyDelay('a'.repeat(100), 2_500), 0);
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {

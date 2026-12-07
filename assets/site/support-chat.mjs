@@ -1,4 +1,10 @@
-const root = document.querySelector('[data-support-chat]');
+export function remainingReplyDelay(reply, elapsedMs) {
+  const characterCount = [...reply.trim()].length;
+  const targetMs = Math.min(5_000, 700 + characterCount * 12);
+  return Math.max(0, targetMs - elapsedMs);
+}
+
+const root = globalThis.document?.querySelector('[data-support-chat]');
 
 if (root && typeof HTMLDialogElement !== 'undefined') {
   const launcher = root.querySelector('[data-chat-open]');
@@ -67,6 +73,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   async function ask() {
     const text = input.value.trim();
     if (!text || !available || sending) return;
+    const startedAt = performance.now();
     sending = true;
     send.disabled = true;
     input.readOnly = true;
@@ -83,6 +90,8 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
       if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
+      const delay = remainingReplyDelay(answer.reply, performance.now() - startedAt);
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
       const followLatest = isNearLatest();
       status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);

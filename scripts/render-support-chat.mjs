@@ -22,5 +22,5 @@ export function renderSupportChat(endpoint, escape) {
         <button type="submit">Enviar</button>
       </form>
     </dialog>
-  </div><script type="module" src="/assets/site/support-chat.mjs?v=3"></script>`;
+  </div><script type="module" src="/assets/site/support-chat.mjs?v=4"></script>`;
 }
