@@ -81,9 +81,12 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
-  assert.match(system.text, /És a Sandrine,/);
+  assert.match(system.text, /O teu nome é Sandrine/);
+  assert.match(system.text, /Responde na primeira pessoa/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece primeiro o impacto concreto nas suas deslocações/);
+  assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
+  assert.match(system.text, /Se nenhum veículo servir, diz claramente que a Luzion não tem uma opção adequada e deixa paths vazio/);
   assert.match(system.text, /Só afirma que uma versão pode ser conduzida com AM se a homologação/);
   assert.match(system.text, /a categoria AM não permite contornar uma restrição aplicável/i);
   assert.match(system.text, /sem repetir o motivo ou mencionar a alegada infração/);
@@ -199,6 +202,75 @@ test('licence questions clarify the document and a possible restriction without 
   const restriction = (await restricted.json()).reply;
   assert.match(restriction, /confirme com o IMT.*antes de conduzir/);
   assert.doesNotMatch(restriction, /segunda via/);
+});
+
+test('a motorway commute gets a definite no-match without any product links or inference', async () => {
+  const handler = makeHandler({
+    loadSite: () => assert.fail('Unexpected catalogue request'), fetchImpl: () => assert.fail('Unexpected provider request')
+  });
+  for (const message of [
+    'Percorro 300 km diários em auto estrada. Que modelo aconselham?',
+    'Faço 300 km por dia pela A1. Qual é a melhor opção?',
+    'Faço 300 km por dia em auto-estrada e perdi a carta. Que modelo serve?'
+  ]) {
+    const response = await post(handler, { message });
+    assert.equal(response.status, 200);
+    const { reply, links } = await response.json();
+    assert.match(reply, /A Luzion não tem um veículo adequado para 300 km por dia em autoestrada/);
+    assert.match(reply, /Código da Estrada proíbe a circulação de quadriciclos/);
+    assert.doesNotMatch(reply, /45 km\/h|maior autonomia|Raider/);
+    assert.deepEqual(links, []);
+  }
+});
+
+test('the motorway constraint persists through speed and vehicle follow-ups', async () => {
+  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
+  const question = 'Percorro 300 km por dia em autoestrada para trabalhar.';
+  const history = [{ role: 'user', text: question }, { role: 'model', text: 'A velocidade mínima geral é de 50 km/h.' }];
+  const response = await post(handler, { history, message: 'nao era de 90 ?' });
+  assert.equal(response.status, 200);
+  const { reply, links } = await response.json();
+  assert.match(reply, /velocidade mínima.*regra geral é de 50 km\/h/);
+  assert.match(reply, /quadriciclos em autoestrada/);
+  assert.match(reply, /não tem um veículo adequado para 300 km por dia/);
+  assert.deepEqual(links, []);
+
+  for (const message of ['E se carregar a meio?', 'E o SX-SQ4?', 'E outra solução?']) {
+    const later = await post(handler, { history: [{ role: 'user', text: 'nao era de 90 ?' }, { role: 'model', text: reply }], message });
+    assert.equal(later.status, 200);
+    const answer = await later.json();
+    assert.match(answer.reply, /não tem um veículo adequado para 300 km por dia/);
+    assert.deepEqual(answer.links, []);
+  }
+
+  const route = await post(handler, {
+    message: 'Sobretudo em autoestrada.',
+    history: [{ role: 'user', text: 'Faço 300 km por dia.' }, { role: 'model', text: 'Em que tipo de via costuma circular?' }]
+  });
+  assert.equal(route.status, 200);
+  assert.match((await route.json()).reply, /não tem um veículo adequado para esse percurso em autoestrada/);
+});
+
+test('an unrelated enquiry or an explicitly local itinerary still reaches Gemini', async () => {
+  const questions = [];
+  const handler = makeHandler({ fetchImpl: async (target, options) => {
+    questions.push(JSON.parse(options.body).contents.at(-1).parts[0].text);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: JSON.stringify({ reply: 'Posso ajudá-lo com essa informação.', paths: [] }) }
+    ] } }] });
+  } });
+  const history = [
+    { role: 'user', text: 'Faço 300 km por dia em autoestrada. Que veículo recomendam?' },
+    { role: 'model', text: 'A Luzion não tem um veículo adequado para esse percurso em autoestrada.' }
+  ];
+  const messages = [
+    'A loja fica perto da saída da autoestrada?',
+    'Preciso de saber se a loja fica perto da autoestrada.',
+    'Afinal só faço 15 km por dia na cidade. Que modelo aconselham?',
+    'Quero um microcarro só para percursos sem autoestrada. Que modelo serve?'
+  ];
+  for (const message of messages) assert.equal((await post(handler, { history, message })).status, 200);
+  assert.deepEqual(questions, messages);
 });
 
 test('production Flash models limit reasoning on the first attempt and fallback', async () => {
