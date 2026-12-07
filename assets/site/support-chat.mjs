@@ -48,7 +48,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     checking = true;
     status.textContent = 'A ligar ao assistente…';
     try {
-      const response = await fetch(endpoint, { credentials: 'omit', signal: AbortSignal.timeout(6000) });
+      const response = await fetch(endpoint, { credentials: 'same-origin', signal: AbortSignal.timeout(6000) });
       available = response.ok && (await response.json()).available === true;
     } catch {
       available = false;
@@ -73,7 +73,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     scrollToLatest();
     try {
       const response = await fetch(endpoint, {
-        method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: text, history }), signal: AbortSignal.timeout(22000)
       });
       if (!response.ok) throw new Error(String(response.status));

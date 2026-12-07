@@ -163,7 +163,8 @@ async function isolatedCmsHttp(t,db) {
   const env={PUBLIC_ORIGIN:origin,SUPABASE_URL:database,SUPABASE_PUBLISHABLE_KEY:'sb_publishable_isolated_qa',
     SUPABASE_SERVICE_ROLE_KEY:'isolated-service',WEB3FORMS_NOTIFY:'false',LUZION_TRAFFIC_ENABLED:'true',
     LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0',
-    VERCEL_URL:'luzion-deployment.invalid',LUZION_REQUEST_ORIGIN:'https://luzion-vercel.invalid'};
+    VERCEL_URL:'luzion-deployment.invalid',VERCEL_BRANCH_URL:'luzion-branch.invalid',
+    LUZION_REQUEST_ORIGIN:'https://luzion-vercel.invalid'};
   const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(saved)) {
@@ -337,12 +338,18 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal((await db.query('select status from public.cms_enquiries')).rows[0].status,'won');
     const visit='cc7db4fe-af4f-4fdb-b8be-004a9234fb39';
     const visitor='8cf02cb3-b0e6-4086-b6b1-38aecb847eb9';
-    const event=(name,eventId)=>http('/api/traffic',{method:'POST',headers:{origin:'https://luzion-vercel.invalid','content-type':'application/json','user-agent':'Mozilla/5.0 (Android; Mobile)'},
+    const branchOrigin='https://luzion-branch.invalid';
+    const event=(name,eventId,origin='https://luzion-vercel.invalid',fetchSite='same-origin')=>http('/api/traffic',{method:'POST',headers:{origin,'sec-fetch-site':fetchSite,'content-type':'application/json','user-agent':'Mozilla/5.0 (Android; Mobile)'},
       body:JSON.stringify({id:visit,visitor,eventId,event:name,path:'/',page:'/produtos/raider-s4/',source:'google.com',product:'raider-s4',attribution:{utm_campaign:'teste'}})});
     const pageEvent='f9548ee2-d35d-41c5-8ac9-50b1ab514e4a';
+    const chat=await http('/api/support-chat',{headers:{origin:branchOrigin}});
+    assert.equal(chat.status,200);
+    assert.equal(chat.headers['Access-Control-Allow-Origin'],branchOrigin);
+    assert.equal((await event('page_view',pageEvent,'https://other.invalid')).status,403);
+    assert.equal((await event('page_view',pageEvent,branchOrigin,'cross-site')).status,403);
     assert.equal((await event('page_view',pageEvent)).status,204);
-    assert.equal((await event('page_view',pageEvent)).status,204);
-    assert.equal((await event('product_view','b7953ef7-d5ef-4e31-b980-cb332d8b63ad')).status,204);
+    assert.equal((await event('page_view',pageEvent,branchOrigin)).status,204);
+    assert.equal((await event('product_view','b7953ef7-d5ef-4e31-b980-cb332d8b63ad',branchOrigin)).status,204);
     const reportQuery="select public.cms_business_report((now() at time zone 'Europe/Lisbon')::date-1,(now() at time zone 'Europe/Lisbon')::date,null) as bi";
     const {bi}=(await db.query(reportQuery)).rows[0];
     assert.equal(bi.visitors,1);

@@ -36,7 +36,9 @@ if (origin.origin !== PUBLIC_ORIGIN || (origin.protocol !== 'https:' && !['local
   throw new Error('PUBLIC_ORIGIN deve ser a origem pública HTTPS, sem barra final.');
 }
 const requestOrigins = new Set([PUBLIC_ORIGIN]);
-if (process.env.VERCEL_URL) requestOrigins.add('https://' + process.env.VERCEL_URL);
+for (const hostname of [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]) {
+  if (hostname) requestOrigins.add('https://' + hostname);
+}
 if (process.env.LUZION_REQUEST_ORIGIN) {
   const extraOrigin = new URL(process.env.LUZION_REQUEST_ORIGIN);
   if (extraOrigin.origin !== process.env.LUZION_REQUEST_ORIGIN || extraOrigin.protocol !== 'https:') {
