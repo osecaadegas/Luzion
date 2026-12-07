@@ -6,6 +6,12 @@ A versão atual é um site em JavaScript sem framework, servido pelo GitHub Page
 
 O servidor Node reutiliza os templates estáticos e renderiza a versão pública a partir da Data API com credenciais anónimas. O catálogo depende exclusivamente dos registos publicados quando o servidor dinâmico está em uso. O build estático continua disponível como versão de recuperação. Os originais ficam num bucket privado. O servidor público serve apenas derivados autorizados pela política de Storage. As tabelas públicas aplicam RLS e a autorização dos colaboradores vem de cms_users. A única utilização da chave de servidor no processo web é guardar pedidos comerciais.
 
+## Assistente no website
+
+Guarde `GEMINI_API_KEY` no ambiente do servidor CMS. Na Vercel, adicione a chave como variável sensível em Settings → Environment Variables, selecione Production e faça um novo deploy. Use uma chave criada no [Google AI Studio](https://aistudio.google.com/apikey). O modelo predefinido é `gemini-3.5-flash-lite`. A variável opcional `GEMINI_CHAT_MODEL` altera o modelo do website.
+
+A página estática utiliza o endereço público `supportChatEndpoint` de `data/site-config.json`. O CMS utiliza `/api/support-chat` na sua própria origem. O assistente consulta o catálogo publicado a cada pergunta e envia o contexto recente ao Gemini. A conversa fica em memória enquanto a página está aberta. O painel oferece os contactos da equipa quando a API está indisponível.
+
 ## Instalar e validar num ambiente de testes
 
 1. Utilize Node.js 24 e execute npm ci, npm run check, npm run check:cms, npm run build e npm test.

@@ -12,6 +12,7 @@ import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs'
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
+import { supportChatHandler } from './support-chat.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -82,6 +83,20 @@ function acceptAttempt(ip, records = rate, limit = 5, ttl = 600000) {
   return entry.count <= limit;
 }
 const referralRate=new Map();
+const supportChatRate = new Map();
+const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
+  ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
+const supportChat = supportChatHandler({
+  apiKey: process.env.GEMINI_API_KEY,
+  model: process.env.GEMINI_CHAT_MODEL || undefined,
+  origins: supportChatOrigins, loadSite: publicSite, send,
+  allow: req => {
+    const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
+    const ip = typeof address === 'string' ? address.split(',')[0].trim() : 'unknown';
+    const bucket = createHmac('sha256', trafficSalt).update(ip).digest('hex');
+    return acceptAttempt(bucket, supportChatRate, 8, 60000) && acceptAttempt('all', supportChatRate, 90, 60000);
+  }
+});
 const referrals=referralHandlers({db,service,send,origin:PUBLIC_ORIGIN,fromSite,
   allow:req=>{
     const ip=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
@@ -287,6 +302,7 @@ async function reportIntegration(req,res,provider) {
 export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
+    if (path === '/api/support-chat') return await supportChat(req, res);
     if(req.method==='POST' && /^\/api\/referrals\/(validate|visit|clear|bind|contact)$/.test(path)) {
       return service ? await referrals.post(req,res,path) : json(res,503,{message:'Referências indisponíveis.'});
     }

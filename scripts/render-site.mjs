@@ -7,6 +7,7 @@ import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-s
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
+import { renderSupportChat } from './render-support-chat.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(await readFile(join(root, 'data/site-config.json'), 'utf8'));
@@ -16,7 +17,8 @@ export const cookiePolicyPath = `${legalHubPath}#cookies`;
 export function createRenderer({
   categories = fallback.categories, publishedProducts = fallback.publishedProducts,
   specificationLabels = fallback.specificationLabels, business = defaultBusiness,
-  mainRoutes = defaultRoutes, content = {}, enquiryEndpoint = null, trafficEnabled = false, vendors = {}, dynamic = false
+  mainRoutes = defaultRoutes, content = {}, enquiryEndpoint = null, trafficEnabled = false, vendors = {}, dynamic = false,
+  supportChatEndpoint = dynamic ? '/api/support-chat' : config.supportChatEndpoint
 } = {}) {
 const getCategory = id => categories.find(category => category.id === id || category.slug === id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
@@ -119,6 +121,8 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
     specificationLabels
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
+  const supportChat = path === '/' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc) : '';
+  const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
   const advertising=vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel || vendors.metaConversions;
@@ -126,7 +130,7 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
   <h2 tabindex="-1" id="traffic-consent-title">Cookies e estatísticas</h2><p>Com a sua autorização, medimos a utilização do site${dynamic?' e guardamos as referências dos parceiros':''}.${vendors.ga4Tag?' As estatísticas incluem Google Analytics.':''} Pode alterar a sua escolha no rodapé. ${a(cookiePolicyPath,'Termos e cookies')}</p>
   ${advertising?`<p>Pode autorizar separadamente a medição de anúncios com ${[vendors.adsTag?'Google Ads':null,vendors.metaPixel?'Meta':null,vendors.tiktokPixel?'TikTok':null].filter(Boolean).join(', ')}.</p><label><input type="checkbox" data-marketing-choice> Autorizar medição publicitária</label>`:''}
   <div class="actions"><button type="button" class="button button-outline" data-traffic-reject>Recusar opcionais</button><button type="button" class="button button-outline" data-traffic-accept>Aceitar estatísticas</button>${advertising?'<button type="button" class="button button-outline" data-marketing-save>Guardar apenas publicidade</button>':''}</div></section><script type="module" src="/assets/site/traffic.js"></script>` : '';
-  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(encodeURI(imageUrl)))}"><meta name="theme-color" content="#011834"><link rel="icon" href="/assets/logo.avif" type="image/avif"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css${esc(assetsVersion)}">${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer(allowTraffic)}${traffic}<script type="module" src="/assets/site/site.js${esc(assetsVersion)}"></script>${state}${dynamic ? '<script type="module" src="/assets/site/public-account.mjs"></script>' : ''}</body></html>`;
+  return `<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(fullTitle)}</title><meta name="description" content="${esc(description)}"><meta name="robots" content="${noindex ? 'noindex,follow' : 'index,follow'}"><link rel="canonical" href="${esc(canonical(path))}"><meta property="og:type" content="website"><meta property="og:locale" content="pt_PT"><meta property="og:site_name" content="Luzion"><meta property="og:title" content="${esc(fullTitle)}"><meta property="og:description" content="${esc(description)}"><meta property="og:url" content="${esc(canonical(path))}"><meta property="og:image" content="${esc(canonical(encodeURI(imageUrl)))}"><meta name="theme-color" content="#011834"><link rel="icon" href="/assets/logo.avif" type="image/avif"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/assets/site/site.css${esc(assetsVersion)}">${supportChatStyle}${structured.map(item => `<script type="application/ld+json">${json(item)}</script>`).join('')}</head><body class="${esc(bodyClass)}">${header(path)}<main id="main">${body}</main>${footer(allowTraffic)}${traffic}${supportChat}<script type="module" src="/assets/site/site.js${esc(assetsVersion)}"></script>${state}${dynamic ? '<script type="module" src="/assets/site/public-account.mjs"></script>' : ''}</body></html>`;
 }
 
 function categoryCard(category, index, subcategory = null, featured = false) {

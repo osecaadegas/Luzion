@@ -1,0 +1,118 @@
+const root = document.querySelector('[data-support-chat]');
+
+if (root && typeof HTMLDialogElement !== 'undefined') {
+  const launcher = root.querySelector('[data-chat-open]');
+  const dialog = root.querySelector('dialog');
+  const close = root.querySelector('[data-chat-close]');
+  const body = root.querySelector('[data-chat-body]');
+  const intro = root.querySelector('[data-chat-intro]');
+  const messages = root.querySelector('[data-chat-messages]');
+  const status = root.querySelector('[data-chat-status]');
+  const form = root.querySelector('[data-chat-form]');
+  const input = form.elements.message;
+  const send = form.querySelector('button');
+  const endpoint = root.dataset.supportChat;
+  const history = [];
+  let available = false;
+  let checking = false;
+  let sending = false;
+
+  function scrollToLatest() {
+    body.scrollTop = body.scrollHeight;
+  }
+
+  function addMessage(role, text, links = []) {
+    const item = document.createElement('li');
+    item.className = `support-chat__message support-chat__message--${role}`;
+    const speaker = document.createElement('strong');
+    speaker.className = 'sr-only';
+    speaker.textContent = role === 'user' ? 'A sua pergunta: ' : 'Luzion: ';
+    item.append(speaker, document.createTextNode(text));
+    const actions = document.createElement('div');
+    actions.className = 'support-chat__links';
+    for (const { path, label } of links) {
+      if (!/^\/(?:produtos\/(?:[a-z0-9-]+\/)?|contactos\/|assistencia\/)$/.test(path) || typeof label !== 'string') continue;
+      const link = document.createElement('a');
+      link.href = path;
+      link.textContent = label;
+      actions.append(link);
+    }
+    if (actions.childElementCount) item.append(actions);
+    messages.append(item);
+    scrollToLatest();
+    return item;
+  }
+
+  async function checkAvailability() {
+    if (available || checking) return;
+    checking = true;
+    status.textContent = 'A ligar ao assistente…';
+    try {
+      const response = await fetch(endpoint, { credentials: 'omit', signal: AbortSignal.timeout(6000) });
+      available = response.ok && (await response.json()).available === true;
+    } catch {
+      available = false;
+    } finally {
+      checking = false;
+      status.textContent = available ? '' : 'O assistente está temporariamente indisponível. Pode falar com a equipa Luzion.';
+      form.hidden = !available;
+      intro.hidden = !available || history.length > 0;
+    }
+  }
+
+  async function ask() {
+    const text = input.value.trim();
+    if (!text || !available || sending) return;
+    sending = true;
+    send.disabled = true;
+    input.readOnly = true;
+    intro.hidden = true;
+    const pending = addMessage('user', text);
+    input.value = '';
+    status.textContent = 'A preparar a resposta…';
+    scrollToLatest();
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, history }), signal: AbortSignal.timeout(22000)
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const answer = await response.json();
+      if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
+      addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
+      history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
+      if (history.length > 6) history.splice(0, history.length - 6);
+      status.textContent = '';
+    } catch (error) {
+      pending.remove();
+      input.value = text;
+      status.textContent = error.message === '429'
+        ? 'Foram enviadas várias perguntas. Aguarde um momento antes de tentar novamente.'
+        : 'Não foi possível responder agora. Tente novamente ou fale com a equipa.';
+    } finally {
+      send.disabled = false;
+      input.readOnly = false;
+      sending = false;
+      scrollToLatest();
+    }
+  }
+
+  launcher.addEventListener('click', () => {
+    dialog.showModal();
+    void checkAvailability();
+    scrollToLatest();
+  });
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('close', () => launcher.focus({ preventScroll: true }));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void ask();
+  });
+  for (const button of intro.querySelectorAll('[data-chat-topic]')) {
+    button.addEventListener('click', () => {
+      input.value = button.textContent.trim();
+      input.focus();
+    });
+  }
+  root.hidden = false;
+}

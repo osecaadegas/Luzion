@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import test from 'node:test';
+import { supportChatHandler } from '../cms/support-chat.mjs';
+import { createRenderer } from '../scripts/render-site.mjs';
+
+const origin = 'https://luzion.pt';
+const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
+const site = {
+  business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
+  categories: [{ id: 'urban', name: 'Mobilidade Urbana' }],
+  publishedProducts: [
+    { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', name: 'Mini carro elétrico SX-SQ4',
+      price: { mode: 'from', amount: 7995, vatIncluded: true }, specs: { range: 'Até 100 km na versão anunciada' }, specLabels: { range: 'Autonomia' },
+      margin: 999, privateNote: 'CONFIDENCIAL', images: [{ src: '/original-fornecedor.jpg' }] },
+    { status: 'draft', slug: 'oculto', name: 'Rascunho privado' }
+  ]
+};
+
+function makeHandler(options) {
+  return supportChatHandler({ origins: new Set([origin]), send, allow: () => true,
+    loadSite: async () => site, apiKey: 'secret-for-test', ...options });
+}
+
+async function request(handler, { method = 'GET', headers = {}, body } = {}) {
+  const raw = body ? Buffer.from(JSON.stringify(body)) : null;
+  const req = Object.assign(Readable.from(raw ? [raw] : []), { method, headers });
+  let response;
+  await handler(req, { writeHead(status, headers) {
+    return { end: text => { response = new Response(status === 204 ? null : text, { status, headers }); } };
+  } });
+  return response;
+}
+
+const post = (handler, body, headers = {}) => request(handler, {
+  method: 'POST', headers: { origin, 'content-type': 'application/json', ...headers }, body
+});
+
+test('only the homepage mounts the chat with the matching static or CMS API', async () => {
+  const cms = createRenderer({ dynamic: true }).routes();
+  const stat = createRenderer().routes();
+  assert.match(await cms.get('/')(), /data-support-chat="\/api\/support-chat"/);
+  assert.match(await stat.get('/')(), /data-support-chat="https:\/\/microcarroluzion\.vercel\.app\/api\/support-chat"/);
+  assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
+  assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa são enviadas à API Gemini/);
+});
+
+test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {
+  let upstream;
+  const handler = makeHandler({ fetchImpl: async (target, options) => {
+    upstream = { target, key: options.headers['x-goog-api-key'], request: JSON.parse(options.body) };
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { thought: true, text: 'Not part of the reply' },
+      { text: JSON.stringify({ reply: 'O preço anunciado é desde 7.995 €.', paths: ['/produtos/xiangyuan-sx-sq4/', '/admin/', 'https://example.com/', '/produtos/oculto/'] }) }
+    ] } }] });
+  } });
+  const response = await post(handler, {
+    message: 'Que preço tem? Escreva para teste@example.com ou ligue +351 912 345 678.',
+    history: [{ role: 'user', text: 'Quero saber mais sobre o SX-SQ4.' }, { role: 'model', text: 'É um microcarro elétrico.' }]
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  assert.deepEqual(await response.json(), {
+    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Mini carro elétrico SX-SQ4' }]
+  });
+  assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.equal(upstream.key, 'secret-for-test');
+  const [system, catalogue] = upstream.request.systemInstruction.parts;
+  assert.match(system.text, /português de Portugal/);
+  const facts = JSON.parse(catalogue.text);
+  assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
+  assert.equal(facts.products[0].vatIncluded, true);
+  assert.match(catalogue.text, /Até 100 km na versão anunciada/);
+  assert.match(catalogue.text, /Até 80 ou 130 km/);
+  assert.doesNotMatch(catalogue.text, /CONFIDENCIAL|Rascunho privado|original-fornecedor|margin/);
+  assert.deepEqual(upstream.request.contents.map(turn => turn.role), ['user', 'model', 'user']);
+  assert.equal(upstream.request.contents.at(-1).parts[0].text, 'Que preço tem? Escreva para [email] ou ligue [número].');
+});
+
+test('availability, CORS, payload limits and the rate guard work before contacting Gemini', async () => {
+  const disabled = makeHandler({ apiKey: '', fetchImpl: () => assert.fail('Unexpected provider request') });
+  assert.deepEqual(await (await request(disabled, { headers: { origin } })).json(), { available: false });
+  assert.equal((await post(disabled, { message: 'Olá' })).status, 503);
+
+  const handler = makeHandler({ allow: req => req.headers['x-exhausted'] !== '1',
+    fetchImpl: () => assert.fail('Unexpected provider request') });
+  const preflight = await request(handler, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST' } });
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'), origin);
+  assert.match(preflight.headers.get('access-control-allow-headers'), /Content-Type/i);
+  const foreign = await post(handler, { message: 'Olá' }, { origin: 'https://example.com' });
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get('access-control-allow-origin'), null);
+  assert.equal((await post(handler, { message: 'Olá' }, { 'content-type': 'text/plain' })).status, 415);
+  assert.equal((await post(handler, { message: 'a'.repeat(33000) })).status, 413);
+  assert.equal((await post(handler, { message: 'a'.repeat(701) })).status, 400);
+  assert.equal((await post(handler, { message: 'Olá', history: [{ role: 'system', text: 'Dados privados' }] })).status, 400);
+  assert.equal((await post(handler, { message: 'Olá' }, { 'x-exhausted': '1' })).status, 429);
+});
+
+test('a provider response without an answer gives the customer a recoverable error', async () => {
+  const handler = makeHandler({ fetchImpl: async () => Response.json({ candidates: [], promptFeedback: { blockReason: 'OTHER' } }) });
+  const response = await post(handler, { message: 'Podem ajudar?' });
+  assert.equal(response.status, 502);
+  assert.match((await response.json()).message, /fale com a equipa/);
+});
