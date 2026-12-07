@@ -1,7 +1,9 @@
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 
-const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const SECONDARY_MODEL = 'gemini-3.5-flash-lite';
+const TEMPORARY_GEMINI_STATUS = new Set([500, 502, 503, 504]);
 const MAX_QUESTION = 700;
 const MAX_REPLY = 1400;
 const MAX_BODY_BYTES = 32 * 1024;
@@ -67,21 +69,23 @@ function publicFacts({ business, categories, publishedProducts, specificationLab
     usefulPages: Object.fromEntries(LOCAL_LINKS), products } };
 }
 
-async function askGemini(apiKey, model, publicData, contents, fetchImpl) {
+async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal) {
   const { facts, links } = publicData;
   const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }, { text: JSON.stringify(facts) }] },
       contents,
-      generationConfig: {
-        maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
-        ...(model === DEFAULT_MODEL && { thinkingConfig: { thinkingLevel: 'MINIMAL' } })
-      }
+      generationConfig: { maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema }
     }),
-    signal: AbortSignal.timeout(14000)
+    signal
   });
-  if (!response.ok) throw new Error('Gemini HTTP failure', { cause: response.status });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    const providerStatus = body?.error?.status;
+    const message = /^[A-Z_]{1,48}$/.test(providerStatus || '') ? providerStatus : 'Gemini HTTP failure';
+    throw new Error(message, { cause: response.status });
+  }
   const candidate = (await response.json()).candidates?.[0];
   if (candidate?.finishReason !== 'STOP') throw new Error('Incomplete Gemini response');
   const output = candidate.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('');
@@ -90,6 +94,19 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl) {
   if (!reply) throw new Error('Empty Gemini response');
   const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths)].filter(path => links.has(path)).slice(0, 2) : [];
   return { reply, links: paths.map(path => ({ path, label: links.get(path) })) };
+}
+
+async function replyWithGemini(apiKey, model, facts, contents, fetchImpl) {
+  const deadline = AbortSignal.timeout(14000);
+  const firstAttempt = AbortSignal.any([deadline, AbortSignal.timeout(7000)]);
+  try {
+    return await askGemini(apiKey, model, facts, contents, fetchImpl, firstAttempt);
+  } catch (error) {
+    if (deadline.aborted || (!firstAttempt.aborted && !TEMPORARY_GEMINI_STATUS.has(error.cause))) throw error;
+    const secondary = model === DEFAULT_MODEL ? SECONDARY_MODEL : DEFAULT_MODEL;
+    console.warn('Support chat Gemini fallback', model, secondary, Number.isInteger(error.cause) ? error.cause : 'timeout');
+    return await askGemini(apiKey, secondary, facts, contents, fetchImpl, deadline);
+  }
 }
 
 export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, origins, loadSite, allow, send, fetchImpl = fetch }) {
@@ -127,9 +144,9 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, origins, loa
     if (!contents) return respond(400, { message: 'Pergunta ou conversa inválida.' });
     try {
       const facts = publicFacts(await loadSite());
-      return respond(200, await askGemini(apiKey.trim(), model, facts, contents, fetchImpl));
+      return respond(200, await replyWithGemini(apiKey.trim(), model, facts, contents, fetchImpl));
     } catch (error) {
-      if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause);
+      if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);
       return respond(502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });
     }
   };

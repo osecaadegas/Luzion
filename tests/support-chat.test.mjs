@@ -63,7 +63,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.deepEqual(await response.json(), {
     reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Mini carro elétrico SX-SQ4' }]
   });
-  assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.5-flash-lite:generateContent$/);
+  assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /português de Portugal/);
@@ -103,4 +103,30 @@ test('a provider response without an answer gives the customer a recoverable err
   const response = await post(handler, { message: 'Podem ajudar?' });
   assert.equal(response.status, 502);
   assert.match((await response.json()).message, /fale com a equipa/);
+});
+
+test('a temporary Gemini failure tries one secondary model with the same conversation', async () => {
+  const calls = [];
+  const handler = makeHandler({ fetchImpl: async (target, options) => {
+    calls.push({ model: /\/models\/([^:]+):/.exec(target)[1], body: options.body });
+    if (calls.length === 1) return Response.json({ error: { status: 'UNAVAILABLE' } }, { status: 503 });
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: JSON.stringify({ reply: 'A loja abre às 08h.', paths: ['/contactos/'] }) }
+    ] } }] });
+  } });
+  const result = await post(handler, { message: 'A que horas abre a loja?' });
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).reply, 'A loja abre às 08h.');
+  assert.deepEqual(calls.map(call => call.model), ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']);
+  assert.equal(calls[0].body, calls[1].body);
+});
+
+test('a Gemini credential error is not retried on another model', async () => {
+  let calls = 0;
+  const handler = makeHandler({ fetchImpl: async () => {
+    calls++;
+    return Response.json({ error: { status: 'PERMISSION_DENIED' } }, { status: 403 });
+  } });
+  assert.equal((await post(handler, { message: 'Qual é o horário?' })).status, 502);
+  assert.equal(calls, 1);
 });

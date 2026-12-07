@@ -8,7 +8,7 @@ O servidor Node reutiliza os templates estáticos e renderiza a versão pública
 
 ## Assistente no website
 
-Guarde `GEMINI_API_KEY` no ambiente do servidor CMS. Na Vercel, adicione a chave como variável sensível em Settings → Environment Variables, selecione Production e faça um novo deploy. Use uma chave criada no [Google AI Studio](https://aistudio.google.com/apikey). O modelo predefinido é `gemini-3.5-flash-lite`. A variável opcional `GEMINI_CHAT_MODEL` altera o modelo do website.
+Guarde `GEMINI_API_KEY` no ambiente do servidor CMS. Na Vercel, adicione a chave como variável sensível em Settings → Environment Variables, selecione Production e faça um novo deploy. Use uma chave criada no [Google AI Studio](https://aistudio.google.com/apikey). O website usa `gemini-3.1-flash-lite` por predefinição e tenta `gemini-3.5-flash-lite` se o primeiro modelo tiver uma falha temporária. A variável opcional `GEMINI_CHAT_MODEL` define o primeiro modelo a consultar.
 
 A página estática utiliza o endereço público `supportChatEndpoint` de `data/site-config.json`. O CMS utiliza `/api/support-chat` na sua própria origem. O assistente consulta o catálogo publicado a cada pergunta e envia o contexto recente ao Gemini. A conversa fica em memória enquanto a página está aberta. O painel oferece os contactos da equipa quando a API está indisponível.
 
