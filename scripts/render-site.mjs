@@ -136,25 +136,29 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
 function categoryCard(category, index, subcategory = null, featured = false) {
   const entry = subcategory || category;
   const url = `${categoryUrl(category)}${subcategory ? `${subcategory.slug}/` : ''}`;
-  const visual = entry.image ? image(entry.image, entry.imageAlt) : `<span class="category-index" aria-hidden="true">0${index + 1}</span>`;
+  const visual = entry.image ? image(entry.image, entry.imageAlt) : index === null ? '' : `<span class="category-index" aria-hidden="true">0${index + 1}</span>`;
+  const eyebrow = index === null ? '' : `<span class="eyebrow">0${index + 1} / ${esc(entry.eyebrow)}</span>`;
   const microcar = featured ? publishedProducts.find(product => product.categoryId === category.id && product.subcategory === subcategory?.slug) : null;
-  return `<article class="category-card category-${esc(category.id)}${subcategory?.slug === 'scooters-eletricas' ? ' category-card-scooter' : ''}${featured ? ' category-card-featured' : ''}"><div class="category-visual">${visual}</div><div class="category-body"><span class="eyebrow">0${index + 1} / ${esc(entry.eyebrow)}</span><h3>${a(url, esc(entry.name))}</h3><p>${esc(entry.description)}</p>${a(microcar ? productUrl(microcar) : url, featured && microcar ? 'Conhecer o microcarro <span aria-hidden="true">↗</span>' : 'Explorar categoria <span aria-hidden="true">↗</span>', 'text-link')}</div></article>`;
+  return `<article class="category-card category-${esc(category.id)}${subcategory?.slug === 'scooters-eletricas' ? ' category-card-scooter' : ''}${featured ? ' category-card-featured' : ''}${visual ? '' : ' category-card-text-only'}">${visual ? `<div class="category-visual">${visual}</div>` : ''}<div class="category-body">${eyebrow}<h3>${a(url, esc(entry.name))}</h3>${entry.description ? `<p>${esc(entry.description)}</p>` : ''}${a(microcar ? productUrl(microcar) : url, featured && microcar ? 'Conhecer o microcarro <span aria-hidden="true">↗</span>' : 'Explorar categoria <span aria-hidden="true">↗</span>', 'text-link')}</div></article>`;
 }
 
-function categoryEntrances() {
+function categoryEntries(showFallbackCategories = false) {
   const urban = getCategory('urban');
-  const visible = category => !dynamic || category.homepage;
   const microcars = urban?.subcategories.find(item => item.slug === 'microcarros');
   const scooter = urban?.subcategories.find(item => item.slug === 'scooters-eletricas');
-  const split = visible(urban || {}) && microcars && scooter;
+  const split = (!dynamic || urban?.homepage) && microcars && scooter;
   const entries = split ? [[urban,microcars,true],[urban,scooter,false]] : [];
   for (const category of categories) {
-    if ((!split || category!==urban) && (dynamic?visible(category):category.homepage)) entries.push([category,null,false]);
+    if ((!split || category!==urban) && (category.homepage ?? (!dynamic && showFallbackCategories))) entries.push([category,null,false]);
     if(dynamic) for(const child of category.subcategories) {
       if(child.homepage && (!split || (child!==microcars && child!==scooter))) entries.push([category,child,false]);
     }
   }
-  return entries.map(([category,child,featured],index)=>categoryCard(category,index,child,featured)).join('');
+  return entries;
+}
+
+function categoryEntrances(entries = categoryEntries(), numbered = true) {
+  return entries.map(([category,child,featured],index)=>categoryCard(category,numbered ? index : null,child,featured)).join('');
 }
 
 function productCard(product, comparisonEnabled = false) {
@@ -177,19 +181,47 @@ function storeBlock() {
 }
 
 function home() {
-  const featured = publishedProducts.filter(product => product.featured);
+  const entries = categoryEntries(true);
+  const equipmentCategories = new Set(['garden', 'machinery']);
+  const mobility = entries.filter(([category]) => category.id === 'urban');
+  const equipment = entries.filter(([category]) => equipmentCategories.has(category.id));
+  const other = entries.filter(([category]) => category.id !== 'urban' && !equipmentCategories.has(category.id));
+  const featured = mobility.length ? publishedProducts.filter(product => product.categoryId === 'urban' && product.featured) : [];
   const hero = content.home || {};
   const heroImage = typeof hero.heroImageStorage==='string' && /^[a-f0-9-]+\/display\.webp$/.test(hero.heroImageStorage)
     ? '/media/'+hero.heroImageStorage
     : typeof hero.heroImage === 'string' && !isSupplierPhoto(hero.heroImage) && /^\/assets\/[a-zA-Z0-9/_ .-]+$/.test(hero.heroImage) ? hero.heroImage : '/assets/site/hero-1920.jpg';
   const heroProduct = publishedProducts.find(product => product.categoryId === 'urban' && product.subcategory === 'microcarros');
-  const body = `<section class="home-hero" id="home"><img class="home-hero-image" src="${esc(encodeURI(heroImage))}" alt="Microcarro elétrico Luzion numa rua da cidade" width="1920" height="1405" fetchpriority="high" decoding="async"><div class="container home-hero-content"><h1 class="${hero.heroHeading ? 'cms-hero-title' : 'sr-only'}">${esc(hero.heroHeading || 'Soluções que movem o seu mundo.')}</h1><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">Até 100 km</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">45 km/h</span><span class="label">velocidade máxima</span></div><div class="stat highlight"><span class="value">0%</span><span class="label">emissões</span></div></div></div></div>` : ''}${socialLinks('hero-social','Redes sociais da Luzion')}</div></div></section>
-  <section class="section categories-home" id="categorias"><div class="container"><div class="section-heading"><span class="eyebrow">Áreas de atuação</span><h2>Uma resposta para cada necessidade.</h2><p>Explore as nossas áreas comerciais. Os produtos são publicados à medida que a informação técnica é confirmada.</p></div><div class="category-grid">${categoryEntrances()}</div></div></section>
-  <section class="section featured-section"><div class="container"><div class="section-heading split-heading"><div><span class="eyebrow">Catálogo</span><h2>Produtos em destaque.</h2></div>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div><div class="products-grid">${featured.map(productCard).join('')}</div></div></section>
-  <section class="section professional-section"><div class="container professional-grid"><div><span class="eyebrow">Soluções profissionais</span><h2>Equipamento para quem trabalha no terreno.</h2><p>Jardinagem, agricultura, autarquias, construção, aluguer, instituições e transporte interno. Conte-nos a sua aplicação e prepararemos uma resposta comercial adequada.</p>${enquiry('proposta', null, 'Solicitar proposta comercial')}</div><div class="professional-list"><span>01 · Manutenção de espaços</span><span>02 · Construção e maquinaria</span><span>03 · Mobilidade institucional</span></div></div></section>
+  const exploreMobility = mobility.length ? a('#categorias', 'Explorar mobilidade urbana', 'button button-primary') : '';
+  const body = `<section class="home-hero" id="home"><img class="home-hero-image" src="${esc(encodeURI(heroImage))}" alt="Microcarro elétrico Luzion numa rua da cidade" width="1920" height="1405" fetchpriority="high" decoding="async"><div class="container home-hero-content"><h1 class="${hero.heroHeading ? 'cms-hero-title' : 'sr-only'}">${esc(hero.heroHeading || 'Microcarros e scooters elétricas Luzion')}</h1><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">Até 100 km</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">45 km/h</span><span class="label">velocidade máxima</span></div><div class="stat highlight"><span class="value">0%</span><span class="label">emissões</span></div></div></div></div>` : ''}${exploreMobility}${socialLinks('hero-social','Redes sociais da Luzion')}</div></div></section>
+  ${mobility.length ? `<section class="section categories-home home-mobility" id="categorias" aria-labelledby="home-mobility-title">
+    <div class="container">
+      <div class="section-heading"><h2 id="home-mobility-title">Mobilidade urbana</h2><p>Microcarros e scooters elétricas para as suas deslocações do dia a dia.</p></div>
+      <div class="category-grid">${categoryEntrances(mobility, false)}</div>
+    </div>
+  </section>` : ''}
+  ${featured.length ? `<section class="section featured-section home-featured" aria-labelledby="home-featured-title">
+    <div class="container">
+      <div class="section-heading split-heading"><h2 id="home-featured-title">Veículos em destaque</h2>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div>
+      <div class="products-grid">${featured.map(product => productCard(product)).join('')}</div>
+    </div>
+  </section>` : ''}
+  ${equipment.length ? `<section class="section home-secondary home-equipment" id="equipamentos" aria-labelledby="home-equipment-title">
+    <div class="container">
+      <div class="section-heading"><h2 id="home-equipment-title">Equipamentos para empresas e particulares</h2><p>Corta-relvas telecomandados para a manutenção de espaços verdes e maquinaria para obras, incluindo retroescavadoras.</p></div>
+      <div class="category-grid">${categoryEntrances(equipment, false)}</div>
+      <div class="actions">${enquiry('proposta', null, 'Pedir proposta', 'button button-outline')}</div>
+    </div>
+  </section>` : ''}
+  ${other.length ? `<section class="section home-secondary" aria-labelledby="home-other-title">
+    <div class="container">
+      <div class="section-heading"><h2 id="home-other-title">Outras soluções</h2></div>
+      <div class="category-grid">${categoryEntrances(other, false)}</div>
+    </div>
+  </section>` : ''}
   <section class="section why-section"><div class="container why-grid"><div class="section-heading"><span class="eyebrow">Porquê a Luzion</span><h2>Proximidade e aconselhamento.</h2></div><div class="why-points"><article><b>01</b><div><h3>Atendimento personalizado</h3><p>Uma conversa para perceber o contexto de utilização antes de recomendar um produto.</p></div></article><article><b>02</b><div><h3>Loja física em Braga</h3><p>Um ponto de contacto onde pode conhecer a equipa e pedir informações.</p></div></article><article><b>03</b><div><h3>Escolha informada</h3><p>Características técnicas e condições comerciais confirmadas antes da decisão.</p></div></article></div></div></section>
   <section class="section story-strip"><div class="container story-grid"><span class="eyebrow">Sobre nós</span><div><h2>Tecnologia útil, para pessoas e profissionais.</h2><p>Na Luzion reunimos soluções de mobilidade e equipamentos orientados para necessidades reais. Trabalhamos com clientes particulares e organizações que valorizam uma escolha acompanhada.</p>${a('/sobre-nos/', 'Conhecer a Luzion ↗', 'text-link')}</div></div></section>${storeBlock()}`;
-  return layout({ path: '/', title: 'Mobilidade, Tecnologia e Soluções', description: 'Veículos, equipamentos profissionais e soluções de mobilidade. Conheça o catálogo Luzion e fale com a equipa em Braga.', body, structured: [organizationData()] });
+  return layout({ path: '/', assetsVersion: '?v=home-mobility', title: 'Mobilidade, Tecnologia e Soluções', description: 'Conheça os microcarros e as scooters elétricas da Luzion em Braga. Explore também os equipamentos para empresas e particulares.', body, structured: [organizationData()] });
 }
 
 function organizationData() { const [latitude, longitude] = business.mapCoordinates.split(',').map(Number); return { '@context': 'https://schema.org', '@type': 'Store', name: business.name, url: business.domain, telephone: business.phoneHref, email: business.email, address: { '@type': 'PostalAddress', streetAddress: business.streetAddress, addressLocality: 'Braga', addressCountry: 'PT' }, geo: { '@type': 'GeoCoordinates', latitude, longitude }, openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', ...business.openingHours }] }; }
