@@ -3,7 +3,7 @@ import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
-  legalHandoff, normaliseQuestion, supportInstructions, validatedContext } from './support-chat-policy.mjs';
+  legalHandoff, normaliseQuestion, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
@@ -212,7 +212,7 @@ async function askGateway(token, model, publicData, contents, fetchImpl, signal)
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: `${supportInstructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}` },
+        { role: 'system', content: `${supportInstructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}` },
         ...providerTurns(contents).map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
       ],
       max_tokens: 700,
@@ -233,7 +233,8 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
   const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: supportInstructions }, { text: JSON.stringify({ ...facts, customerContext: context }) }] },
+      systemInstruction: { parts: [{ text: supportInstructions }, { text: JSON.stringify({ ...facts, customerContext: context }) },
+        { text: replyLanguageInstruction(context) }] },
       contents: providerTurns(contents),
       generationConfig: {
         maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
@@ -312,7 +313,8 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, gatewayModel
     if (!contents) return respond(400, { message: 'Pergunta ou conversa inválida.' });
     const context = validatedContext(payload.context);
     const text = normaliseQuestion(contents.at(-1).parts[0].text);
-    const language = conversationLanguage(contents, context);
+    const detectedLanguage = conversationLanguage(contents, context);
+    const language = detectedLanguage || 'pt';
     if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
     const respondLocally = reply => respond(200, { ...reply, context: reply.context ?? { ...context, language } });
     try {
@@ -344,7 +346,7 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, gatewayModel
       const site = await loadSite().catch(() => null);
       if (!site) return respondLocally(enquiryReply(['informacao', 'catalogue'], language));
       const data = publicFacts(site);
-      const publicContext = validatedContext(context, data.links);
+      const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
       if (asksPrice && !action && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
         const slug = rememberedProduct(site.publishedProducts, contents, publicContext);
         const product = data.facts.products.find(item => item.path === `/produtos/${slug}/`);

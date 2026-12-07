@@ -45,15 +45,27 @@ const cues = {
   pt: /\b(?:ola|obrigad[oa]|qual|quanto|fazem|faco|percorro|preciso|posso|carta de conducao|autoestrada|nao|vosso|queria|quero|convosco|loja)\b/,
   en: /\b(?:hello|hi|please|thanks|can i|what|how much|where|your|you|motorway|highway|driving licen[cs]e|financ(?:e|ing)|complaint)\b/,
   es: /\b(?:hola|gracias|cuanto|quiero|puedo|vuestro|autopista|permiso de conducir|carnet de conducir|financiacion|reclamacion)\b/,
-  fr: /\b(?:bonjour|merci|combien|puis-je|pourrais-je|je voudrais|votre|autoroute|permis de conduire|financement|reclamation)\b/
+  fr: /\b(?:bonjour|merci|combien|puis-je|pourrais-je|je voudrais|votre|autoroute|permis de conduire|financement|reclamation)\b/,
+  de: /\b(?:guten tag|ich mochte|kann ich|was kostet|wie viel|offnungszeiten|ihr geschaft)\b/,
+  it: /\b(?:buongiorno|vorrei|quanto costa|dove si trova|orari di apertura|il vostro negozio)\b/
 };
 
 export function conversationLanguage(contents, context) {
+  const latest = normaliseQuestion(contents.at(-1).parts[0].text);
+  const requested = latest.match(/\b(?:responde|responda|reply|answer|repondez|contesta) (?:em|in|en) (portugues|portuguese|ingles|english|espanol|spanish|frances|french|alemao|german|italiano|italian)\b/)?.[1];
+  if (requested) return { portugues: 'pt', portuguese: 'pt', ingles: 'en', english: 'en', espanol: 'es', spanish: 'es', frances: 'fr', french: 'fr', alemao: 'de', german: 'de', italiano: 'it', italian: 'it' }[requested];
   for (let index = contents.length - 1; index >= 0; index -= 2) {
     const text = normaliseQuestion(contents[index].parts[0].text);
     for (const [language, pattern] of Object.entries(cues)) if (pattern.test(text)) return language;
+    if (index === contents.length - 1 && text.split(/\s+/).length > 5) return;
   }
-  return context.language?.split('-')[0] || 'pt';
+  return context.language?.split('-')[0];
+}
+
+export function replyLanguageInstruction(context) {
+  const language = { pt: 'Portuguese as spoken in Portugal', en: 'English', es: 'Spanish', fr: 'French', de: 'German', it: 'Italian' }[context.language];
+  return language ? `Write the entire reply in ${language}. Translate any Portuguese catalogue or shop information into ${language}, keeping product names and numbers intact.`
+    : 'Match the language of the latest substantive customer message. The language of the catalogue and shop data is not a language preference.';
 }
 
 const languageCopy = {
@@ -122,12 +134,12 @@ export function identityReply(text, language) {
   return { reply: copyFor(language).identity, links: [] };
 }
 
-export const isLegalQuestion = text => /\b(?:carta de conducao|sem carta|suspensao da carta|preciso de carta|licenca (?:am|b1|de conducao)|carta (?:am|b1)|categoria (?:am|b1|l6e|l7e)|homologa\w*|matricul\w*|seguro(?:s)? obrigatorio|obrigatori[oa] seguro|taxa de iva|iuc|isv|impostos?|via publica|estrada publica|propriedade privada|driving licen[cs]e|(?:without|need) a licen[cs]e|road legal|registration plates|road tax|insurance|private property|permis de conduire|sans permis|carnet de conducir|permiso de conducir|sin carnet|seguro obligatorio|assurance obligatoire)\b/.test(text);
+export const isLegalQuestion = text => /\b(?:carta de conducao|sem carta|nao tenho carta|suspensao da carta|precis[ao] de carta|que carta|licenca (?:am|b1|de conducao)|carta (?:am|b1|suspensa|apreendida)|categoria (?:am|b1|l6e|l7e)|homologa\w*|matricul\w*|seguro(?:s)? obrigatorio|obrigatori[oa] seguro|taxa de iva|iuc|isv|impostos?|via publica|estrada publica|propriedade privada|driving licen[cs]e|(?:without|need) a licen[cs]e|road legal|registration plates|road tax|insurance|private property|permis de conduire|sans permis|carnet de conducir|permiso de conducir|sin carnet|seguro obligatorio|assurance obligatoire)\b/.test(text);
 
 export function contactAction(text) {
   if (/\b(?:reclam\w*|reembols\w*|avaria|assistencia|garantias?|problema tecnico|refund|warranty|complaint|after[- ]sales|reparacion|garantia|sav|garantie|panne)\b/.test(text)) return ['assistencia', 'support'];
   if (/\b(?:financiamento|credito|prestacoes|mensalidades|financ(?:e|ing)|install?ments|financiacion|cuotas|financement|mensualites)\b/.test(text)) return ['financiamento', 'finance'];
-  if (/\b(?:test[- ]drive|experimentar|conducao de teste|prueba de conduccion|essai routier|essayer le vehicule|essayer la voiture)\b/.test(text)) return ['test-drive', 'test'];
+  if (/\b(?:test[- ]drive|experimentar|conducao de teste|try (?:the|this) (?:car|vehicle)|prueba de conduccion|essai routier|essayer le vehicule|essayer la voiture)\b/.test(text)) return ['test-drive', 'test'];
   if (/\b(?:demonstracao|demonstration|demostracion)\b/.test(text)) return ['demonstracao', 'demo'];
   if (/\b(?:proposta comercial|orcamento|frotas?|revenda|parceria|quotation|fleet|resell|presupuesto|flota|devis|flotte|acheter plusieurs)\b/.test(text)) return ['proposta', 'proposal'];
   if (/\b(?:prazo de entrega|quando entregam|previsao de entrega|estimativa de entrega|delivery time|fecha de entrega|delai de livraison)\b/.test(text)) return ['entrega', 'delivery'];

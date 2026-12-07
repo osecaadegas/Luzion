@@ -189,6 +189,24 @@ test('Sandrine identifies herself and directs financing and complaints to the se
   assert.equal(support.links[0].path, supportEnquiryPath('assistencia'));
 });
 
+test('ordinary replies use the current language even when the catalogue and previous turns are Portuguese', async () => {
+  let upstream;
+  const handler = makeHandler({ fetchImpl: async (target, options) => {
+    upstream = JSON.parse(options.body);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
+      reply: 'We are open Monday to Friday, from 8 am to 7 pm.', paths: []
+    }) }] } }] });
+  } });
+  const response = await post(handler, {
+    message: 'What are your store opening hours?', context: { language: 'pt' },
+    history: [{ role: 'user', text: 'Olá.' }, { role: 'model', text: 'Olá! Em que posso ajudar?' }]
+  });
+  assert.equal(response.status, 200);
+  assert.match(upstream.systemInstruction.parts[2].text, /Write the entire reply in English/);
+  assert.equal(JSON.parse(upstream.systemInstruction.parts[1].text).customerContext.language, 'en');
+  assert.equal((await response.json()).context.language, 'en');
+});
+
 test('quoted pricing uses live published VAT flags and only bounded commercial preferences cross turns', async () => {
   const payloads = [];
   let amount = 1000;
@@ -243,10 +261,12 @@ test('road and licensing guidance fails closed when official evidence is unavail
   const motorway = await (await post(handler, { message: 'I drive 300 km a day on the motorway. Can I use one of your cars?' })).json();
   assert.match(motorway.reply, /Luzion does not have a suitable vehicle for 300 km a day on the motorway/);
   assert.doesNotMatch(motorway.reply, /Article 72|50 km\/h/);
-  const licence = await (await post(handler, { message: 'Preciso de carta para o SX-SQ4?' })).json();
-  assert.match(licence.reply, /preciso de confirmar a homologação/);
-  assert.equal(licence.links[0].path, supportEnquiryPath('informacao'));
-  assert.deepEqual(lookups, ['motorway', 'licence']);
+  for (const message of ['Preciso de carta para o SX-SQ4?', 'Não tenho carta. O que posso conduzir?']) {
+    const licence = await (await post(handler, { message })).json();
+    assert.match(licence.reply, /preciso de confirmar a homologação/);
+    assert.equal(licence.links[0].path, supportEnquiryPath('informacao'));
+  }
+  assert.deepEqual(lookups, ['motorway', 'licence', 'licence']);
 });
 
 test('the official lookup rejects a challenge page and verifies both road rules against the official consolidated mirror', async () => {
