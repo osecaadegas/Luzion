@@ -72,7 +72,9 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece primeiro o impacto concreto nas suas deslocações/);
   assert.match(system.text, /Só afirma que uma versão pode ser conduzida com AM se a homologação/);
-  assert.match(system.text, /a categoria AM não permite contornar uma restrição aplicável/);
+  assert.match(system.text, /a categoria AM não permite contornar uma restrição aplicável/i);
+  assert.match(system.text, /sem repetir o motivo ou mencionar a alegada infração/);
+  assert.match(system.text, /conforme o alcance da decisão/);
   const facts = JSON.parse(catalogue.text);
   assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
   assert.equal(facts.products[0].vatIncluded, true);
