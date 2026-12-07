@@ -5,19 +5,12 @@ export function renderSupportChat(endpoint, escape) {
     <button class="support-chat__launcher" type="button" data-chat-open aria-haspopup="dialog" aria-controls="support-chat-dialog">${chatIcon}<span>Apoio ao cliente</span></button>
     <dialog class="support-chat__dialog" id="support-chat-dialog" aria-labelledby="support-chat-title">
       <header class="support-chat__header">
-        <span class="support-chat__icon">${chatIcon}</span>
+        <img class="support-chat__avatar" src="/assets/site/support-assistant.jpg" width="44" height="44" alt="" decoding="async">
         <div><h2 id="support-chat-title">Apoio ao cliente</h2><p>Assistente virtual Luzion</p></div>
         <button class="support-chat__close" type="button" data-chat-close aria-label="Fechar chat" autofocus>×</button>
       </header>
       <div class="support-chat__body" data-chat-body>
-        <div class="support-chat__intro" data-chat-intro hidden>
-          <p>Olá! Em que posso ajudar?</p>
-          <div class="support-chat__topics" aria-label="Perguntas sugeridas">
-            <button type="button" data-chat-topic>Que microcarros têm no catálogo?</button>
-            <button type="button" data-chat-topic>Qual é o horário da loja?</button>
-            <button type="button" data-chat-topic>Como posso pedir um test drive?</button>
-          </div>
-        </div>
+        <p class="support-chat__intro" data-chat-intro hidden>Olá! Em que posso ajudar?</p>
         <ol class="support-chat__messages" aria-label="Conversa" role="log" aria-live="polite" data-chat-messages></ol>
         <p class="support-chat__status" role="status" data-chat-status></p>
       </div>
@@ -33,5 +26,5 @@ export function renderSupportChat(endpoint, escape) {
         <a class="support-chat__contact" href="/contactos/">Falar com a equipa <span aria-hidden="true">↗</span></a>
       </footer>
     </dialog>
-  </div><script type="module" src="/assets/site/support-chat.mjs"></script>`;
+  </div><script type="module" src="/assets/site/support-chat.mjs?v=2"></script>`;
 }
