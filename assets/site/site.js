@@ -113,7 +113,8 @@ if (gallery) {
   const mainImage = gallery.querySelector('.gallery-main img');
   const zoomImage = document.querySelector('#image-dialog img');
   const position = gallery.querySelector('[data-gallery-position]');
-  const visibleThumbnails = () => thumbnails.filter(button => !button.hidden);
+  const thumbnailStrip = gallery.querySelector('.gallery-thumbs');
+  const visibleThumbnails = () => thumbnailStrip?.hidden ? [] : thumbnails.filter(button => !button.hidden);
   const showImage = index => {
     const visible = visibleThumbnails();
     const thumbnail = visible[(index + visible.length) % visible.length];
@@ -136,13 +137,13 @@ if (gallery) {
   gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(currentIndex() - 1));
   gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(currentIndex() + 1));
   gallery.addEventListener('keydown', event => {
-    if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key) ||
+    if (visibleThumbnails().length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key) ||
         !event.target.closest('[data-gallery-index], [data-gallery-previous], [data-gallery-next], [data-zoom]')) return;
     event.preventDefault();
     showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
   const config = gallery.querySelector('[data-vehicle-config]');
-  if (config) void import('./vehicle-configurator.mjs?v=catalogo-z').then(({mountConfigurator}) => mountConfigurator(config));
+  if (config) void import('./vehicle-configurator.mjs?v=cores-fabricante').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -161,8 +162,8 @@ if (form) {
   if (selectedType && [...type.options].some(option => option.value === selectedType)) type.value = selectedType;
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
-  if (selectedProduct && ['cor','interior','jantes'].some(key => params.has(key))) {
-    void import('./vehicle-configurations.mjs').then(({selectionSummary}) => {
+  if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
+    void import('./vehicle-configurations.mjs?v=cores-fabricante').then(({selectionSummary}) => {
       const message = form.querySelector('#form-message');
       const selection = selectionSummary(selectedProduct.slug, params);
       if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;

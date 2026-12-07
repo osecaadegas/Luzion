@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
-import { anglesFor, cabins, paintColours, paintPhotoFor, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, supplierPaintPhoto, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
@@ -52,8 +52,9 @@ test('manufacturer sheets show the translated specifications of each model besid
   assert.doesNotMatch(read('produtos/luzion-microcarro-eletrico/index.html'), /class="manufacturer-sheet"/);
 });
 
-test('Xiangyuan pages publish the complete numbered palette and consistent photogallery', () => {
+test('Xiangyuan galleries publish original supplier samples and each roof finish in two views', () => {
   assert.deepEqual(paintColours.map(paint => Number(paint.id)), Array.from({length:30},(_,index) => index+1));
+  assert.deepEqual(roofFinishes.map(roof => roof.id), ['mesma-cor', 'branco', 'preto']);
   const configurable = publishedProducts.filter(product => anglesFor(product.slug));
   assert.equal(configurable.length,6);
   for (const product of configurable) {
@@ -62,18 +63,39 @@ test('Xiangyuan pages publish the complete numbered palette and consistent photo
     assert.ok(angles.length>=2);
     assert.equal((page.match(/data-vehicle-paint="\d+"/g) || []).length,30);
     assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
+    const roofSelect = page.match(/<select name="acabamento"[^>]*>([\s\S]+?)<\/select>/)?.[1] || '';
+    assert.deepEqual([...roofSelect.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([,id,label]) => ({id,label})),
+      roofFinishes.map(({id,label}) => ({id,label})));
+    assert.match(page,/data-paint-mode="supplier"[\s\S]*?data-paint-mode="model"/);
+    assert.match(page,/site\.js\?v=cores-fabricante/);
+    assert.ok(paintColours.some(paint => paint.id === defaultPaintFor(product.slug)));
     for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
-    const colourPhotos = paintColours.flatMap(paint => [paintPhotoFor(product.slug,paint.id),paintPhotoFor(product.slug,paint.id,true)]);
-    assert.equal(new Set(colourPhotos).size,60);
+    for (const paint of paintColours) assert.ok(page.includes(supplierPaintPhoto(paint.id, true)), paint.id);
+    const colourPhotos = paintColours.flatMap(paint => roofFinishes.flatMap(({ id }) =>
+      [paintPhotoFor(product.slug,paint.id,false,id),paintPhotoFor(product.slug,paint.id,true,id)]));
+    assert.equal(new Set(colourPhotos).size,180);
     for (const photo of colourPhotos) assert.ok(existsSync(join(root,photo.slice(1))), photo);
+  }
+  for (const { id } of paintColours) {
+    for (const thumbnail of [false, true]) {
+      const path = supplierPaintPhoto(id, thumbnail);
+      assert.equal(readFileSync(join(root,path.slice(1))).subarray(0,2).toString('hex'),'ffd8',path);
+    }
   }
   for (const sample of [...cabins,...wheels]) assert.ok(existsSync(join(root,sample.src.slice(1))));
   const choice = new URLSearchParams('cor=23&interior=bege&jantes=pretas');
   assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),'Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas');
-  assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none')),'');
+  for (const { id, label } of roofFinishes) {
+    choice.set('acabamento', id);
+    assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),`Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas · ${label}`);
+  }
+  assert.match(read('contactos/index.html'),/site\.js\?v=cores-fabricante/);
+  assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none&acabamento=incorreto')),'');
   assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
   assert.equal(paintPhotoFor('xiangyuan-sx-sq4','31'),null);
   assert.equal(paintPhotoFor('luzion-microcarro-eletrico','3'),null);
+  assert.equal(paintPhotoFor('xiangyuan-sx-sq4','3',false,'incorreto'),null);
+  assert.equal(supplierPaintPhoto('31'),null);
 });
 
 test('every internal page link and local media reference resolves', () => {
