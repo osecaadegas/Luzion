@@ -12,6 +12,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   const input = form.elements.message;
   const send = form.querySelector('button');
   const endpoint = root.dataset.supportChat;
+  const assistantName = root.querySelector('#support-chat-title').textContent;
   const history = [];
   let available = false;
   let checking = false;
@@ -21,12 +22,16 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     body.scrollTop = body.scrollHeight;
   }
 
+  function isNearLatest() {
+    return dialog.open && body.scrollHeight - body.scrollTop - body.clientHeight < 32;
+  }
+
   function addMessage(role, text, links = []) {
     const item = document.createElement('li');
     item.className = `support-chat__message support-chat__message--${role}`;
     const speaker = document.createElement('strong');
     speaker.className = 'sr-only';
-    speaker.textContent = role === 'user' ? 'A sua pergunta: ' : 'Luzion: ';
+    speaker.textContent = role === 'user' ? 'A sua pergunta: ' : `${assistantName}: `;
     item.append(speaker, document.createTextNode(text));
     const actions = document.createElement('div');
     actions.className = 'support-chat__links';
@@ -39,7 +44,6 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     }
     if (actions.childElementCount) item.append(actions);
     messages.append(item);
-    scrollToLatest();
     return item;
   }
 
@@ -54,7 +58,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       available = false;
     } finally {
       checking = false;
-      status.textContent = available ? '' : 'O assistente está temporariamente indisponível. Pode falar com a equipa Luzion.';
+      status.textContent = available ? '' : 'O chat está temporariamente indisponível. Tente novamente mais tarde.';
       form.hidden = !available;
       intro.hidden = !available || history.length > 0;
     }
@@ -79,28 +83,30 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
       if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
+      const followLatest = isNearLatest();
+      status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
       if (history.length > 6) history.splice(0, history.length - 6);
-      status.textContent = '';
+      if (followLatest) scrollToLatest();
     } catch (error) {
+      const followLatest = isNearLatest();
       pending.remove();
       input.value = text;
       status.textContent = error.message === '429'
         ? 'Foram enviadas várias perguntas. Aguarde um momento antes de tentar novamente.'
-        : 'Não foi possível responder agora. Tente novamente ou fale com a equipa.';
+        : 'Não foi possível responder agora. Tente novamente.';
+      if (followLatest) scrollToLatest();
     } finally {
       send.disabled = false;
       input.readOnly = false;
       sending = false;
-      scrollToLatest();
     }
   }
 
   launcher.addEventListener('click', () => {
     dialog.showModal();
     void checkAvailability();
-    scrollToLatest();
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => launcher.focus({ preventScroll: true }));

@@ -1,3 +1,5 @@
+import { supportAssistantName } from '../data/site.mjs';
+
 const chatIcon = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.1-4.3A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11.5h8M8 14.5h5"/></svg>';
 
 export function renderSupportChat(endpoint, escape) {
@@ -6,25 +8,19 @@ export function renderSupportChat(endpoint, escape) {
     <dialog class="support-chat__dialog" id="support-chat-dialog" aria-labelledby="support-chat-title">
       <header class="support-chat__header">
         <img class="support-chat__avatar" src="/assets/site/support-assistant.jpg" width="44" height="44" alt="" decoding="async">
-        <div><h2 id="support-chat-title">Apoio ao cliente</h2><p>Assistente virtual Luzion</p></div>
+        <div><h2 id="support-chat-title">${escape(supportAssistantName)}</h2><p>Apoio ao cliente</p></div>
         <button class="support-chat__close" type="button" data-chat-close aria-label="Fechar chat" autofocus>×</button>
       </header>
-      <div class="support-chat__body" data-chat-body>
+      <div class="support-chat__body" data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0">
         <p class="support-chat__intro" data-chat-intro hidden>Olá! Em que posso ajudar?</p>
         <ol class="support-chat__messages" aria-label="Conversa" role="log" aria-live="polite" data-chat-messages></ol>
         <p class="support-chat__status" role="status" data-chat-status></p>
       </div>
-      <footer class="support-chat__footer">
-        <form class="support-chat__form" data-chat-form hidden>
-          <p class="support-chat__privacy" id="support-chat-privacy">As mensagens são processadas pela Google (Gemini). Evite partilhar dados pessoais. <a href="/politica-privacidade/">Privacidade</a></p>
-          <div class="support-chat__compose">
-            <label class="sr-only" for="support-chat-message">A sua pergunta</label>
-            <input id="support-chat-message" name="message" placeholder="Escreva a sua pergunta" maxlength="700" autocomplete="off" enterkeyhint="send" aria-describedby="support-chat-privacy" required>
-            <button type="submit">Enviar</button>
-          </div>
-        </form>
-        <a class="support-chat__contact" href="/contactos/">Falar com a equipa <span aria-hidden="true">↗</span></a>
-      </footer>
+      <form class="support-chat__form" data-chat-form hidden>
+        <label class="sr-only" for="support-chat-message">A sua pergunta</label>
+        <input id="support-chat-message" name="message" placeholder="Escreva a sua pergunta" maxlength="700" autocomplete="off" enterkeyhint="send" required>
+        <button type="submit">Enviar</button>
+      </form>
     </dialog>
-  </div><script type="module" src="/assets/site/support-chat.mjs?v=2"></script>`;
+  </div><script type="module" src="/assets/site/support-chat.mjs?v=3"></script>`;
 }
