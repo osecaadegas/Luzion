@@ -38,10 +38,11 @@ export function mountConfigurator(config) {
     figure.querySelector('figcaption').textContent = key === 'interior' ? `Interior ${label}` : `Jantes ${label}`;
   }
 
-  function displayPhoto(src, alt, rotated = false) {
+  function displayPhoto(src, alt, { supplier = false, rotated = false } = {}) {
     for (const img of [main, zoom].filter(Boolean)) {
       img.src = src;
       img.alt = alt;
+      img.style.objectFit = supplier ? 'scale-down' : '';
       img.toggleAttribute('data-rotate-quarter', rotated);
     }
   }
@@ -95,7 +96,10 @@ export function mountConfigurator(config) {
     try {
       await photo.decode();
       if (request !== version) return;
-      displayPhoto(view.src, fromSupplier ? view.alt : `${view.alt} · ${label}`, fromSupplier && paint.id === '1');
+      displayPhoto(view.src, fromSupplier ? view.alt : `${view.alt} · ${label}`, {
+        supplier: fromSupplier,
+        rotated: fromSupplier && paint.id === '1'
+      });
       status.textContent = label;
     } catch {
       if (request !== version) return;
@@ -122,7 +126,7 @@ export function mountConfigurator(config) {
 
   buttons.forEach(button => button.addEventListener('click', () => {
     paintId = button.dataset.vehiclePaint;
-    previewMode = paintId ? 'supplier' : 'model';
+    previewMode = 'model';
     if (!paintId) roofInput.selectedIndex = 0;
     syncSelection();
     void showPhoto();
