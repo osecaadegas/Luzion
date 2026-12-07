@@ -108,11 +108,5 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     event.preventDefault();
     void ask();
   });
-  for (const button of intro.querySelectorAll('[data-chat-topic]')) {
-    button.addEventListener('click', () => {
-      input.value = button.textContent.trim();
-      input.focus();
-    });
-  }
   root.hidden = false;
 }

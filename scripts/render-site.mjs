@@ -122,7 +122,7 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
   const supportChat = path === '/' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc) : '';
-  const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css">' : '';
+  const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=2">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
   const advertising=vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel || vendors.metaConversions;

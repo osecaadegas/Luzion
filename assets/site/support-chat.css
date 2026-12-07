@@ -30,9 +30,8 @@
   position: fixed;
   inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
   width: min(25rem, calc(100vw - 2rem));
-  height: min(34rem, calc(100dvh - 2rem));
   max-width: none;
-  max-height: none;
+  max-height: min(34rem, calc(100dvh - 2rem));
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -46,7 +45,6 @@
 }
 
 .support-chat__dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.support-chat__dialog:not(:has(.support-chat__form:not([hidden]))) { height: auto; max-height: calc(100dvh - 2rem); }
 .support-chat__dialog::backdrop { background: #000c1c55; }
 html:has(.support-chat__dialog:modal) { overflow: hidden; }
 
@@ -60,14 +58,12 @@ html:has(.support-chat__dialog:modal) { overflow: hidden; }
   border-bottom: 1px solid var(--chat-border);
 }
 
-.support-chat__icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--chat-accent);
+.support-chat__avatar {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
   border: 1px solid var(--chat-border);
-  border-radius: .55rem;
+  border-radius: 50%;
 }
 
 .support-chat__header h2 {
@@ -95,19 +91,7 @@ html:has(.support-chat__dialog:modal) { overflow: hidden; }
 
 .support-chat__close:hover { background: #16395d; }
 .support-chat__body { padding: .95rem; overflow: auto; overscroll-behavior: contain; }
-.support-chat__intro > p { margin: 0 0 .65rem; font-weight: 600; }
-.support-chat__topics { display: grid; justify-items: start; gap: .45rem; }
-.support-chat__topics button {
-  min-height: 44px;
-  padding: .35rem .7rem;
-  background: #102f51;
-  color: var(--chat-text);
-  border: 1px solid var(--chat-border);
-  border-radius: .45rem;
-  text-align: start;
-}
-
-.support-chat__topics button:hover { border-color: var(--chat-accent); }
+.support-chat__intro { margin: 0; font-weight: 600; }
 .support-chat__messages { display: grid; gap: .65rem; margin: 0; padding: 0; list-style: none; }
 .support-chat__message {
   justify-self: start;
@@ -171,6 +155,6 @@ html:has(.support-chat__dialog:modal) { overflow: hidden; }
     inset-inline: max(.5rem, env(safe-area-inset-left)) max(.5rem, env(safe-area-inset-right));
     inset-block-end: max(.5rem, env(safe-area-inset-bottom));
     width: auto;
-    height: min(35rem, calc(100dvh - 1rem));
+    max-height: min(35rem, calc(100dvh - 1rem));
   }
 }
