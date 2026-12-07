@@ -73,6 +73,7 @@ const languageCopy = {
     name: `Sou a ${supportAssistantName}.`,
     identity: `Sou a ${supportAssistantName}, assistente virtual da Luzion.`,
     form: 'Pode indicar o seu contacto e o canal que prefere no formulário seguro. A equipa usará esses dados para responder ao seu pedido.',
+    handoff: 'Vou encaminhar esta conversa para a equipa Luzion. Pode continuar por aqui.',
     legal: 'Para lhe prestar uma informação correta, preciso de confirmar a homologação deste modelo com a nossa equipa comercial.',
     info: 'Pode falar com a equipa Luzion através do formulário de contacto.',
     catalogue: 'De momento não consigo confirmar o catálogo atualizado. A equipa pode confirmar o produto e as condições aplicáveis.',
@@ -88,6 +89,7 @@ const languageCopy = {
     name: `I’m ${supportAssistantName}.`,
     identity: `I’m ${supportAssistantName}, Luzion’s virtual assistant.`,
     form: 'You can share your contact details and preferred channel through our secure form. The team will use them to respond to your enquiry.',
+    handoff: 'I’ll pass this conversation to the Luzion team. You can continue here.',
     legal: 'To give you an accurate answer, I need to check this model’s approval with our sales team.',
     info: 'You can speak to the Luzion team through our contact form.',
     catalogue: 'I can’t check the current catalogue at the moment. Our team can confirm the product and applicable terms.',
@@ -103,6 +105,7 @@ const languageCopy = {
     name: `Soy ${supportAssistantName}.`,
     identity: `Soy ${supportAssistantName}, la asistente virtual de Luzion.`,
     form: 'Puede indicar sus datos y el canal de contacto que prefiere en nuestro formulario seguro. El equipo los utilizará para responder a su solicitud.',
+    handoff: 'Voy a pasar esta conversación al equipo de Luzion. Puede continuar por aquí.',
     legal: 'Para darle información correcta, necesito confirmar la homologación de este modelo con nuestro equipo comercial.',
     info: 'Puede hablar con el equipo de Luzion a través del formulario de contacto.',
     catalogue: 'En este momento no puedo consultar el catálogo actualizado. El equipo puede confirmar el producto y las condiciones aplicables.',
@@ -118,6 +121,7 @@ const languageCopy = {
     name: `Je suis ${supportAssistantName}.`,
     identity: `Je suis ${supportAssistantName}, l’assistante virtuelle de Luzion.`,
     form: 'Vous pouvez indiquer vos coordonnées et votre préférence dans notre formulaire sécurisé. Notre équipe les utilisera pour vous répondre.',
+    handoff: 'Je vais transmettre cette conversation à l’équipe Luzion. Vous pouvez continuer ici.',
     legal: 'Pour vous répondre avec précision, je dois confirmer l’homologation de ce modèle auprès de notre équipe commerciale.',
     info: 'Vous pouvez joindre l’équipe Luzion via notre formulaire de contact.',
     catalogue: 'Je ne peux pas consulter le catalogue à jour actuellement. Notre équipe peut confirmer le produit et les conditions applicables.',
@@ -171,9 +175,9 @@ export function contactAction(text) {
   if (/\b(?:financiamento|credito|prestacoes|mensalidades|financ(?:e|ing)|install?ments|financiacion|cuotas|financement|mensualites)\b/.test(text)) return ['financiamento', 'finance'];
   if (/\b(?:test[- ]drive|experimentar|conducao de teste|try (?:the|this) (?:car|vehicle)|prueba de conduccion|essai routier|essayer le vehicule|essayer la voiture)\b/.test(text)) return ['test-drive', 'test'];
   if (/\b(?:demonstracao|demonstration|demostracion)\b/.test(text)) return ['demonstracao', 'demo'];
-  if (/\b(?:proposta comercial|orcamento|frotas?|revenda|parceria|quotation|fleet|resell|presupuesto|flota|devis|flotte|acheter plusieurs)\b/.test(text)) return ['proposta', 'proposal'];
+  if (/\b(?:proposta comercial|orcamento|frotas?|revenda|parceria|quotation|fleet|resell|presupuesto|flota|devis|flotte|quero (?:comprar|encomendar)|buy (?:it|this)|quiero comprar|je souhaite acheter|acheter plusieurs)\b/.test(text)) return ['proposta', 'proposal'];
   if (/\b(?:prazo de entrega|quando entregam|previsao de entrega|estimativa de entrega|delivery time|fecha de entrega|delai de livraison)\b/.test(text)) return ['entrega', 'delivery'];
-  if (/\b(?:falar com|fale comigo|contact(?:em|ar|o) (?:com a equipa|a equipa|com uma pessoa|humano)|quero (?:comprar|encomendar)|speak to|talk to|human (?:agent|support)|buy (?:it|this)|hablar con|quiero comprar|parler a|je souhaite acheter)\b/.test(text)) return ['informacao', 'info'];
+  if (/^(?:humano|atendimento humano)[.!?]*$/.test(text) || /\b(?:falar com|fale comigo|contact(?:em|ar|o) (?:com a equipa|a equipa|com uma pessoa|humano)|speak to|talk to|human (?:agent|support)|hablar con|parler a)\b/.test(text)) return ['informacao', 'info'];
   return null;
 }
 
@@ -182,9 +186,16 @@ export function legalHandoff(language) {
   return { reply: copy.legal, links: [{ path: supportEnquiryPath('informacao'), label: copy.contactLabel }] };
 }
 
-export function enquiryReply(action, language, product) {
+export function enquiryReply(action, language, product, channel = 'web') {
   const [type, message] = action;
   const copy = copyFor(language);
+  if (channel === 'whatsapp') {
+    return {
+      reply: message === 'info' ? copy.handoff : `${copy[message]} ${copy.handoff}`,
+      links: [],
+      handoff: { type, product }
+    };
+  }
   return {
     reply: `${copy[message]} ${copy.form}`,
     links: [{ path: supportEnquiryPath(type, product), label: language === 'pt' ? enquiryLabels[type] : copy.contactLabel }]

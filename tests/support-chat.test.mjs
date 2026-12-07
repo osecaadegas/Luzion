@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
-import { supportChatHandler } from '../cms/support-chat.mjs';
+import { createSupportAssistant, supportChatHandler } from '../cms/support-chat.mjs';
 import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
@@ -62,6 +62,34 @@ test('reply pacing scales with visible characters and reuses time already spent 
   assert.equal(remainingReplyDelay('a'.repeat(1_400), 0), 5_000);
   assert.equal(remainingReplyDelay('a'.repeat(100), 1_200), 700);
   assert.equal(remainingReplyDelay('a'.repeat(100), 2_500), 0);
+});
+
+test('WhatsApp uses Marta’s public answers and routes buying intent to the same conversation', async () => {
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
+    verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') });
+  const reply = (message, extra) => assistant.answer({ headers: {} }, { message, ...extra }, 'whatsapp');
+
+  assert.equal((await reply('Como se chama?')).reply, 'Sou a Marta.');
+  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s virtual assistant/);
+  const price = await reply('Quanto custa o SX-SQ4?');
+  assert.match(price.reply, /7995,00\s€ com IVA incluído/);
+  assert.equal(price.handoff, undefined);
+  const enquiry = await reply('Gostava de marcar um test drive.', { context: price.context });
+  assert.deepEqual(enquiry.handoff, { type: 'test-drive', product: 'xiangyuan-sx-sq4' });
+  assert.match(enquiry.reply, /Pode continuar por aqui/);
+  assert.deepEqual(enquiry.links, []);
+  assert.equal((await reply('Quero comprar o SX-SQ4.')).handoff.type, 'proposta');
+  assert.equal((await reply('Humano')).handoff.type, 'informacao');
+
+  const trip = 'Faço 300 km por dia em autoestrada. Que carro recomenda?';
+  const first = await reply(trip);
+  const followUp = { history: [{ role: 'user', text: trip }, { role: 'model', text: first.reply }], context: first.context };
+  const wa = await reply('E a scooter?', followUp);
+  const web = await (await post(makeHandler({ verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') }),
+    { message: 'E a scooter?', ...followUp })).json();
+  assert.deepEqual(web, wa);
+  assert.match(wa.reply, /não tem um veículo adequado para 300 km/);
+  assert.deepEqual(wa.links, []);
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {

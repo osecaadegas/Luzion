@@ -18,8 +18,9 @@ const THINKING_LEVELS = new Map([
   ['gemini-3.8-flash', 'LOW']
 ]);
 const TEMPORARY_GEMINI_STATUS = new Set([429, 500, 502, 503, 504]);
-const MAX_QUESTION = 700;
-const MAX_REPLY = 1400;
+export const MAX_QUESTION = 700;
+export const MAX_REPLY = 1400;
+export const MAX_HISTORY_TURNS = 6;
 const MAX_BODY_BYTES = 32 * 1024;
 const LOCAL_LINKS = new Map([
   ['/produtos/', 'Ver catálogo'], ['/assistencia/', 'Assistência técnica'], ['/calculadora-poupanca/', 'Calcular uma estimativa'],
@@ -46,7 +47,7 @@ function redact(text) {
 function parseConversation(body) {
   const { message, history = [] } = body || {};
   if (typeof message !== 'string' || !message.trim() || message.length > MAX_QUESTION ||
-      !Array.isArray(history) || history.length > 6 || history.length % 2 !== 0) return null;
+      !Array.isArray(history) || history.length > MAX_HISTORY_TURNS || history.length % 2 !== 0) return null;
   const contents = [];
   for (const [index, turn] of history.entries()) {
     const role = index % 2 === 0 ? 'user' : 'model';
@@ -77,7 +78,7 @@ async function motorwayReply(contents, context, language, verifyOfficial) {
 
   const asksMinimum = /\b(?:(?:velocidade|limite) minim[ao]|minim[ao] de (?:velocidade|circulacao)|minimum speed|vitesse minimale|velocidad minima)\b/.test(text);
   const checksNumber = /^(?:(?:e|entao e|nao (?:era|e)|wasn.t it|isn.t it|n.etait-ce pas|no era) (?:de )?)?\d{2,3}\s*(?:km\s*\/\s*h)?\s*[?!.]*$/.test(text);
-  const asksAboutFit = /\b(?:autonomia|baterias?|carreg\w*|modelos?|outra (?:opcao|solucao)|outro (?:veiculo|carro)|alternativas?|recomend\w*|aconselh\w*|suger\w*|serv(?:e|iria)|da para|troco|another (?:model|car|option)|charging|battery|range|autonomie|autre modele|autre option|test[- ]drive|experimentar)\b|^(?:e (?:o|a) |what about (?:the )?)[a-z-]+\d+[?!.]*$/.test(text);
+  const asksAboutFit = /\b(?:autonomia|baterias?|carreg\w*|modelos?|outra (?:opcao|solucao)|outro (?:veiculo|carro)|alternativas?|recomend\w*|aconselh\w*|suger\w*|serv(?:e|iria)|da para|troco|another (?:model|car|option)|charging|battery|range|autonomie|autre modele|autre option|test[- ]drive|experimentar)\b|^(?:e (?:o|a|os|as) |what about (?:the )?|et (?:le|la|les) |y (?:el|la|los|las) )(?:[a-z-]+\s*\d+|scooters?|motas?|microcarros?|carros?|quadriciclos?|triciclos?|cars?|voitures?|coches?)\s*[?!.]*$/.test(text);
   if (!required && !asksMinimum && !checksNumber && !asksAboutFit) return null;
 
   let trip = required ? text : '';
@@ -206,13 +207,13 @@ async function checkProviderResponse(response, provider) {
 }
 
 async function askGateway(token, model, publicData, contents, fetchImpl, signal) {
-  const { facts, links, context } = publicData;
+  const { facts, links, context, instructions } = publicData;
   const response = await fetchImpl('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: `${supportInstructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}` },
+        { role: 'system', content: `${instructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}` },
         ...providerTurns(contents).map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
       ],
       max_tokens: 700,
@@ -228,12 +229,12 @@ async function askGateway(token, model, publicData, contents, fetchImpl, signal)
 }
 
 async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal) {
-  const { facts, links, context } = publicData;
+  const { facts, links, context, instructions } = publicData;
   const thinkingLevel = THINKING_LEVELS.get(model);
   const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: supportInstructions }, { text: JSON.stringify({ ...facts, customerContext: context }) },
+      systemInstruction: { parts: [{ text: instructions }, { text: JSON.stringify({ ...facts, customerContext: context }) },
         { text: replyLanguageInstruction(context) }] },
       contents: providerTurns(contents),
       generationConfig: {
@@ -274,17 +275,78 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
   }
 }
 
-export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
-  getGatewayToken = () => '', origins, loadSite, allow, send, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
+export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
+  getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
   const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
+  const providers = req => ({ apiKey: directKey, model, gatewayToken: validGatewayModel ? getGatewayToken(req) : '', gatewayModel });
+  return {
+    isAvailable(req) {
+      const { apiKey, gatewayToken } = providers(req);
+      return Boolean(apiKey || gatewayToken);
+    },
+    async answer(req, payload, channel = 'web') {
+      const contents = parseConversation(payload);
+      if (!contents) return null;
+      const context = validatedContext(payload.context);
+      const text = normaliseQuestion(contents.at(-1).parts[0].text);
+      const detectedLanguage = conversationLanguage(contents, context);
+      const language = detectedLanguage || 'pt';
+      const inWhatsApp = channel === 'whatsapp';
+      if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
+      const withContext = answer => ({ ...answer, context: answer.context ?? { ...context, language } });
+      const legal = () => inWhatsApp ? enquiryReply(['informacao', 'legal'], language, undefined, channel) : legalHandoff(language);
+      const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
+        ?? await licenceReply(contents, language, verifyOfficial);
+      if (localReply) return withContext(localReply);
+      if (isLegalQuestion(text)) {
+        const reply = legal();
+        if (language === 'pt' && /\b(?:propriedade privada|via publica|estrada publica)\b/.test(text) && await verifyOfficial('publicRoad')) {
+          reply.reply = `Uma via privada aberta ao trânsito público está equiparada a via pública. Um recinto privado fechado é uma situação distinta. ${reply.reply}`;
+        } else if (language === 'pt' && /\b(?:carta|licenca|categoria am)\b/.test(text) && await verifyOfficial('licence')) {
+          reply.reply = `Em Portugal, a categoria AM abrange os quadriciclos ligeiros. ${reply.reply}`;
+        } else if (language === 'pt' && /\btaxa de iva\b/.test(text) && await verifyOfficial('vat')) {
+          return withContext({ reply: 'A taxa normal de IVA em Portugal continental é de 23%. A equipa pode confirmar o IVA aplicável ao produto e as condições da venda.', links: reply.links });
+        }
+        return withContext(reply);
+      }
+      const asksPrice = /\b(?:quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
+      const action = contactAction(text);
+      if (action?.[0] === 'test-drive' && (!asksPrice || inWhatsApp) && contents.some(turn => turn.role === 'user'
+        && /\b(?:sem carta|perdi a carta|carta suspensa|inibid[ao] de conduzir|driving ban|no driving licen[cs]e)\b/.test(normaliseQuestion(turn.parts[0].text)))) {
+        return withContext(legal());
+      }
+      const site = await loadSite().catch(() => null);
+      const productSlug = (action || asksPrice) && site ? rememberedProduct(site.publishedProducts, contents, context) : undefined;
+      if (action && !asksPrice) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
+      if (!site) return withContext(enquiryReply(inWhatsApp && action ? action : ['informacao', 'catalogue'], language, undefined, channel));
+      const data = publicFacts(site);
+      const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      if (asksPrice && (!action || inWhatsApp) && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
+        const product = data.facts.products.find(item => item.path === `/produtos/${productSlug}/`);
+        const business = publicContext.client === 'business' || /\b(?:empresa|empresarial|business|company|societe|sem iva|excluding vat|sin iva|hors tva)\b/.test(text);
+        if (product && ['pt', 'en', 'es', 'fr'].includes(language)) {
+          const price = cataloguePriceReply(product, language, business);
+          const handoff = inWhatsApp && action ? enquiryReply(action, language, productSlug, channel) : null;
+          return { ...price, ...(handoff && { ...handoff, reply: `${price.reply} ${handoff.reply}` }),
+            context: { ...publicContext, language, product: productSlug } };
+        }
+      }
+      if (inWhatsApp && action) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
+      const instructions = inWhatsApp ? `${supportInstructions}\nEstás a responder no WhatsApp. Mantém a conversa neste canal e usa paths para produtos, documentação pública e a calculadora. A passagem à equipa neste canal é feita pelo servidor quando o cliente pede ajuda humana ou confirma intenção de compra, por isso espera pela confirmação do cliente sem anunciar um encaminhamento, contactar pessoas ou solicitar outro formulário.` : supportInstructions;
+      return replyWithGemini(providers(req), { ...data, context: publicContext, instructions }, contents, fetchImpl);
+    }
+  };
+}
+
+export function supportChatHandler({ origins, allow, send, assistant, ...options }) {
+  const support = assistant ?? createSupportAssistant(options);
   return async (req, res) => {
     const origin = req.headers.origin;
     const allowed = origins.has(origin);
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin', ...(allowed && { 'Access-Control-Allow-Origin': origin }) };
     const respond = (status, payload, moreHeaders = {}) => send(res, status, JSON.stringify(payload), 'application/json; charset=utf-8', { ...headers, ...moreHeaders });
-    const gatewayToken = validGatewayModel ? getGatewayToken(req) : '';
-    const available = Boolean(directKey || gatewayToken);
+    const available = support.isAvailable(req);
     if (req.method === 'GET' && (!origin || allowed)) return respond(200, { available });
     if (!allowed) return respond(403, { message: 'Origem inválida.' });
     if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain; charset=utf-8', {
@@ -307,55 +369,11 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, gatewayModel
       }
       chunks.push(chunk);
     }
-    let payload, contents;
-    try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); contents = parseConversation(payload); }
-    catch { contents = null; }
-    if (!contents) return respond(400, { message: 'Pergunta ou conversa inválida.' });
-    const context = validatedContext(payload.context);
-    const text = normaliseQuestion(contents.at(-1).parts[0].text);
-    const detectedLanguage = conversationLanguage(contents, context);
-    const language = detectedLanguage || 'pt';
-    if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
-    const respondLocally = reply => respond(200, { ...reply, context: reply.context ?? { ...context, language } });
+    let payload;
+    try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
     try {
-      const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
-        ?? await licenceReply(contents, language, verifyOfficial);
-      if (localReply) return respondLocally(localReply);
-      if (isLegalQuestion(text)) {
-        const reply = legalHandoff(language);
-        if (language === 'pt' && /\b(?:propriedade privada|via publica|estrada publica)\b/.test(text) && await verifyOfficial('publicRoad')) {
-          reply.reply = `Uma via privada aberta ao trânsito público está equiparada a via pública. Um recinto privado fechado é uma situação distinta. ${reply.reply}`;
-        } else if (language === 'pt' && /\b(?:carta|licenca|categoria am)\b/.test(text) && await verifyOfficial('licence')) {
-          reply.reply = `Em Portugal, a categoria AM abrange os quadriciclos ligeiros. ${reply.reply}`;
-        } else if (language === 'pt' && /\btaxa de iva\b/.test(text) && await verifyOfficial('vat')) {
-          reply.reply = 'A taxa normal de IVA em Portugal continental é de 23%. A equipa pode confirmar o IVA aplicável ao produto e as condições da venda.';
-        }
-        return respondLocally(reply);
-      }
-      const asksPrice = /\b(?:quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
-      const action = contactAction(text);
-      if (action && !asksPrice) {
-        if (action[0] === 'test-drive' && contents.some(turn => turn.role === 'user'
-          && /\b(?:sem carta|perdi a carta|carta suspensa|inibid[ao] de conduzir|driving ban|no driving licen[cs]e)\b/.test(normaliseQuestion(turn.parts[0].text)))) {
-          return respondLocally(legalHandoff(language));
-        }
-        const site = await loadSite().catch(() => null);
-        const product = site && rememberedProduct(site.publishedProducts, contents, context);
-        return respondLocally(enquiryReply(action, language, product));
-      }
-      const site = await loadSite().catch(() => null);
-      if (!site) return respondLocally(enquiryReply(['informacao', 'catalogue'], language));
-      const data = publicFacts(site);
-      const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
-      if (asksPrice && !action && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
-        const slug = rememberedProduct(site.publishedProducts, contents, publicContext);
-        const product = data.facts.products.find(item => item.path === `/produtos/${slug}/`);
-        const business = publicContext.client === 'business' || /\b(?:empresa|empresarial|business|company|societe|sem iva|excluding vat|sin iva|hors tva)\b/.test(text);
-        if (product && ['pt', 'en', 'es', 'fr'].includes(language)) {
-          return respondLocally({ ...cataloguePriceReply(product, language, business), context: { ...publicContext, language, product: slug } });
-        }
-      }
-      return respond(200, await replyWithGemini({ apiKey: directKey, model, gatewayToken, gatewayModel }, { ...data, context: publicContext }, contents, fetchImpl));
+      const answer = await support.answer(req, payload);
+      return answer ? respond(200, answer) : respond(400, { message: 'Pergunta ou conversa inválida.' });
     } catch (error) {
       if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);
       return respond(error.cause === 429 ? 503 : 502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });

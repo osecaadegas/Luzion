@@ -12,8 +12,9 @@ import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs'
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
-import { supportChatHandler } from './support-chat.mjs';
+import { createSupportAssistant, supportChatHandler } from './support-chat.mjs';
 import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
+import { whatsappWebhook } from './whatsapp.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -89,18 +90,31 @@ const referralRate=new Map();
 const supportChatRate = new Map();
 const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
   ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
-const supportChat = supportChatHandler({
+const assistant = createSupportAssistant({
   apiKey: process.env.GEMINI_API_KEY,
   model: process.env.GEMINI_CHAT_MODEL || undefined,
   gatewayModel: process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined,
   getGatewayToken: req => process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production'
     && typeof req.headers['x-vercel-oidc-token'] === 'string' ? req.headers['x-vercel-oidc-token'] : '',
-  origins: supportChatOrigins, loadSite: () => loadSite(db), send,
+  loadSite: () => loadSite(db)
+});
+const supportChat = supportChatHandler({
+  assistant, origins: supportChatOrigins, send,
   allow: req => {
     const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
     const ip = typeof address === 'string' ? address.split(',')[0].trim() : 'unknown';
     const bucket = createHmac('sha256', trafficSalt).update(ip).digest('hex');
     return acceptAttempt(bucket, supportChatRate, 8, 60000) && acceptAttempt('all', supportChatRate, 90, 60000);
+  }
+});
+const whatsapp = whatsappWebhook({
+  service, assistant, send, publicOrigin: publicBusiness.domain,
+  settings: {
+    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
+    appSecret: process.env.WHATSAPP_APP_SECRET,
+    accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    graphVersion: process.env.WHATSAPP_GRAPH_VERSION || undefined
   }
 });
 const referrals=referralHandlers({db,service,send,origin:PUBLIC_ORIGIN,fromSite,
@@ -315,6 +329,7 @@ export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
     if (path === '/api/support-chat') return await supportChat(req, res);
+    if (path === '/api/whatsapp') return await whatsapp(req, res);
     if(req.method==='POST' && /^\/api\/referrals\/(validate|visit|clear|bind|contact)$/.test(path)) {
       return service ? await referrals.post(req,res,path) : json(res,503,{message:'Referências indisponíveis.'});
     }

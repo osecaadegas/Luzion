@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
@@ -164,7 +165,9 @@ async function isolatedCmsHttp(t,db) {
     SUPABASE_SERVICE_ROLE_KEY:'isolated-service',WEB3FORMS_NOTIFY:'false',LUZION_TRAFFIC_ENABLED:'true',
     LUZION_TRAFFIC_PREVIEW_ENABLED:'false',LUZION_META_CONVERSIONS_TOKEN:'',VERCEL_ENV:'',VERCEL:'0',
     VERCEL_URL:'luzion-deployment.invalid',VERCEL_BRANCH_URL:'luzion-branch.invalid',
-    LUZION_REQUEST_ORIGIN:'https://luzion-vercel.invalid'};
+    LUZION_REQUEST_ORIGIN:'https://luzion-vercel.invalid',
+    WHATSAPP_VERIFY_TOKEN:'isolated-verify',WHATSAPP_APP_SECRET:'isolated-app',WHATSAPP_ACCESS_TOKEN:'isolated-meta',
+    WHATSAPP_PHONE_NUMBER_ID:'123456789',WHATSAPP_GRAPH_VERSION:'v27.0'};
   const saved=Object.fromEntries(Object.keys(env).map(key=>[key,process.env[key]]));
   Object.assign(process.env,env);
   t.after(()=>{for(const [key,value] of Object.entries(saved)) {
@@ -173,10 +176,22 @@ async function isolatedCmsHttp(t,db) {
   const relations=new Set(['cms_categories','cms_products','cms_specifications','cms_settings','cms_pages']);
   const eventKeys=['p_event_id','p_event','p_id','p_visitor','p_entry','p_path','p_source','p_country','p_region','p_city',
     'p_device','p_attribution','p_product','p_category'];
+  const whatsappRpcs = new Map([
+    ['luzion_whatsapp_claim',['p_phone','p_message']],
+    ['luzion_whatsapp_capture_handoff',['p_phone','p_name','p_product','p_summary','p_timing','p_type','p_qualified']],
+    ['luzion_whatsapp_complete_reply',['p_phone','p_inbound','p_outbound','p_reply','p_name','p_customer_time','p_result']]
+  ]);
+  const whatsappReplies=[];
   const reply=(body,status=200)=>Response.json(body,{status});
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     const request=new Request(url,options);
     const target=new URL(request.url);
+    if(target.origin==='https://graph.facebook.com') {
+      assert.equal(target.pathname,'/v27.0/123456789/messages');
+      assert.equal(request.headers.get('authorization'),'Bearer isolated-meta');
+      whatsappReplies.push(await request.json());
+      return reply({messages:[{id:`wa-out-http-${whatsappReplies.length}`}]});
+    }
     assert.equal(target.origin,database,'unexpected external request during isolated QA');
     const table=target.pathname.split('/').at(-1);
     const credential=request.headers.get('authorization');
@@ -187,8 +202,32 @@ async function isolatedCmsHttp(t,db) {
     });
     const eq=key=>target.searchParams.get(key)?.slice(3);
     try {
-      if(table==='cms_products' && target.searchParams.has('slug') && !service) {
-        return reply((await run(tx=>tx.query('select id from public.cms_products where slug=$1',[eq('slug')]))).rows);
+      if(table==='cms_products' && target.searchParams.has('slug')) {
+        return reply((await run(tx=>tx.query('select id from public.cms_products where slug=$1'+(service?" and status='published'":''),[eq('slug')]))).rows);
+      }
+      if(service && table==='luzion_whatsapp_leads') {
+        if(request.method==='POST') {
+          const row=await request.json();
+          await run(tx=>tx.query('insert into public.luzion_whatsapp_leads(phone_number) values ($1) on conflict do nothing',[row.phone_number]));
+          return new Response(null,{status:201});
+        }
+        return reply((await run(tx=>tx.query('select customer_name,chat_context,automation_resumed_at from public.luzion_whatsapp_leads where phone_number=$1',[eq('phone_number')]))).rows[0]);
+      }
+      if(service && table==='luzion_whatsapp_messages' && request.method==='POST') {
+        const row=await request.json();
+        await run(tx=>tx.query('insert into public.luzion_whatsapp_messages(message_id,phone_number,direction,body,received_at) values ($1,$2,$3,$4,$5) on conflict do nothing',
+          [row.message_id,row.phone_number,row.direction,row.body,row.received_at]));
+        return new Response(null,{status:201});
+      }
+      if(service && table==='luzion_whatsapp_messages' && request.method==='GET') {
+        return reply((await run(tx=>tx.query('select direction,body from public.luzion_whatsapp_messages where phone_number=$1 and replied_at is not null order by replied_at desc,direction desc limit $2',
+          [eq('phone_number'),Number(target.searchParams.get('limit'))]))).rows);
+      }
+      if(service && whatsappRpcs.has(table)) {
+        const row=await request.json();
+        const keys=whatsappRpcs.get(table);
+        const {rows}=await run(tx=>tx.query(`select public.${table}(${keys.map((_,i)=>'$'+(i+1)).join(',')}) as result`,keys.map(key=>row[key])));
+        return reply(rows[0].result);
       }
       if(table==='cms_campaigns' && service) {
         return reply((await run(tx=>tx.query('select id from public.cms_campaigns where code=$1 and starts_on <= current_date and (ends_on is null or ends_on >= current_date)',[eq('code')]))).rows);
@@ -221,9 +260,9 @@ async function isolatedCmsHttp(t,db) {
     assert.fail('Unexpected test transport request '+target.pathname);
   });
   const {default:handler}=await import('../api/cms.mjs');
-  return async (url,{method='GET',body='',headers={}}={})=>{
+  const http=async (url,{method='GET',body='',headers={}}={})=>{
     const request=Readable.from(body ? [Buffer.from(body)] : []);
-    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:url.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
+    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:new URL(url,origin).pathname.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
     let response;
     await handler(request,{
       writeHead(status,values){response={status,headers:values};},
@@ -231,6 +270,7 @@ async function isolatedCmsHttp(t,db) {
     });
     return response;
   };
+  return {http,whatsappReplies};
 }
 
 test('CMS migration, role isolation and website enquiry through to sale and reporting', async t => {
@@ -254,12 +294,15 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
       grant select,insert on storage.objects to anon,authenticated;
     `);
     await db.exec(await readFile(new URL('../supabase/migrations/20261202193511_luzion_cms.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261202135153_luzion_whatsapp_leads.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261202231000_luzion_traffic.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203100000_luzion_commerce.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203101000_luzion_business_intelligence.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203102000_luzion_catalogue_workflows.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203132000_luzion_remove_archived_products.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203143000_luzion_vehicle_configurations.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261203162000_luzion_whatsapp_crm.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261207175126_luzion_marta_whatsapp.sql',import.meta.url),'utf8'));
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
@@ -295,7 +338,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal(Object.hasOwn(report.visits[0],'visit_id'),false);
     assert.equal((await db.query("select public.cms_traffic_report(7,0,'desktop') as report")).rows[0].report.total,0);
     assert.equal((await db.query("select public.cms_traffic_report(7,1,null) as report")).rows[0].report.visits.length,0);
-    const http=await isolatedCmsHttp(t,db);
+    const {http,whatsappReplies}=await isolatedCmsHttp(t,db);
     const scooter=(await db.query("update public.cms_products set status='draft' where id='raider-s4' returning *")).rows[0];
     assert.equal((await http('/produtos/raider-s4/')).status,404);
     await db.query('select public.cms_save_product_form($1,$2,$3)',[{...scooter,status:'published',stock_quantity:3},scooter.updated_at,500]);
@@ -532,6 +575,64 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const cleanedPages=await createRenderer({...await loadSite(adapter),dynamic:true}).getPages();
     assert.ok(!cleanedPages.has('/maquinaria/'));
     assert.ok(!cleanedPages.has('/jardinagem/maquinas-de-rastos/'));
+    await assert.rejects(db.exec('select public.luzion_whatsapp_knowledge()'),{code:'42501'});
+    await assert.rejects(db.exec('select chat_context from public.luzion_whatsapp_leads'),{code:'42501'});
+    await db.exec(`reset role; set role service_role;
+      insert into public.luzion_whatsapp_leads(phone_number) values ('351910000001'),('351910000002');
+      insert into public.luzion_whatsapp_messages(message_id,phone_number,direction,body) values
+        ('wa-in-test','351910000001','inbound','Quero marcar um test drive.'),
+        ('wa-in-follow-up','351910000001','inbound','Quando há disponibilidade?')`);
+    const {knowledge}=(await db.query('select public.luzion_whatsapp_knowledge() as knowledge')).rows[0];
+    assert.ok(knowledge.products.some(item=>item.id==='raider-s4'));
+    assert.ok(!knowledge.products.some(item=>item.id==='luzion-jiaji-l6e'));
+    assert.ok(!Object.hasOwn(knowledge.products[0],'stock_quantity'));
+    const claim="select public.luzion_whatsapp_claim('351910000001',$1) as status";
+    assert.equal((await db.query(claim,['wa-in-test'])).rows[0].status,'claimed');
+    assert.equal((await db.query(claim,['wa-in-follow-up'])).rows[0].status,'busy');
+    const capture="select public.luzion_whatsapp_capture_handoff($1,'Pessoa de teste',$2,'Pedido recebido',null,$3,$4) as id";
+    const {id:waLead}=(await db.query(capture,['351910000001','raider-s4','test-drive',true])).rows[0];
+    assert.equal((await db.query(capture,['351910000001','raider-s4','test-drive',true])).rows[0].id,waLead);
+    const {id:waSupport}=(await db.query(capture,['351910000002',null,'informacao',false])).rows[0];
+    const wa=(await db.query("select product_id,source,status,qualified_at is not null as qualified,details->>'tipo_pedido' as type from public.cms_enquiries where id=$1",[waLead])).rows[0];
+    assert.deepEqual(wa,{product_id:'raider-s4',source:'whatsapp',status:'qualified',qualified:true,type:'test-drive'});
+    assert.equal((await db.query('select status from public.cms_enquiries where id=$1',[waSupport])).rows[0].status,'new');
+    const reply="select public.luzion_whatsapp_complete_reply('351910000001','wa-in-test','wa-out-test','A equipa irá responder.',null,now(),$1)";
+    const replyState={status:'human',handoff:true,chat_context:{product:'raider-s4'}};
+    await db.query(reply,[replyState]);await db.query(reply,[replyState]);
+    assert.equal((await db.query(claim,['wa-in-follow-up'])).rows[0].status,'done');
+    assert.equal((await db.query("select count(*)::int as total from public.luzion_whatsapp_messages where message_id='wa-out-test'")).rows[0].total,1);
+    await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${agent}'`);
+    await assert.rejects(db.query('select public.cms_resume_whatsapp_assistant($1)',[waLead]),{code:'42501'});
+    await db.exec(`set request.jwt.claim.sub='${admin}'`);
+    await db.query('select public.cms_resume_whatsapp_assistant($1)',[waLead]);
+    await db.exec('reset role; set role service_role');
+    assert.deepEqual((await db.query("select chat_context from public.luzion_whatsapp_leads where phone_number='351910000001'")).rows[0].chat_context,{});
+    assert.equal((await db.query(claim,['wa-in-follow-up'])).rows[0].status,'claimed');
+    assert.equal((await http('/api/whatsapp?hub.mode=subscribe&hub.verify_token=isolated-verify&hub.challenge=12345')).body,'12345');
+    assert.equal((await http('/api/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=12345')).status,403);
+    const incoming = (id,message,{signed=true,number='123456789'}={}) => {
+      const phone='351910000004';
+      const body=JSON.stringify({object:'whatsapp_business_account',entry:[{changes:[{value:{metadata:{phone_number_id:number},
+        contacts:[{wa_id:phone,profile:{name:'Pessoa de teste'}}],messages:[{from:phone,id,type:'text',
+          timestamp:String(Math.floor(Date.now()/1000)),text:{body:message}}]}}]}]});
+      const signature=signed?'sha256='+createHmac('sha256','isolated-app').update(body).digest('hex'):'sha256='+'0'.repeat(64);
+      return http('/api/whatsapp',{method:'POST',body,headers:{'x-hub-signature-256':signature,'content-type':'application/json'}});
+    };
+    assert.equal((await incoming('wa-unsigned','Humano',{signed:false})).status,403);
+    assert.equal((await incoming('wa-wrong-number','Humano',{number:'123456780'})).status,200);
+    assert.equal(whatsappReplies.length,0);
+    assert.equal((await incoming('wa-marta-name','Como se chama?')).status,200);
+    assert.equal(whatsappReplies[0].text.body,'Sou a Marta.');
+    assert.equal((await incoming('wa-marta-name','Como se chama?')).status,200);
+    assert.equal(whatsappReplies.length,1);
+    assert.equal((await incoming('wa-marta-drive','Quero marcar um test drive do Raider S4.')).status,200);
+    assert.match(whatsappReplies[1].text.body,/Pode continuar por aqui/);
+    const {rows:whatsappLeads}=await db.query(`select e.source,e.status,e.product_id,e.details->>'tipo_pedido' as type,l.chat_context
+      from public.cms_enquiries e join public.luzion_whatsapp_leads l on l.crm_enquiry_id=e.id where l.phone_number='351910000004'`);
+    assert.deepEqual(whatsappLeads,[{source:'whatsapp',status:'qualified',product_id:'raider-s4',type:'test-drive',chat_context:{language:'pt'}}]);
+    assert.equal((await incoming('wa-marta-paused','Posso passar amanhã?')).status,200);
+    assert.equal(whatsappReplies.length,2);
+
     await db.exec(`reset role; update public.cms_users set enabled=false where user_id='${admin}'; set role authenticated; set request.jwt.claim.sub='${admin}'`);
     await assert.rejects(db.exec('select public.cms_traffic_report(7,0,null)'),/Permission denied/);
     assert.equal((await db.query("select id from public.cms_products where status='draft'")).rows.length,0);
