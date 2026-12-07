@@ -1,3 +1,5 @@
+import { supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
+
 export function remainingReplyDelay(reply, elapsedMs) {
   const characterCount = [...reply.trim()].length;
   const targetMs = Math.min(5_000, 700 + characterCount * 12);
@@ -20,6 +22,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   const endpoint = root.dataset.supportChat;
   const assistantName = root.querySelector('#support-chat-title').textContent;
   const history = [];
+  let context;
   let available = false;
   let checking = false;
   let sending = false;
@@ -32,6 +35,24 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     return dialog.open && body.scrollHeight - body.scrollTop - body.clientHeight < 32;
   }
 
+  function actionLink(path, label) {
+    const href = supportLinkHref(path, endpoint, window.location.href);
+    if (!href || typeof label !== 'string') return null;
+    const link = document.createElement('a');
+    link.href = href;
+    if (href.startsWith('https://') || href.startsWith('http://')) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    link.textContent = label;
+    return link;
+  }
+
+  function showContactOption() {
+    const link = actionLink(supportEnquiryPath('informacao'), 'Contactar a Luzion');
+    if (link) status.append(' ', link);
+  }
+
   function addMessage(role, text, links = []) {
     const item = document.createElement('li');
     item.className = `support-chat__message support-chat__message--${role}`;
@@ -42,11 +63,8 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     const actions = document.createElement('div');
     actions.className = 'support-chat__links';
     for (const { path, label } of links) {
-      if (!/^\/(?:produtos\/(?:[a-z0-9-]+\/)?|contactos\/|assistencia\/)$/.test(path) || typeof label !== 'string') continue;
-      const link = document.createElement('a');
-      link.href = path;
-      link.textContent = label;
-      actions.append(link);
+      const link = actionLink(path, label);
+      if (link) actions.append(link);
     }
     if (actions.childElementCount) item.append(actions);
     messages.append(item);
@@ -65,6 +83,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     } finally {
       checking = false;
       status.textContent = available ? '' : 'O chat está temporariamente indisponível. Tente novamente mais tarde.';
+      if (!available) showContactOption();
       form.hidden = !available;
       intro.hidden = !available || history.length > 0;
     }
@@ -85,7 +104,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     try {
       const response = await fetch(endpoint, {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history }), signal: AbortSignal.timeout(22000)
+        body: JSON.stringify({ message: text, history, context }), signal: AbortSignal.timeout(22000)
       });
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
@@ -95,6 +114,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       const followLatest = isNearLatest();
       status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
+      if (answer.context && typeof answer.context === 'object' && !Array.isArray(answer.context)) context = answer.context;
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
       if (history.length > 6) history.splice(0, history.length - 6);
       if (followLatest) scrollToLatest();
@@ -105,6 +125,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       status.textContent = error.message === '429'
         ? 'Foram enviadas várias perguntas. Aguarde um momento antes de tentar novamente.'
         : 'Não foi possível responder agora. Tente novamente.';
+      if (error.message !== '429') showContactOption();
       if (followLatest) scrollToLatest();
     } finally {
       send.disabled = false;

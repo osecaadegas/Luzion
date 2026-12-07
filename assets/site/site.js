@@ -5,6 +5,7 @@ const {categories,publishedProducts,specificationLabels} = embedded
   : await import('../../data/catalogue.mjs');
 const getCategory = id => categories.find(category => category.id === id);
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
+import { validEnquiryPhone } from './support-chat-links.mjs';
 
 const adminLink=document.querySelector('[data-admin-link]');
 if(adminLink) void (async()=>{
@@ -282,6 +283,17 @@ if (form) {
     });
   }
   form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
+  const preference = form.querySelector('#form-contact-preference');
+  const updateContactPreference = () => {
+    if (!preference) return;
+    const wantsPhone = preference.value === 'telefone';
+    form.querySelector('#form-email').required = !wantsPhone;
+    form.querySelector('#form-phone').required = wantsPhone;
+    form.querySelector('#sandrine-email-required').hidden = wantsPhone;
+    form.querySelector('#sandrine-phone-required').hidden = !wantsPhone;
+  };
+  preference?.addEventListener('change', updateContactPreference);
+  updateContactPreference();
   const updateContext = () => {
     const selected = publishedProducts.find(item => item.slug === product.value);
     form.querySelectorAll('#form-product option[data-category]').forEach(option => { option.hidden = Boolean(categorySelect.value && option.dataset.category !== categorySelect.value); });
@@ -319,14 +331,15 @@ if (form) {
     let first = null;
     for (const [id, errorId] of required) {
       const input = form.querySelector(`#${id}`); const error = form.querySelector(`#${errorId}`);
-      const valid = input.value.trim() && input.checkValidity();
+      const valid = input.value.trim() ? input.checkValidity() : !input.required;
       error.textContent = valid ? '' : 'Preencha este campo corretamente.';
       input.setAttribute('aria-invalid', String(!valid));
       if (!valid && !first) first = input;
     }
     const phone = form.querySelector('#form-phone'); const phoneError = form.querySelector('#error-phone');
-    const validPhone = !phone.value.trim() || /^(\+351)?[29]\d{8}$/.test(phone.value.replace(/[\s()-]/g, ''));
-    phoneError.textContent = validPhone ? '' : 'Introduza um número português válido ou deixe o campo vazio.';
+    const phoneValue = phone.value.trim();
+    const validPhone = phoneValue ? (preference ? validEnquiryPhone(phoneValue) : /^(\+351)?[29]\d{8}$/.test(phoneValue.replace(/[\s()-]/g, ''))) : !phone.required;
+    phoneError.textContent = validPhone ? '' : preference ? 'Introduza um número de telefone válido.' : 'Introduza um número português válido ou deixe o campo vazio.';
     phone.setAttribute('aria-invalid', String(!validPhone)); if (!validPhone && !first) first = phone;
     const consent = form.querySelector('#form-privacy');
     form.querySelector('#error-privacy').textContent = consent.checked ? '' : 'Confirme que leu a Política de Privacidade.';
@@ -357,7 +370,7 @@ if (form) {
       if(type.value==='financiamento') track('financing_requested',enquiryContext());
       if(type.value==='test-drive') track('test_drive_requested',enquiryContext());
       status.textContent = 'Pedido recebido. A equipa entrará em contacto consigo.';
-      form.reset(); updateContext();
+      form.reset(); updateContext(); updateContactPreference();
     } catch (error) { status.textContent = `Não foi possível enviar o pedido: ${error.message}`; }
     finally { button.disabled = false; button.textContent = 'Enviar pedido'; }
   });

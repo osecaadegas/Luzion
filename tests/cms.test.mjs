@@ -371,6 +371,19 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal(productsView.rows[0].listing.items[0].id,'raider-s4');
     const crm=await db.query("select public.cms_search_leads('teste','won',0,false) as listing");
     assert.equal(crm.rows[0].listing.total,1);
+    const secureContact=await http('/contactos/?origem=sandrine&tipo=financiamento&produto=raider-s4');
+    assert.equal(secureContact.status,200);
+    assert.match(secureContact.body,/action="\/api\/enquiries"/);
+    assert.match(secureContact.body,/name="preferencia_contacto"/);
+    const handoff=new URLSearchParams({nome:'Contacto por telefone',telefone:'+351910000001',origem:'sandrine',
+      preferencia_contacto:'telefone',produto:'raider-s4',mensagem:'Pedido de financiamento.',tipo_pedido:'financiamento'});
+    assert.equal((await http('/api/enquiries',{...options,body:handoff.toString()})).status,400);
+    handoff.set('privacidade_confirmada','sim');
+    const acceptedHandoff=await http('/api/enquiries',{...options,body:handoff.toString()});
+    assert.equal(acceptedHandoff.status,201);
+    const handoffId=JSON.parse(acceptedHandoff.body).leadId;
+    const storedHandoff=await db.query("select source,email,phone,product_id,details->>'tipo_pedido' as type,details->>'preferencia_contacto' as preference from public.cms_enquiries where id=$1",[handoffId]);
+    assert.deepEqual(storedHandoff.rows,[{source:'sandrine',email:null,phone:'+351910000001',product_id:'raider-s4',type:'financiamento',preference:'telefone'}]);
     await assert.rejects(db.exec("select public.cms_adjust_inventory('raider-s4',3,2,1,400)"),/foi alterado/);
     await db.exec("select public.cms_adjust_inventory('raider-s4',1,4,1,400)");
     await assert.rejects(db.exec("select public.cms_register_sale('ab7f1385-5f28-424b-9a7d-b11fd4261c74','raider-s4',null,null,null,current_date,100,1000,0,23,null,0,'paid')"),/Stock disponível insuficiente/);

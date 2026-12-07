@@ -1911,7 +1911,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       else detail.textContent=value;
     }
     element('p',item.message,form);
-    element('p','Origem: '+item.source,form);
+    element('p','Origem: '+(item.source==='sandrine'?'Sandrine':item.source),form);
     if(attribution.data?.code) {
       element('p','Referência: '+attribution.data.code+' · '+attribution.data.affiliate,form);
       if(attribution.data.date)element('p','Atribuição: '+new Date(attribution.data.date).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),form);
@@ -1922,8 +1922,11 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       await query(db.rpc('cms_link_customer_enquiry',{p_lead:id}));
       done('Conta ligada.');await edit(id);
     });
-    const detailLabels={tipo_pedido:'Tipo de pedido',purchase_timing:'Prazo indicado'};
-    for(const [key,value] of Object.entries(item.details || {})) if(value && key!=='whatsapp_assistant') element('p',(detailLabels[key] || key)+': '+value,form);
+    const detailLabels={tipo_pedido:'Tipo de pedido',purchase_timing:'Prazo indicado',preferencia_contacto:'Canal de contacto preferido'};
+    for(const [key,value] of Object.entries(item.details || {})) if(value && key!=='whatsapp_assistant') {
+      const displayed=key==='preferencia_contacto'?({email:'Email',telefone:'Telefone'}[value] || value):value;
+      element('p',(detailLabels[key] || key)+': '+displayed,form);
+    }
     const state=field(form,'Estado',item.status,'text',stage);
     const notes=field(form,'Notas internas',item.notes,'textarea');
     const follow=field(form,'Próximo contacto',item.follow_up,'date');

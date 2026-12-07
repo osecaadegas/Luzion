@@ -13,6 +13,7 @@ import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
 import { supportChatHandler } from './support-chat.mjs';
+import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -94,7 +95,7 @@ const supportChat = supportChatHandler({
   gatewayModel: process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined,
   getGatewayToken: req => process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production'
     && typeof req.headers['x-vercel-oidc-token'] === 'string' ? req.headers['x-vercel-oidc-token'] : '',
-  origins: supportChatOrigins, loadSite: publicSite, send,
+  origins: supportChatOrigins, loadSite: () => loadSite(db), send,
   allow: req => {
     const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
     const ip = typeof address === 'string' ? address.split(',')[0].trim() : 'unknown';
@@ -126,8 +127,13 @@ async function submit(req,res) {
   } catch { return json(res,400,{success:false,message:'Formato inválido.'}); }
   const get = name => typeof form.get(name) === 'string' ? form.get(name).trim() : '';
   const name = get('nome'), email = get('email'), message = get('mensagem'), phone = get('telefone'), company = get('empresa');
+  const sandrine = get('origem') === 'sandrine';
+  const preference = get('preferencia_contacto');
+  const emailValid = email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const chatContact = ['telefone', 'email'].includes(preference) && (preference === 'telefone' ? validEnquiryPhone(phone) : emailValid)
+    && (!email || emailValid) && (!phone || validEnquiryPhone(phone));
   if (get('botcheck') || !get('privacidade_confirmada') || name.length<2 || name.length>150 ||
-      email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !(sandrine ? chatContact : emailValid) ||
       message.length<2 || message.length>5000 || phone.length>80 || company.length>150) {
     return json(res,400,{success:false,message:'Verifique os dados do pedido.'});
   }
@@ -135,6 +141,7 @@ async function submit(req,res) {
   for (const field of ['tipo_pedido','quantidade','localidade','aplicacao','data_preferida','horario_preferido','codigo_postal_entrega','marketing']) {
     details[field] = get(field).slice(0,1000);
   }
+  if (sandrine) details.preferencia_contacto = preference;
   const slug = get('produto');
   let productId = null;
   if (slug && /^[a-z0-9-]{1,100}$/.test(slug)) {
@@ -157,7 +164,7 @@ async function submit(req,res) {
   const enquiryRow={
     id,
     ...(campaign?{campaign_id:campaign}:{}),
-    name,email,message,phone,company,details,product_id:productId,source:get('source_page').slice(0,500) || '/contactos/'
+    name,email:email || null,message,phone,company,details,product_id:productId,source:sandrine?'sandrine':get('source_page').slice(0,500) || '/contactos/'
   };
   const explicitCode=get('codigo_referencia');
   if(explicitCode && !referralCode(explicitCode)) return json(res,400,{success:false,message:'Código de referência inválido.'});
@@ -183,7 +190,7 @@ async function submit(req,res) {
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');
     } catch { console.error('Web3Forms notification failed'); }
   }
-  if(!preview && metaConversionsConfigured() && advertisingConsent) {
+  if(!preview && metaConversionsConfigured() && advertisingConsent && email) {
     try {
       const {data}=await db.from('cms_settings').select('data').eq('id','business').maybeSingle();
       const {metaPixel}=vendorConfig(data?.data?.integrations);
@@ -364,7 +371,8 @@ export async function handleRequest(req,res,rewrittenPath) {
     const business=preview || process.env.PUBLIC_ORIGIN?{...config.business,domain:PUBLIC_ORIGIN}:config.business;
     const vendors=preview?{}:{...config.vendors,
       ...(config.vendors.metaPixel && metaConversionsConfigured() && service?{metaConversions:true}:{})};
-    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true});
+    const chatEnquiry = Boolean(service && path === '/contactos/' && new URL(req.url,PUBLIC_ORIGIN).searchParams.get('origem') === 'sandrine');
+    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true,chatEnquiry});
     if (path === '/sitemap.xml') return send(res,200,renderer.sitemapFor(await renderer.getPages()).sitemap,'application/xml; charset=utf-8');
     const pages = renderer.routes();
     const oldProduct=/^\/produtos\/([a-z0-9-]{1,100})\/?$/.exec(path);

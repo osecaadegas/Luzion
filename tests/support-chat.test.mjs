@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
+import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
 import { supportChatHandler } from '../cms/support-chat.mjs';
+import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
@@ -11,7 +13,7 @@ const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
   categories: [{ id: 'urban', name: 'Mobilidade Urbana' }],
   publishedProducts: [
-    { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', name: 'Mini carro elétrico SX-SQ4',
+    { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', model: 'SX-SQ4', name: 'Mini carro elétrico SX-SQ4',
       price: { mode: 'from', amount: 7995, vatIncluded: true }, specs: { range: 'Até 100 km na versão anunciada' }, specLabels: { range: 'Autonomia' },
       margin: 999, privateNote: 'CONFIDENCIAL', images: [{ src: '/original-fornecedor.jpg' }] },
     { status: 'draft', slug: 'oculto', name: 'Rascunho privado' }
@@ -20,7 +22,7 @@ const site = {
 
 function makeHandler(options) {
   return supportChatHandler({ origins: new Set([origin]), send, allow: () => true,
-    loadSite: async () => site, apiKey: 'secret-for-test', ...options });
+    loadSite: async () => site, apiKey: 'secret-for-test', verifyOfficial: async () => 'https://official.example.test/', ...options });
 }
 
 async function request(handler, { method = 'GET', headers = {}, body } = {}) {
@@ -81,19 +83,19 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
-  assert.match(system.text, /O teu nome é Sandrine/);
-  assert.match(system.text, /Responde na primeira pessoa/);
+  assert.match(system.text, /Sou Sandrine, a assistente virtual da Luzion/);
+  assert.match(system.text, /Responde na primeira pessoa sem repetir a apresentação/);
   assert.match(system.text, /português de Portugal/);
-  assert.match(system.text, /reconhece primeiro o impacto concreto nas suas deslocações/);
+  assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
   assert.match(system.text, /Se nenhum veículo servir, diz claramente que a Luzion não tem uma opção adequada e deixa paths vazio/);
-  assert.match(system.text, /Só afirma que uma versão pode ser conduzida com AM se a homologação/);
-  assert.match(system.text, /a categoria AM não permite contornar uma restrição aplicável/i);
-  assert.match(system.text, /sem repetir o motivo ou mencionar a alegada infração/);
-  assert.match(system.text, /conforme o alcance da decisão/);
+  assert.match(system.text, /usa apenas factos confirmados em officialFacts/);
+  assert.match(system.text, /Nunca assumas que uma pessoa pode conduzir depois de ter ficado sem carta/);
+  assert.match(system.text, /Nunca solicites contactos, documentos, dados bancários/);
   const facts = JSON.parse(catalogue.text);
   assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
   assert.equal(facts.products[0].vatIncluded, true);
+  assert.match(facts.products[0].customerPrice, /^Desde 7995,00\s*€$/);
   assert.match(catalogue.text, /Até 100 km na versão anunciada/);
   assert.match(catalogue.text, /Até 80 ou 130 km/);
   assert.doesNotMatch(catalogue.text, /CONFIDENCIAL|Rascunho privado|original-fornecedor|margin/);
@@ -146,7 +148,7 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   }, gatewayHeaders);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    reply: 'A loja abre às 08h.', links: [{ path: '/contactos/', label: 'Contactar a Luzion' }]
+    reply: 'A loja abre às 08h.', links: [{ path: supportEnquiryPath('informacao'), label: 'Abrir formulário de contacto' }]
   });
   assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
@@ -157,6 +159,107 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   assert.match(upstream.request.messages[0].content, /Mini carro elétrico SX-SQ4/);
   assert.doesNotMatch(upstream.request.messages[0].content, /CONFIDENCIAL|Rascunho privado|original-fornecedor/);
   assert.equal(upstream.request.messages.at(-1).content, 'Quando abrem? O meu email é [email].');
+});
+
+test('only approved handoffs open the same-origin CRM form behind the public API', async () => {
+  const cms = createRenderer({ dynamic: true, enquiryEndpoint: '/api/enquiries', chatEnquiry: true }).routes();
+  const secure = await cms.get('/contactos/')();
+  assert.match(secure, /action="\/api\/enquiries"/);
+  assert.match(secure, /name="preferencia_contacto"/);
+  assert.match(secure, /name="origem" value="sandrine"/);
+  assert.match(secure, /name="privacidade_confirmada"/);
+  assert.doesNotMatch(await createRenderer().routes().get('/contactos/')(), /name="preferencia_contacto"/);
+  const endpoint = 'https://microcarroluzion.vercel.app/api/support-chat';
+  const path = supportEnquiryPath('financiamento', 'xiangyuan-sx-sq4');
+  assert.equal(supportLinkHref(path, endpoint, origin), 'https://microcarroluzion.vercel.app' + path);
+  assert.equal(supportLinkHref('/contactos/?tipo=financiamento&origem=sandrine&email=teste#enquiry-form', endpoint, origin), null);
+  assert.equal(supportLinkHref('//example.com/contactos/', endpoint, origin), null);
+});
+
+test('Sandrine identifies herself and directs financing and complaints to the secure flow', async () => {
+  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
+  const identity = await (await post(handler, { message: 'Hello! Are you human?' })).json();
+  assert.match(identity.reply, /I’m Sandrine, Luzion’s virtual assistant\./);
+  const finance = await (await post(handler, { message: 'Can I finance the SX-SQ4?' })).json();
+  assert.match(finance.reply, /subject to the lender’s assessment/);
+  assert.match(finance.reply, /secure form/);
+  assert.equal(finance.links[0].path, supportEnquiryPath('financiamento', 'xiangyuan-sx-sq4'));
+  const support = await (await post(handler, { message: 'Quero apresentar uma reclamação sobre uma avaria.' })).json();
+  assert.match(support.reply, /Lamento o transtorno/);
+  assert.equal(support.links[0].path, supportEnquiryPath('assistencia'));
+});
+
+test('quoted pricing uses live published VAT flags and only bounded commercial preferences cross turns', async () => {
+  const payloads = [];
+  let amount = 1000;
+  const handler = makeHandler({ loadSite: async () => ({ ...site, publishedProducts: [
+    { ...site.publishedProducts[0], price: { mode: 'fixed', amount, vatIncluded: false } }
+  ] }), fetchImpl: async (target, options) => {
+    const request = JSON.parse(options.body);
+    payloads.push(JSON.parse(request.systemInstruction.parts[1].text));
+    const answer = { reply: 'Voici le prix publié.', paths: [], context: { language: 'fr', road: 'urban', product: 'oculto', email: 'private@example.test' } };
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '```json\n' + JSON.stringify(answer) + '\n```' }] } }] });
+  } });
+  const incoming = { budget: 6000, dailyKm: 30, product: 'xiangyuan-sx-sq4', name: 'private', phone: '912345678' };
+  const first = await post(handler, { message: 'Combien coûte ce véhicule ?', context: incoming });
+  assert.equal(first.status, 200);
+  const result = await first.json();
+  assert.deepEqual(result.context, { language: 'fr', product: 'xiangyuan-sx-sq4', dailyKm: 30, road: 'urban', budget: 6000 });
+  assert.match(payloads[0].products[0].customerPrice, /^1230,00\s*€$/);
+  assert.match(payloads[0].products[0].businessPrice, /^1000,00\s*€$/);
+  amount = 2000;
+  assert.equal((await post(handler, { message: 'Et le prix maintenant ?', context: result.context })).status, 200);
+  assert.match(payloads[1].products[0].customerPrice, /^2460,00\s*€$/);
+  assert.doesNotMatch(JSON.stringify(payloads[1].customerContext), /private|912345678|oculto/);
+});
+
+test('a specific retail or business price is quoted directly from the current product', async () => {
+  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request'), loadSite: async () => ({ ...site, publishedProducts: [
+    { ...site.publishedProducts[0], price: { mode: 'from', amount: 1000, vatIncluded: false } }
+  ] }) });
+  const retail = await (await post(handler, { message: 'Quanto custa o SX-SQ4?' })).json();
+  assert.match(retail.reply, /desde 1230,00\s*€ com IVA incluído/);
+  assert.doesNotMatch(retail.reply, /sem IVA/);
+  const business = await (await post(handler, { message: 'Qual é o preço sem IVA do SX-SQ4 para uma empresa?' })).json();
+  assert.match(business.reply, /1230,00\s*€ com IVA incluído/);
+  assert.match(business.reply, /1000,00\s*€ sem IVA/);
+  assert.equal(business.links[0].path, '/produtos/xiangyuan-sx-sq4/');
+});
+
+test('a catalogue outage offers human help without quoting a stale price or requesting personal data in chat', async () => {
+  const handler = makeHandler({ loadSite: async () => { throw new Error('Database unavailable'); }, fetchImpl: () => assert.fail('Unexpected provider request') });
+  const response = await post(handler, { message: 'Quanto custa o SX-SQ4?' });
+  assert.equal(response.status, 200);
+  const answer = await response.json();
+  assert.match(answer.reply, /não consigo confirmar o catálogo atualizado/);
+  assert.doesNotMatch(answer.reply, /€|envie o seu email/i);
+  assert.equal(answer.links[0].path, supportEnquiryPath('informacao'));
+});
+
+test('road and licensing guidance fails closed when official evidence is unavailable', async () => {
+  const lookups = [];
+  const handler = makeHandler({ verifyOfficial: async key => { lookups.push(key); return null; },
+    fetchImpl: () => assert.fail('Unexpected provider request') });
+  const motorway = await (await post(handler, { message: 'I drive 300 km a day on the motorway. Can I use one of your cars?' })).json();
+  assert.match(motorway.reply, /Luzion does not have a suitable vehicle for 300 km a day on the motorway/);
+  assert.doesNotMatch(motorway.reply, /Article 72|50 km\/h/);
+  const licence = await (await post(handler, { message: 'Preciso de carta para o SX-SQ4?' })).json();
+  assert.match(licence.reply, /preciso de confirmar a homologação/);
+  assert.equal(licence.links[0].path, supportEnquiryPath('informacao'));
+  assert.deepEqual(lookups, ['motorway', 'licence']);
+});
+
+test('the official lookup rejects a challenge page and verifies both road rules against the official consolidated mirror', async () => {
+  const calls = [];
+  const verify = createOfficialLookup(async (target, request) => {
+    assert.equal(request.redirect, 'error');
+    calls.push(target);
+    if (new URL(target).hostname === 'diariodarepublica.pt') return new Response('Verification challenge');
+    return new Response('<h2>Artigo 72.</h2><p>Nas autoestradas e respetivos acessos é proibido o transito de quadriciclos.</p><p>Nas autoestradas os condutores nao podem transitar a velocidade instantanea inferior a 50 km/h.</p>');
+  });
+  const results = await Promise.all([verify('motorway'), verify('motorwayMinimum')]);
+  assert.ok(results.every(url => new URL(url).hostname === 'pgdlisboa.pt'));
+  assert.equal(calls.length, 2);
 });
 
 test('a gateway failure retries through the direct Gemini API with its own credentials', async () => {
