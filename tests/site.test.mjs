@@ -136,6 +136,28 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
   }
 });
 
+test('the homepage keeps equipment out of urban mobility and featured vehicles', () => {
+  const html = read('index.html');
+  const section = name => html.match(new RegExp(`<section [^>]+aria-labelledby="${name}"[^>]*>[\\s\\S]*?<\\/section>`))?.[0];
+  const mobility = section('home-mobility-title');
+  const featured = section('home-featured-title');
+  const equipment = section('home-equipment-title');
+  const other = section('home-other-title');
+
+  assert.match(html, /href="#categorias"[^>]*>Explorar mobilidade urbana/);
+  assert.match(mobility, /\/mobilidade-urbana\/microcarros\/[\s\S]*\/mobilidade-urbana\/scooters-eletricas\//);
+  assert.doesNotMatch(mobility, /href="\/(?:jardinagem|maquinaria)\//);
+  assert.deepEqual(new Set([...featured.matchAll(/data-category="([^"]+)"/g)].map(([, category]) => category)), new Set(['urban']));
+  assert.match(equipment, /Equipamentos para empresas e particulares/);
+  assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
+  assert.match(equipment, /href="\/jardinagem\/"/);
+  assert.match(equipment, /href="\/maquinaria\/"/);
+  assert.match(equipment, /href="\/contactos\/\?tipo=proposta"/);
+  assert.match(other, /href="\/mobilidade-assistida\/"/);
+  assert.ok(html.indexOf(mobility) < html.indexOf(featured));
+  assert.ok(html.indexOf(featured) < html.indexOf(equipment));
+});
+
 test('urban photos show the red microcar and the separate three-wheel model', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
