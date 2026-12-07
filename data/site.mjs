@@ -1,6 +1,8 @@
 const streetAddress = 'Rua 1º de Janeiro, n.º 2';
 const postalArea = '4700-112 Ferreiros, Braga';
 
+export const supportAssistantName = 'Sandrine';
+
 export const business = {
   name: 'Luzion Import, Lda.',
   brand: 'Luzion',

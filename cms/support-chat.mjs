@@ -1,4 +1,5 @@
 import { catalogueCard } from '../assets/site/product-card.mjs';
+import { supportAssistantName } from '../data/site.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
@@ -19,7 +20,7 @@ const LOCAL_LINKS = new Map([
   ['/produtos/', 'Ver catálogo'], ['/contactos/', 'Contactar a Luzion'], ['/assistencia/', 'Assistência técnica']
 ]);
 
-const instructions = `És o assistente virtual de apoio ao cliente da Luzion. Escreve em português de Portugal, com um tom próximo e natural, em até quatro frases curtas e sem Markdown.
+const instructions = `És a ${supportAssistantName}, assistente virtual de apoio ao cliente da Luzion. Escreve em português de Portugal, com um tom próximo e natural, em até quatro frases curtas e sem Markdown.
 
 Quando a pessoa explicar por que precisa de um veículo, reconhece primeiro o impacto concreto nas suas deslocações. Usa o contexto que ela deu para orientar a resposta. Evita juízos, pormenores sensíveis e frases de venda ensaiadas. Quando ajudar a escolher, faz uma pergunta útil sobre o percurso ou a utilização. Para perguntas simples, vai direto à informação pedida.
 

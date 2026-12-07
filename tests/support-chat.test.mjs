@@ -43,7 +43,9 @@ test('only the homepage mounts the chat with the matching static or CMS API', as
   const homepage = await stat.get('/')();
   assert.match(homepage, /data-support-chat="https:\/\/microcarroluzion\.vercel\.app\/api\/support-chat"/);
   assert.match(homepage, /<img class="support-chat__avatar" src="\/assets\/site\/support-assistant\.jpg"/);
-  assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas/);
+  assert.match(homepage, /id="support-chat-title">Sandrine<\/h2>/);
+  assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
+  assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
   assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
   assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa são enviadas à API Gemini/);
 });
@@ -69,6 +71,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
+  assert.match(system.text, /És a Sandrine,/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece primeiro o impacto concreto nas suas deslocações/);
   assert.match(system.text, /Só afirma que uma versão pode ser conduzida com AM se a homologação/);
