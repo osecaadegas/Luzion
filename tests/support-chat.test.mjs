@@ -42,11 +42,13 @@ const post = (handler, body, headers = {}) => request(handler, {
 test('only the homepage mounts the chat with the matching static or CMS API', async () => {
   const cms = createRenderer({ dynamic: true }).routes();
   const stat = createRenderer().routes();
-  assert.match(await cms.get('/')(), /data-support-chat="\/api\/support-chat"/);
+  const cmsHomepage = await cms.get('/')();
+  assert.match(cmsHomepage, /data-support-chat="\/api\/support-chat"/);
+  assert.match(cmsHomepage, /id="support-chat-title">Marta<\/h2>/);
   const homepage = await stat.get('/')();
   assert.match(homepage, /data-support-chat="https:\/\/microcarroluzion\.vercel\.app\/api\/support-chat"/);
   assert.match(homepage, /<img class="support-chat__avatar" src="\/assets\/site\/support-assistant\.jpg"/);
-  assert.match(homepage, /id="support-chat-title">Sandrine<\/h2>/);
+  assert.match(homepage, /id="support-chat-title">Marta<\/h2>/);
   assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
   assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
   assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
@@ -83,7 +85,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
-  assert.match(system.text, /Sou Sandrine, a assistente virtual da Luzion/);
+  assert.match(system.text, /Sou Marta, a assistente virtual da Luzion/);
   assert.match(system.text, /Responde na primeira pessoa sem repetir a apresentação/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
@@ -176,10 +178,10 @@ test('only approved handoffs open the same-origin CRM form behind the public API
   assert.equal(supportLinkHref('//example.com/contactos/', endpoint, origin), null);
 });
 
-test('Sandrine identifies herself and directs financing and complaints to the secure flow', async () => {
+test('Marta identifies herself and directs financing and complaints to the secure flow', async () => {
   const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
   const identity = await (await post(handler, { message: 'Hello! Are you human?' })).json();
-  assert.match(identity.reply, /I’m Sandrine, Luzion’s virtual assistant\./);
+  assert.match(identity.reply, /I’m Marta, Luzion’s virtual assistant\./);
   const finance = await (await post(handler, { message: 'Can I finance the SX-SQ4?' })).json();
   assert.match(finance.reply, /subject to the lender’s assessment/);
   assert.match(finance.reply, /secure form/);

@@ -26,12 +26,12 @@ const dialog = document.querySelector('#admin-dialog');
 const dialogContent = document.querySelector('#admin-dialog-content');
 const logout = document.querySelector('#logout');
 const feedback = document.querySelector('#feedback');
-const {db,publicOrigin}=await (async()=>{
+const {db,publicOrigin,supportAssistantName}=await (async()=>{
   try {
     const response=await fetch('/admin/config.json');
     if(!response.ok) throw new Error('Configuração indisponível.');
-    const {url,key,publicOrigin}=await response.json();
-    return {db:window.supabase.createClient(url,key,{auth:{flowType:'pkce'}}),publicOrigin};
+    const {url,key,publicOrigin,supportAssistantName}=await response.json();
+    return {db:window.supabase.createClient(url,key,{auth:{flowType:'pkce'}}),publicOrigin,supportAssistantName};
   } catch(error) {
     authHeading('Administração indisponível','Não foi possível estabelecer a ligação.');
     button('Tentar novamente',authContent,()=>location.reload(),true);
@@ -1911,7 +1911,8 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       else detail.textContent=value;
     }
     element('p',item.message,form);
-    element('p','Origem: '+(item.source==='sandrine'?'Sandrine':item.source),form);
+    const source=item.source==='sandrine'?(supportAssistantName || 'Assistente virtual'):item.source;
+    element('p','Origem: '+source,form);
     if(attribution.data?.code) {
       element('p','Referência: '+attribution.data.code+' · '+attribution.data.affiliate,form);
       if(attribution.data.date)element('p','Atribuição: '+new Date(attribution.data.date).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),form);

@@ -5,7 +5,7 @@ import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cookiePolicyPath, createRenderer } from '../scripts/render-site.mjs';
 import { dbClient, loadSite, productFromRow } from './data.mjs';
-import { business as publicBusiness } from '../data/site.mjs';
+import { business as publicBusiness, supportAssistantName } from '../data/site.mjs';
 import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './traffic.mjs';
 import { googleReport } from './google-reports.mjs';
 import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
@@ -333,7 +333,7 @@ export async function handleRequest(req,res,rewrittenPath) {
       res.writeHead(308,{Location:cookiePolicyPath});return res.end();
     }
     const adminHeaders = { 'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store','X-Frame-Options':'DENY' };
-    if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain});
+    if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain,supportAssistantName});
     const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);
     if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
