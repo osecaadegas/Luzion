@@ -3,7 +3,7 @@ const postalCode = '4700-112';
 const locality = 'Braga';
 const postalArea = `${postalCode} Ferreiros, ${locality}`;
 
-export const supportAssistantName = 'Sandrine';
+export const supportAssistantName = 'Marta';
 
 export const business = {
   name: 'Luzion Import, Lda.',
