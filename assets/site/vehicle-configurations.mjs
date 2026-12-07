@@ -1,5 +1,6 @@
 const directory = '/assets/configurador-xiangyuan/';
 const studio = directory + 'catalogo-z/';
+const supplierSamples = directory + 'amostras-fabricante/';
 const front = 'Frente a três quartos';
 const opposite = 'Lado oposto';
 const rear = 'Traseira';
@@ -12,26 +13,38 @@ const models = {
   'xiangyuan-sq4-cargo-box': { file: 'sq4-caixa', cover: '2', extra: [['sq4-caixa-traseira', rear]] }
 };
 
-// Indicative swatches transcribed from the numbered photographs in the supplier catalogue.
+// The supplier catalogue uses numbered references and suggested colour names.
 export const paintColours = [
-  ['Azul violeta','566695'],['Branco','e6e5e3'],['Azul-claro e branco','81a4bb'],['Preto','27292b'],['Cinzento escuro','555b60'],
-  ['Verde acinzentado','7a8a82'],['Vermelho escuro','8b2332'],['Prateado','afb8bf'],['Branco champanhe','d7ccb7'],['Amarelo','eac229'],
-  ['Roxo','674096'],['Laranja','d36a22'],['Azul metalizado','315b87'],['Azul turquesa','2082a1'],['Azul vivo','2348bc'],
-  ['Azul-claro','9db4be'],['Verde-claro','a8bb8d'],['Rosa-claro','e6ccd3'],['Cinzento lavanda','9a92a7'],['Verde lima','8db846'],
-  ['Castanho','80513c'],['Branco creme','e0d9c8'],['Vermelho metalizado','ad2933'],['Branco e cinzento-claro','c5c7c7'],['Vermelho vivo','d32d32'],
-  ['Azul-claro','839eb2'],['Bege champanhe','b8a797'],['Cinzento','858b90'],['Cinzento antracite','535458'],['Verde cinza','526365']
-].map(([label, colour], index) => ({ id: String(index + 1), label, hex: '#' + colour }));
+  'Azul violeta', 'Branco', 'Azul-claro / branco', 'Preto', 'Cinzento escuro',
+  'Verde acinzentado', 'Vermelho escuro', 'Prateado', 'Branco champanhe', 'Amarelo',
+  'Roxo', 'Laranja', 'Azul metalizado', 'Azul turquesa', 'Azul vivo',
+  'Azul-claro', 'Verde-claro', 'Rosa-claro', 'Cinzento lavanda', 'Verde lima',
+  'Castanho', 'Branco creme', 'Vermelho metalizado', 'Branco / cinzento-claro', 'Vermelho vivo',
+  'Azul-claro', 'Bege champanhe', 'Cinzento', 'Cinzento antracite', 'Verde acinzentado'
+].map((label, index) => ({ id: String(index + 1), label }));
 
 const finish = (id, label, image, hex) => ({ id, label, src: directory + image + '.jpg', hex });
 export const cabins = [finish('preto','Preto','interior-preto','#292929'),finish('bege','Bege','interior-bege','#c4a982'),finish('branco','Branco','interior-branco','#e6decf')];
 export const wheels = [finish('pretas','Pretas','catalogo-z/jantes-pretas','#27282a'),finish('prateadas','Prateadas','catalogo-z/jantes-prateadas','#b5b9bd')];
+export const roofFinishes = [
+  { id: 'mesma-cor', label: 'Carro todo da mesma cor', album: 'tejadilho-capo' },
+  { id: 'branco', label: 'Tejadilho branco', album: 'tejadilho-branco' },
+  { id: 'preto', label: 'Tejadilho preto', album: 'tejadilho-preto' }
+];
 
 const modelFor = slug => Object.hasOwn(models, slug) ? models[slug] : null;
+export const defaultPaintFor = slug => modelFor(slug)?.cover || '';
 
-export function paintPhotoFor(slug, reference, secondView = false) {
+export function supplierPaintPhoto(reference, thumbnail = false) {
+  if (!paintColours.some(paint => paint.id === reference)) return null;
+  return supplierSamples + (thumbnail ? 'thumb-' : 'cor-') + reference + '.jpg';
+}
+
+export function paintPhotoFor(slug, reference, secondView = false, finish = roofFinishes[0].id) {
   const model = modelFor(slug);
-  if (!model || !paintColours.some(paint => paint.id === reference)) return null;
-  return studio + model.file + '-cor-' + reference + (secondView ? '-vista-2' : '') + '.jpg';
+  const roof = roofFinishes.find(item => item.id === finish);
+  if (!model || !roof || !paintColours.some(paint => paint.id === reference)) return null;
+  return directory + roof.album + '/' + model.file + '-cor-' + reference + (secondView ? '-vista-2' : '') + '.jpg';
 }
 
 export function anglesFor(slug) {
@@ -46,6 +59,7 @@ export function selectionSummary(slug, params) {
   const paint = paintColours.find(item => item.id === params.get('cor'));
   const cabin = cabins.find(item => item.id === params.get('interior'));
   const wheel = wheels.find(item => item.id === params.get('jantes'));
+  const roof = roofFinishes.find(item => item.id === params.get('acabamento'));
   return [paint && `Cor exterior ${paint.id} (${paint.label})`, cabin && `Interior ${cabin.label.toLowerCase()}`,
-    wheel && `Jantes ${wheel.label.toLowerCase()}`].filter(Boolean).join(' · ');
+    wheel && `Jantes ${wheel.label.toLowerCase()}`, roof?.label].filter(Boolean).join(' · ');
 }

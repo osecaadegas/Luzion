@@ -297,7 +297,7 @@ function productPage(product) {
   if (dynamic && product.price?.vatIncluded === true && product.price.amount != null && product.price.mode !== 'from') {
     productSchema.offers = { '@type':'Offer', url:canonical(path), price:product.price.amount, priceCurrency:'EUR' };
   }
-  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=catalogo-z' : '', imageUrl: product.mainImage,
+  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=cores-fabricante' : '', imageUrl: product.mainImage,
     structured: [breadcrumbData(crumbs), productSchema], trafficProduct:product.slug });
 }
 
@@ -349,7 +349,7 @@ function assistancePage() {
 function contactPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Contactos' }];
   const body = `<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Contactos</span><h1>Vamos falar sobre o que precisa.</h1><p>Peça informações, agende um test drive ou envie uma questão à equipa Luzion.</p></div></section><section class="section contact-section"><div class="container contact-grid"><div><h2>Envie o seu pedido.</h2><p>Responderemos através dos contactos que indicar.</p>${renderForm()}</div><aside class="contact-aside"><h3>Contacto direto</h3><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p><h3>Visite-nos</h3><address>${esc(business.address)}</address><p>${esc(business.hours)}</p></aside></div></section>${storeBlock()}`;
-  return layout({ path: '/contactos/', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
+  return layout({ path: '/contactos/', assetsVersion: '?v=cores-fabricante', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
 }
 
 function calculatorPage() {
