@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
-import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, supplierPaintPhoto, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
@@ -94,7 +94,7 @@ test('manufacturer sheets show the translated specifications of each model besid
   }
 });
 
-test('Xiangyuan galleries publish original supplier samples and each roof finish in two views', () => {
+test('Xiangyuan galleries use Luzion colour chips and each roof finish in two views', () => {
   assert.deepEqual(paintColours.map(paint => Number(paint.id)), Array.from({length:30},(_,index) => index+1));
   assert.deepEqual(roofFinishes.map(roof => roof.id), ['mesma-cor', 'branco', 'preto']);
   const configurable = publishedProducts.filter(product => anglesFor(product.slug));
@@ -108,21 +108,15 @@ test('Xiangyuan galleries publish original supplier samples and each roof finish
     const roofSelect = page.match(/<select name="acabamento"[^>]*>([\s\S]+?)<\/select>/)?.[1] || '';
     assert.deepEqual([...roofSelect.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([,id,label]) => ({id,label})),
       roofFinishes.map(({id,label}) => ({id,label})));
-    assert.match(page,/data-paint-mode="supplier"[\s\S]*?data-paint-mode="model"/);
-    assert.match(page,/site\.js\?v=cores-fabricante/);
+    assert.doesNotMatch(page, /data-paint-mode|amostras-fabricante|assets\/manufacturer\/xiangyuan/);
+    assert.match(page,/site\.js\?v=acabamentos-luzion/);
     assert.ok(paintColours.some(paint => paint.id === defaultPaintFor(product.slug)));
     for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
-    for (const paint of paintColours) assert.ok(page.includes(supplierPaintPhoto(paint.id, true)), paint.id);
+    for (const paint of paintColours) assert.ok(page.includes("--vehicle-paint:" + paint.hex), paint.id);
     const colourPhotos = paintColours.flatMap(paint => roofFinishes.flatMap(({ id }) =>
       [paintPhotoFor(product.slug,paint.id,false,id),paintPhotoFor(product.slug,paint.id,true,id)]));
     assert.equal(new Set(colourPhotos).size,180);
     for (const photo of colourPhotos) assert.ok(existsSync(join(root,photo.slice(1))), photo);
-  }
-  for (const { id } of paintColours) {
-    for (const thumbnail of [false, true]) {
-      const path = supplierPaintPhoto(id, thumbnail);
-      assert.equal(readFileSync(join(root,path.slice(1))).subarray(0,2).toString('hex'),'ffd8',path);
-    }
   }
   for (const sample of [...cabins,...wheels]) assert.ok(existsSync(join(root,sample.src.slice(1))));
   const choice = new URLSearchParams('cor=23&interior=bege&jantes=pretas');
@@ -131,13 +125,12 @@ test('Xiangyuan galleries publish original supplier samples and each roof finish
     choice.set('acabamento', id);
     assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),`Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas · ${label}`);
   }
-  assert.match(read('contactos/index.html'),/site\.js\?v=cores-fabricante/);
+  assert.match(read('contactos/index.html'),/site\.js\?v=acabamentos-luzion/);
   assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none&acabamento=incorreto')),'');
   assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
   assert.equal(paintPhotoFor('xiangyuan-sx-sq4','31'),null);
   assert.equal(paintPhotoFor('luzion-microcarro-eletrico','3'),null);
   assert.equal(paintPhotoFor('xiangyuan-sx-sq4','3',false,'incorreto'),null);
-  assert.equal(supplierPaintPhoto('31'),null);
 });
 
 test('every internal page link and local media reference resolves', () => {
@@ -190,7 +183,7 @@ test('urban photos show the red microcar and the separate three-wheel model', ()
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
   const carIntro = car.split('<section class="section detail-body">')[0];
   assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
-  assert.ok(threeWheels.includes('src="/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png"'));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
 });
 
@@ -236,21 +229,22 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
   assert.ok(threeWheels.includes('"manufacturer":{'));
   assert.ok(threeWheels.includes('AERA-SQ3'));
-  assert.ok(threeWheels.includes('aera-sq3-blue-front.png'));
-  assert.ok(threeWheels.includes('aera-sq3-green-rear.png'));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas').at(-1).src));
   assert.ok(threeWheels.includes('Os valores e equipamentos indicados podem variar conforme a versão.'));
   assert.ok(threeWheels.includes('ainda não foram confirmados'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
 
-test('all six supplied Xiangyuan models have distinct enquiry pages and manufacturer photos', () => {
+test('all six Xiangyuan models have distinct enquiry pages without original supplier photos', () => {
   const slugs = ['luzion-tres-rodas', 'xiangyuan-sx-sq4', 'xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box', 'xiangyuan-triciclo-lazer'];
   for (const slug of slugs) {
     const page = read(`produtos/${slug}/index.html`);
     assert.ok(page.includes('Sob consulta'), slug);
     assert.ok(page.includes('Pedir informações'), slug);
-    assert.ok(page.includes('/assets/manufacturer/xiangyuan/'), slug);
-    assert.ok(page.includes('Catálogo do fabricante'), slug);
+    assert.ok(page.includes(anglesFor(slug)[0].src), slug);
+    assert.doesNotMatch(page, /assets\/manufacturer\/xiangyuan|amostras-fabricante|xiangyuan\.top/, slug);
+    assert.ok(page.includes('Ficha técnica do fabricante'), slug);
     assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');

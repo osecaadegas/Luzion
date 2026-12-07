@@ -5,6 +5,7 @@ import * as fallback from '../data/catalogue.mjs';
 import { business as defaultBusiness, mainRoutes as defaultRoutes } from '../data/site.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { catalogueCard } from '../assets/site/product-card.mjs';
+import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -41,20 +42,6 @@ const imageSizes = {
   '/assets/Luzion-carros/luzion-green-side.jpeg': [2400, 1792],
   '/assets/Luzion-carros/luzion-three-wheel-model.jpeg': [2752, 1536],
   '/assets/Luzion-carros/Luzion Microcars at Dusk.png': [1678, 937],
-  '/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-blue-side.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-green-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/aera-sq3-green-rear.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sx-sq4-blue-front.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sx-sq4-blue-side.png': [980, 980],
-  '/assets/manufacturer/xiangyuan/sq3-pickup-1200.jpg': [1200, 845],
-  '/assets/manufacturer/xiangyuan/sq3-pickup-side-1200.jpg': [1200, 1020],
-  '/assets/manufacturer/xiangyuan/sq4-pickup-front-1200.jpg': [1200, 801],
-  '/assets/manufacturer/xiangyuan/sq4-pickup-side-1200.jpg': [1200, 929],
-  '/assets/manufacturer/xiangyuan/sq4-cargo-front-1200.jpg': [1200, 876],
-  '/assets/manufacturer/xiangyuan/sq4-cargo-side-1200.jpg': [1200, 1059],
-  '/assets/manufacturer/xiangyuan/tricycle-leisure-front-1200.jpg': [1200, 993],
-  '/assets/manufacturer/xiangyuan/tricycle-leisure-side-1200.jpg': [1200, 993],
   '/assets/mini escavadora/Teal Mini Excavator Product Cutout.png': [1448, 1086],
   '/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png': [1672, 941],
   '/assets/mini escavadora/Red Mini Digger Excavating Field Soil.png': [1254, 1254],
@@ -190,7 +177,7 @@ function home() {
   const hero = content.home || {};
   const heroImage = typeof hero.heroImageStorage==='string' && /^[a-f0-9-]+\/display\.webp$/.test(hero.heroImageStorage)
     ? '/media/'+hero.heroImageStorage
-    : typeof hero.heroImage === 'string' && /^\/assets\/[a-zA-Z0-9/_ .-]+$/.test(hero.heroImage) ? hero.heroImage : '/assets/site/hero-1920.jpg';
+    : typeof hero.heroImage === 'string' && !isSupplierPhoto(hero.heroImage) && /^\/assets\/[a-zA-Z0-9/_ .-]+$/.test(hero.heroImage) ? hero.heroImage : '/assets/site/hero-1920.jpg';
   const heroProduct = publishedProducts.find(product => product.categoryId === 'urban' && product.subcategory === 'microcarros');
   const body = `<section class="home-hero" id="home"><img class="home-hero-image" src="${esc(encodeURI(heroImage))}" alt="Microcarro elétrico Luzion numa rua da cidade" width="1920" height="1405" fetchpriority="high" decoding="async"><div class="container home-hero-content"><h1 class="${hero.heroHeading ? 'cms-hero-title' : 'sr-only'}">${esc(hero.heroHeading || 'Soluções que movem o seu mundo.')}</h1><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">Até 100 km</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">45 km/h</span><span class="label">velocidade máxima</span></div><div class="stat highlight"><span class="value">0%</span><span class="label">emissões</span></div></div></div></div>` : ''}${socialLinks('hero-social','Redes sociais da Luzion')}</div></div></section>
   <section class="section categories-home" id="categorias"><div class="container"><div class="section-heading"><span class="eyebrow">Áreas de atuação</span><h2>Uma resposta para cada necessidade.</h2><p>Explore as nossas áreas comerciais. Os produtos são publicados à medida que a informação técnica é confirmada.</p></div><div class="category-grid">${categoryEntrances()}</div></div></section>
@@ -246,7 +233,6 @@ function renderManufacturerSheet(product, sheet) {
       <tbody><tr><th scope="row">Equipamento</th><td>${esc(xiangyuanEquipment)}</td></tr></tbody>
     </table>
     <p id="manufacturer-sheet-note" class="small-note">Os valores e equipamentos indicados podem variar conforme a versão. Confirme com a Luzion a configuração disponível.</p>
-    ${product.sourceUrl ? `<p class="small-note">${a(product.sourceUrl, 'Catálogo do fabricante ↗', 'text-link')}</p>` : ''}
   </section>`;
 }
 
@@ -297,7 +283,7 @@ function productPage(product) {
   if (dynamic && product.price?.vatIncluded === true && product.price.amount != null && product.price.mode !== 'from') {
     productSchema.offers = { '@type':'Offer', url:canonical(path), price:product.price.amount, priceCurrency:'EUR' };
   }
-  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=cores-fabricante' : '', imageUrl: product.mainImage,
+  return layout({ path, title: product.seoTitle, description: product.seoDescription, body, assetsVersion: manufacturerSheet ? '?v=acabamentos-luzion' : '', imageUrl: product.mainImage,
     structured: [breadcrumbData(crumbs), productSchema], trafficProduct:product.slug });
 }
 
@@ -349,7 +335,7 @@ function assistancePage() {
 function contactPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Contactos' }];
   const body = `<section class="page-hero compact-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Contactos</span><h1>Vamos falar sobre o que precisa.</h1><p>Peça informações, agende um test drive ou envie uma questão à equipa Luzion.</p></div></section><section class="section contact-section"><div class="container contact-grid"><div><h2>Envie o seu pedido.</h2><p>Responderemos através dos contactos que indicar.</p>${renderForm()}</div><aside class="contact-aside"><h3>Contacto direto</h3><p><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><br><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></p><h3>Visite-nos</h3><address>${esc(business.address)}</address><p>${esc(business.hours)}</p></aside></div></section>${storeBlock()}`;
-  return layout({ path: '/contactos/', assetsVersion: '?v=cores-fabricante', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
+  return layout({ path: '/contactos/', assetsVersion: '?v=acabamentos-luzion', title: 'Contactos', description: 'Contacte a equipa Luzion para produtos, propostas, test drives e assistência. Loja em Ferreiros, Braga.', body, structured: [breadcrumbData(crumbs), organizationData()] });
 }
 
 function calculatorPage() {

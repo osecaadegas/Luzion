@@ -10,6 +10,7 @@ import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './tra
 import { googleReport } from './google-reports.mjs';
 import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
+import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -326,6 +327,7 @@ export async function handleRequest(req,res,rewrittenPath) {
     }
     if (path.startsWith('/assets/') || /^\/legalidades\/[a-z-]+\.html$/.test(path)) {
       const decoded = decodeURIComponent(path);
+      if (isSupplierPhoto(decoded)) return send(res,404,'Não encontrado.');
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));
     }

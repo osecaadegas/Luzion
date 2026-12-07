@@ -6,3 +6,5 @@ node_modules/
 supabase/.temp/
 .vercel/
 .vercel-static/
+
+/private-media/

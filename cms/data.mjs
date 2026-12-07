@@ -1,11 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
+import { categories as catalogueCategories } from '../data/catalogue.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { withStudioCover } from '../assets/site/product-studio.mjs';
+import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
+import { vehiclePhotos } from '../assets/site/vehicle-configurations.mjs';
 
 export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
 export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
 export const fallbackImage = '/assets/site/product-fallback.svg';
+const categoryCovers = new Map(catalogueCategories.flatMap(category => [
+  [category.slug, category],
+  ...category.subcategories.map(child => [category.slug + '/' + child.slug, child])
+]));
 
 export function dbClient(url, key, token) {
   return createClient(url, key, {
@@ -47,7 +54,7 @@ export function productFromRow(row, root, leaf, definitions) {
     return [key, display + (definition.unit ? ' ' + definition.unit : '')];
   }));
   const cards = definitions.filter(item => item.card && Object.hasOwn(specs,item.key)).map(item => [item.key,specs[item.key]]);
-  return withStudioCover({
+  const product = withStudioCover({
     ...data, id: row.id, slug: row.slug, name: row.name, model: row.model, status: row.status,
     categoryId: root.id, subcategory: leaf === root ? null : leaf.route,
     additionalSubcategories: Array.isArray(data.additionalSubcategories) ? data.additionalSubcategories : [],
@@ -63,10 +70,17 @@ export function productFromRow(row, root, leaf, definitions) {
     keyFeatures: Array.isArray(data.keyFeatures) ? data.keyFeatures : [],
     applications: Array.isArray(data.applications) ? data.applications : [],
     variants: Array.isArray(data.variants) ? data.variants.filter(variant => variant?.specs) : [],
-    documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url)) : [],
+    documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url) && !isSupplierPhoto(item.url)) : [],
     videoUrl: /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]+$/.test(data.videoUrl) ? data.videoUrl : null,
     sourceUrl: safeLink(data.sourceUrl) ? data.sourceUrl : null
   });
+  const publicImages = product.images.filter(image => !isSupplierPhoto(image.src));
+  if (publicImages.length === product.images.length) return product;
+  const gallery = publicImages.length ? publicImages : vehiclePhotos(product.slug, product.name) ?? [
+    { src: fallbackImage, alt: 'Fotografia indisponível' }
+  ];
+  return { ...product, images: gallery, mainImage: gallery[0].src,
+    mediaNote: 'As vistas do catálogo são ilustrativas.' };
 }
 
 export async function loadSite(db) {
@@ -86,16 +100,23 @@ export async function loadSite(db) {
     return row;
   }
   for (const row of map.values()) attach(row);
-  const categoryData = row => ({
-    ...row.data, id: row.id, slug: row.root === row ? row.slug : row.route.slice(row.root.route.length + 1),
-    name: row.name, navigation: row.navigation, homepage: row.homepage, path: '/' + row.route + '/',
-    image: /^[a-f0-9-]+\/display\.webp$/.test(row.data.imageStoragePath)
-      ? '/media/' + row.data.imageStoragePath : safePath(row.data.image) ? row.data.image : null,
-    applications: Array.isArray(row.data.applications) ? row.data.applications : [],
-    faqs: Array.isArray(row.data.faqs) ? row.data.faqs.filter(item => Array.isArray(item)) : [],
-    gallery: Array.isArray(row.data.gallery) ? row.data.gallery.filter(item => safePath(item.src)) : [],
-    resources: Array.isArray(row.data.resources) ? row.data.resources.filter(item => safeLink(item.url)) : []
-  });
+  const categoryData = row => {
+    const image = /^[a-f0-9-]+\/display\.webp$/.test(row.data.imageStoragePath)
+      ? '/media/' + row.data.imageStoragePath : safePath(row.data.image) ? row.data.image : null;
+    const cover = categoryCovers.get(row.route);
+    const publicCover = isSupplierPhoto(image)
+      ? { image: cover?.image ?? null, imageAlt: cover?.imageAlt, imageNote: cover?.imageNote }
+      : { image };
+    return {
+      ...row.data, id: row.id, slug: row.root === row ? row.slug : row.route.slice(row.root.route.length + 1),
+      name: row.name, navigation: row.navigation, homepage: row.homepage, path: '/' + row.route + '/',
+      ...publicCover,
+      applications: Array.isArray(row.data.applications) ? row.data.applications : [],
+      faqs: Array.isArray(row.data.faqs) ? row.data.faqs.filter(item => Array.isArray(item)) : [],
+      gallery: Array.isArray(row.data.gallery) ? row.data.gallery.filter(item => safePath(item?.src) && !isSupplierPhoto(item.src)) : [],
+      resources: Array.isArray(row.data.resources) ? row.data.resources.filter(item => safeLink(item?.url) && !isSupplierPhoto(item.url)) : []
+    };
+  };
   const categories = [...map.values()].filter(row => !row.parent_id).sort(order).map(row => ({
     ...categoryData(row), subcategories: [...map.values()].filter(child => child.root === row && child !== row).sort(order).map(categoryData)
   }));

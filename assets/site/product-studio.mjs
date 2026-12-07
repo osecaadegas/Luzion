@@ -1,3 +1,5 @@
+import { defaultPaintFor, paintPhotoFor } from './vehicle-configurations.mjs';
+
 const manufacturer='/assets/manufacturer/xiangyuan/';
 const sources=new Map([
   ['luzion-microcarro-eletrico',['/assets/Luzion-carros/luzion-red-city.jpeg']],
@@ -15,7 +17,8 @@ const sources=new Map([
 
 export function studioCover(product,original=product.images?.[0]) {
   const source=original?.storagePath?'/media/'+original.storagePath:original?.src;
-  if(!sources.get(product.slug)?.includes(source))return null;
+  const preview=paintPhotoFor(product.slug,defaultPaintFor(product.slug));
+  if(!source || (source!==preview && !sources.get(product.slug)?.includes(source)))return null;
   return {
     src:'/assets/product-studio/'+product.slug+'.webp',
     alt:product.name+' em fundo de estúdio'

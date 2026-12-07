@@ -6,9 +6,23 @@ import { runInNewContext } from 'node:vm';
 import { Readable } from 'node:stream';
 import { PGlite } from '@electric-sql/pglite';
 import { createRenderer } from '../scripts/render-site.mjs';
-import { loadSite } from '../cms/data.mjs';
+import { loadSite, productFromRow } from '../cms/data.mjs';
+import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { analyticsPeriod, summariseEnquiries } from '../cms/admin.analytics.mjs';
 import { trafficEvent } from '../cms/traffic.mjs';
+
+test('legacy CMS supplier photographs are replaced in the public catalogue', () => {
+  const category = { id: 'urban' };
+  const image = '/assets/manufacturer/xiangyuan/sx-sq4-blue-front.png';
+  const oldColour = '/assets/configurador-xiangyuan/amostras-fabricante/cor-7.jpg';
+  const product = productFromRow({ id: 'sx-sq4', slug: 'xiangyuan-sx-sq4', name: 'SX-SQ4',
+    data: { images: [{ src: image, alt: 'Vista frontal' }, { src: oldColour, alt: 'Cor exterior' }] } }, category, category, []);
+  assert.equal(product.mainImage, '/assets/product-studio/xiangyuan-sx-sq4.webp');
+  assert.deepEqual(product.images.map(item => item.src), [product.mainImage]);
+  assert.ok(isSupplierPhoto('/assets//manufacturer/%78iangyuan/sx-sq4-blue-front.png'));
+  assert.ok(isSupplierPhoto(oldColour + '?v=1'));
+  assert.ok(!isSupplierPhoto('/assets/configurador-xiangyuan/tejadilho-capo/sx-sq4-cor-7.jpg'));
+});
 
 test('product editor loads and retains existing variant specifications', async () => {
   const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
