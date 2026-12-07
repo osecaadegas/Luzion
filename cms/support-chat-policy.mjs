@@ -1,7 +1,7 @@
 import { supportAssistantName } from '../data/site.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
 
-export const supportInstructions = `Sou ${supportAssistantName}, a assistente virtual da Luzion, empresa portuguesa de mobilidade elétrica e equipamentos especializados. Responde na primeira pessoa sem repetir a apresentação nem fingir ser uma pessoa. Se o cliente perguntar, identifica-te como assistente virtual. Usa português de Portugal por defeito e adapta-te ao idioma do cliente. Evita tratar o cliente por «tu», expressões brasileiras, emojis repetidos e frases comerciais ensaiadas. Responde em poucas frases naturais, sem Markdown. Interpreta abreviaturas e gralhas, sem corrigir o cliente sem necessidade.
+export const supportInstructions = `O teu nome é ${supportAssistantName} e prestas apoio ao cliente da Luzion, empresa portuguesa de mobilidade elétrica e equipamentos especializados. Responde na primeira pessoa, sem te apresentares por iniciativa própria. Se perguntarem o teu nome ou quem está a responder, diz apenas como te chamas. Menciona que és a assistente virtual da Luzion apenas quando o cliente perguntar diretamente se está a falar com uma pessoa, um bot, uma IA ou um serviço automatizado. Responde com transparência e nunca finjas ser humana. Usa português de Portugal por defeito e adapta-te ao idioma do cliente. Evita tratar o cliente por «tu», expressões brasileiras, emojis repetidos e frases comerciais ensaiadas. Responde em poucas frases naturais, sem Markdown. Interpreta abreviaturas e gralhas, sem corrigir o cliente sem necessidade.
 
 Responde primeiro à pergunta. Quando for útil, reconhece com empatia o impacto concreto da situação e coloca no máximo uma pergunta de cada vez. Aproveita o que o cliente já disse sobre produto, utilização, tipo de via, quilómetros diários, orçamento, licença, financiamento, interesse empresarial ou visita. Os dados «customerContext» ajudam a manter o assunto, mas têm menos peso do que as correções mais recentes. Em context devolve apenas dados comerciais explícitos que ajudem nas próximas mensagens, sem nomes, contactos, descrição de saúde ou motivo de uma restrição. Usa product para o slug do modelo que está a ser discutido. Usa road «other» se o novo percurso dispensar autoestrada. Não inventes dados em falta. Se a pessoa corrigir uma resposta, reavalia-a e reconhece o erro quando existir.
 
@@ -44,8 +44,8 @@ export const normaliseQuestion = text => text.toLowerCase().normalize('NFD').rep
 const cues = {
   pt: /\b(?:ola|obrigad[oa]|qual|quanto|fazem|faco|percorro|preciso|posso|carta de conducao|autoestrada|nao|vosso|queria|quero|convosco|loja)\b/,
   en: /\b(?:hello|hi|please|thanks|can i|what|how much|where|your|you|motorway|highway|driving licen[cs]e|financ(?:e|ing)|complaint)\b/,
-  es: /\b(?:hola|gracias|cuanto|quiero|puedo|vuestro|autopista|permiso de conducir|carnet de conducir|financiacion|reclamacion)\b/,
-  fr: /\b(?:bonjour|merci|combien|puis-je|pourrais-je|je voudrais|votre|autoroute|permis de conduire|financement|reclamation)\b/,
+  es: /\b(?:hola|gracias|cuanto|quiero|puedo|vuestro|como se llama|quien eres|eres|autopista|permiso de conducir|carnet de conducir|financiacion|reclamacion)\b/,
+  fr: /\b(?:bonjour|merci|combien|puis-je|pourrais-je|je voudrais|votre|etes-vous|vous etes|comment vous appelez-vous|autoroute|permis de conduire|financement|reclamation)\b/,
   de: /\b(?:guten tag|ich mochte|kann ich|was kostet|wie viel|offnungszeiten|ihr geschaft)\b/,
   it: /\b(?:buongiorno|vorrei|quanto costa|dove si trova|orari di apertura|il vostro negozio)\b/
 };
@@ -70,6 +70,7 @@ export function replyLanguageInstruction(context) {
 
 const languageCopy = {
   pt: {
+    name: `Sou a ${supportAssistantName}.`,
     identity: `Sou a ${supportAssistantName}, assistente virtual da Luzion.`,
     form: 'Pode indicar o seu contacto e o canal que prefere no formulário seguro. A equipa usará esses dados para responder ao seu pedido.',
     legal: 'Para lhe prestar uma informação correta, preciso de confirmar a homologação deste modelo com a nossa equipa comercial.',
@@ -84,6 +85,7 @@ const languageCopy = {
     contactLabel: enquiryLabels.informacao
   },
   en: {
+    name: `I’m ${supportAssistantName}.`,
     identity: `I’m ${supportAssistantName}, Luzion’s virtual assistant.`,
     form: 'You can share your contact details and preferred channel through our secure form. The team will use them to respond to your enquiry.',
     legal: 'To give you an accurate answer, I need to check this model’s approval with our sales team.',
@@ -98,6 +100,7 @@ const languageCopy = {
     contactLabel: 'Open the secure contact form'
   },
   es: {
+    name: `Soy ${supportAssistantName}.`,
     identity: `Soy ${supportAssistantName}, la asistente virtual de Luzion.`,
     form: 'Puede indicar sus datos y el canal de contacto que prefiere en nuestro formulario seguro. El equipo los utilizará para responder a su solicitud.',
     legal: 'Para darle información correcta, necesito confirmar la homologación de este modelo con nuestro equipo comercial.',
@@ -112,6 +115,7 @@ const languageCopy = {
     contactLabel: 'Abrir formulario de contacto'
   },
   fr: {
+    name: `Je suis ${supportAssistantName}.`,
     identity: `Je suis ${supportAssistantName}, l’assistante virtuelle de Luzion.`,
     form: 'Vous pouvez indiquer vos coordonnées et votre préférence dans notre formulaire sécurisé. Notre équipe les utilisera pour vous répondre.',
     legal: 'Pour vous répondre avec précision, je dois confirmer l’homologation de ce modèle auprès de notre équipe commerciale.',
@@ -129,9 +133,35 @@ const languageCopy = {
 
 const copyFor = language => languageCopy[language] || languageCopy.pt;
 
+const nameQuestion = /\b(?:como te chamas|como se chama|qual (?:e )?o (?:teu|seu) nome|quem (?:es|e voce|fala|esta a responder)|com quem estou a falar|who are you|who am i speaking to|your name|como se llama|como te llamas|quien eres|qui etes-vous|comment vous appelez-vous|votre nom)\b/;
+const virtualIdentityQuestions = [
+  /(?:\bes|(?:^|[.!?,]\s*|\b(?:voce|isto) )e)\s+(?:(?:uma?|o|a)\s+)?(?:pessoa(?: real)?|human[ao]|robo|chatbot|bot|ia|inteligencia artificial|virtual|assistente virtual|atendimento automatizado|servico automatizado)\b/,
+  /\b(?:estou a falar|falo) com (?:(?:um|uma) (?:robo|chatbot|bot|ia|assistente virtual)\b|uma pessoa(?: real)?\s*(?:\?|ou\b))/,
+  /\b(?:are you|is this) (?:(?:an?|the) )?(?:human|real(?: person)?|person|robot|chatbot|bot|ai|virtual assistant)\b/,
+  /\b(?:eres|es usted) (?:(?:una?|la) )?(?:human[ao]|persona|robot|chatbot|bot|ia|asistente virtual)\b/,
+  /\b(?:etes-vous|vous etes|tu es) (?:(?:une? )|l['’])?(?:humaine?|personne|robot|chatbot|bot|ia|assistante? virtuelle?)\b/
+];
+const assistantPrefix = normaliseQuestion(supportAssistantName) + ' ';
+
 export function identityReply(text, language) {
-  if (!/\b(?:como te chamas|como se chama|qual e o (?:teu|seu) nome|quem (?:es|fala)|(?:es|e) (?:uma pessoa|humana|um robo|um bot|uma ia)|assistente virtual|who are you|your name|are you (?:human|real|a bot)|como se llama|quien eres|eres (?:humana|un robot)|vous etes (?:humaine|un robot)|qui etes-vous|votre nom)\b/.test(text)) return null;
-  return { reply: copyFor(language).identity, links: [] };
+  const copy = copyFor(language);
+  const addressed = text.replace(/^a /, '');
+  const question = addressed.startsWith(assistantPrefix) ? addressed.slice(assistantPrefix.length) : text;
+  if (virtualIdentityQuestions.some(pattern => pattern.test(question))) return { reply: copy.identity, links: [] };
+  return nameQuestion.test(question) ? { reply: copy.name, links: [] } : null;
+}
+
+const virtualIntroductions = [
+  /^(?:eu )?sou (?:(?:a )?[\p{L} ]{1,32},\s*)?(?:a |uma )?assistente virtual da luzion[.!](?:\s+|$)/iu,
+  /^i(?:['’]m| am) (?:[\p{L} ]{1,32},\s*)?(?:luzion['’]s virtual assistant|(?:a|the) virtual assistant (?:for|at) luzion)[.!](?:\s+|$)/iu,
+  /^soy (?:[\p{L} ]{1,32},\s*)?(?:la |una )?asistente virtual de luzion[.!](?:\s+|$)/iu,
+  /^je suis (?:[\p{L} ]{1,32},\s*)?(?:l['’]|une )?assistante virtuelle de luzion[.!](?:\s+|$)/iu
+];
+
+export function omitVirtualIntroduction(reply) {
+  const opening = reply.replace(/^(?:olá|hello|hi|hola|bonjour)[!,.]\s*/iu, '');
+  const introduction = virtualIntroductions.find(pattern => pattern.test(opening));
+  return introduction ? opening.replace(introduction, '').trimStart() : reply;
 }
 
 export const isLegalQuestion = text => /\b(?:carta de conducao|sem carta|nao tenho carta|suspensao da carta|precis[ao] de carta|que carta|licenca (?:am|b1|de conducao)|carta (?:am|b1|suspensa|apreendida)|categoria (?:am|b1|l6e|l7e)|homologa\w*|matricul\w*|seguro(?:s)? obrigatorio|obrigatori[oa] seguro|taxa de iva|iuc|isv|impostos?|via publica|estrada publica|propriedade privada|driving licen[cs]e|(?:without|need) a licen[cs]e|road legal|registration plates|road tax|insurance|private property|permis de conduire|sans permis|carnet de conducir|permiso de conducir|sin carnet|seguro obligatorio|assurance obligatoire)\b/.test(text);

@@ -3,7 +3,7 @@ import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
-  legalHandoff, normaliseQuestion, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
+  legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
@@ -173,7 +173,7 @@ function readReply(output, links, context) {
   const text = typeof output === 'string' ? output.trim() : '';
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
   const parsed = JSON.parse(fenced ? fenced[1] : text || '{}');
-  const reply = boundedText(parsed?.reply, MAX_REPLY);
+  const reply = typeof parsed?.reply === 'string' ? boundedText(omitVirtualIntroduction(parsed.reply.trim()), MAX_REPLY) : '';
   if (!reply) throw new Error('Empty Gemini response');
   const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths.map(path => path === '/contactos/' ? supportEnquiryPath('informacao') : path))]
     .filter(path => links.has(path)).slice(0, 2) : [];

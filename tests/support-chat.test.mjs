@@ -85,8 +85,9 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
-  assert.match(system.text, /Sou Marta, a assistente virtual da Luzion/);
-  assert.match(system.text, /Responde na primeira pessoa sem repetir a apresentação/);
+  assert.match(system.text, /O teu nome é Marta/);
+  assert.match(system.text, /Responde na primeira pessoa, sem te apresentares por iniciativa própria/);
+  assert.match(system.text, /Menciona que és a assistente virtual da Luzion apenas quando o cliente perguntar diretamente/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
@@ -178,10 +179,43 @@ test('only approved handoffs open the same-origin CRM form behind the public API
   assert.equal(supportLinkHref('//example.com/contactos/', endpoint, origin), null);
 });
 
-test('Marta identifies herself and directs financing and complaints to the secure flow', async () => {
+test('Marta discloses her name alone unless asked whether the service is virtual', async () => {
   const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
-  const identity = await (await post(handler, { message: 'Hello! Are you human?' })).json();
-  assert.match(identity.reply, /I’m Marta, Luzion’s virtual assistant\./);
+  const nameQuestions = [
+    ['Como se chama?', 'Sou a Marta.'],
+    ['Com quem estou a falar?', 'Sou a Marta.'],
+    ['What is your name?', 'I’m Marta.'],
+    ['¿Cómo se llama?', 'Soy Marta.']
+  ];
+  for (const [message, expected] of nameQuestions) {
+    const response = await post(handler, { message });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).reply, expected);
+  }
+  for (const message of ['És humana?', 'A Marta é uma assistente virtual?', 'Estou a falar com uma pessoa?']) {
+    const response = await post(handler, { message });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).reply, 'Sou a Marta, assistente virtual da Luzion.');
+  }
+  const response = await post(handler, { message: 'Hello! Are you human?' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).reply, 'I’m Marta, Luzion’s virtual assistant.');
+});
+
+test('an unsolicited role introduction is omitted without losing the customer answer', async () => {
+  const handler = makeHandler({ fetchImpl: async () => Response.json({
+    candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
+      reply: 'Olá! Sou a Marta, assistente virtual da Luzion. A nossa loja está aberta das 08h às 19h.',
+      paths: []
+    }) }] } }]
+  }) });
+  const response = await post(handler, { message: 'Qual é o horário da loja?' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).reply, 'A nossa loja está aberta das 08h às 19h.');
+});
+
+test('Marta directs financing and complaints to the secure flow', async () => {
+  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
   const finance = await (await post(handler, { message: 'Can I finance the SX-SQ4?' })).json();
   assert.match(finance.reply, /subject to the lender’s assessment/);
   assert.match(finance.reply, /secure form/);
