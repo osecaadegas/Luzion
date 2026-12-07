@@ -5,6 +5,6 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node --test tests/site.test.mjs supabase/functions/luzion-whatsapp/logic.test.mjs",
-    "check": "node --check assets/site/site.js && node --check assets/site/calculator.js && node --check assets/site/logic.mjs && node --check scripts/build.mjs && node --check data/catalogue.mjs && node --check data/site.mjs"
+    "check": "node --check assets/site/site.js && node --check assets/site/support-chat.mjs && node --check scripts/render-support-chat.mjs && node --check assets/site/calculator.js && node --check assets/site/logic.mjs && node --check scripts/build.mjs && node --check data/catalogue.mjs && node --check data/site.mjs"
   }
 }
