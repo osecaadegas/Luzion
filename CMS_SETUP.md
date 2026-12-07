@@ -8,9 +8,11 @@ O servidor Node reutiliza os templates estáticos e renderiza a versão pública
 
 ## Assistente no website
 
-Guarde `GEMINI_API_KEY` no ambiente do servidor CMS. Na Vercel, adicione a chave como variável sensível em Settings → Environment Variables, selecione Production e faça um novo deploy. Use uma chave criada no [Google AI Studio](https://aistudio.google.com/apikey). O website usa `gemini-3.1-flash-lite` por predefinição e tenta `gemini-3.5-flash-lite` se o primeiro modelo tiver uma falha temporária. A variável opcional `GEMINI_CHAT_MODEL` define o primeiro modelo a consultar.
+Na Vercel, o assistente usa `google/gemini-2.5-flash` através do Vercel AI Gateway em produção. A autenticação usa [Vercel OIDC](https://vercel.com/docs/oidc/access-other-services) no servidor. A variável opcional `GEMINI_CHAT_GATEWAY_MODEL` permite escolher outro modelo Gemini disponível no projeto.
 
-A página estática utiliza o endereço público `supportChatEndpoint` de `data/site-config.json`. O CMS utiliza `/api/support-chat` na sua própria origem. O assistente consulta o catálogo publicado a cada pergunta e envia o contexto recente ao Gemini. A conversa fica em memória enquanto a página está aberta. O painel oferece os contactos da equipa quando a API está indisponível.
+Se o Gateway falhar, o assistente pode chamar diretamente a API Gemini através de `GEMINI_API_KEY`. Guarde a chave criada no [Google AI Studio](https://aistudio.google.com/apikey) como variável sensível do ambiente do servidor. `GEMINI_CHAT_MODEL` seleciona o modelo dessa API. Nos ambientes que usam apenas a API direta, o assistente tenta um segundo modelo em caso de falha temporária.
+
+A página estática utiliza o endereço público `supportChatEndpoint` de `data/site-config.json`. O CMS utiliza `/api/support-chat` na sua própria origem. O assistente usa o catálogo publicado e o contexto recente da conversa nas consultas ao Gemini. As respostas iniciais sobre carta perdida ou restrição de condução são tratadas pelo CMS. A conversa fica em memória enquanto a página está aberta.
 
 ## Instalar e validar num ambiente de testes
 

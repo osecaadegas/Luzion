@@ -3,6 +3,7 @@ import { supportAssistantName } from '../data/site.mjs';
 import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const DEFAULT_GATEWAY_MODEL = 'google/gemini-2.5-flash';
 const SECONDARY_MODELS = new Map([
   [DEFAULT_MODEL, 'gemini-3.5-flash-lite'],
   ['gemini-3.6-flash', 'gemini-3.8-flash'],
@@ -19,6 +20,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const LOCAL_LINKS = new Map([
   ['/produtos/', 'Ver catálogo'], ['/contactos/', 'Contactar a Luzion'], ['/assistencia/', 'Assistência técnica']
 ]);
+const LICENCE_QUESTION = 'Perdeu o documento ou ficou impedido de conduzir?';
 
 const instructions = `És a ${supportAssistantName}, assistente virtual de apoio ao cliente da Luzion. Escreve em português de Portugal, com um tom próximo e natural, em até quatro frases curtas e sem Markdown.
 
@@ -59,6 +61,28 @@ function parseConversation(body) {
   return contents;
 }
 
+function licenceReply(contents) {
+  const text = contents.at(-1).parts[0].text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const clarifying = contents.at(-2)?.parts[0].text.endsWith(LICENCE_QUESTION);
+  const restriction = /\b(?:inibi(?:cao|do|da)|proib(?:icao|ido|ida)|impedid[ao]) de conduzir\b|\bcarta(?: de conducao)?(?: foi| esta)? (?:suspensa|apreendida|cassada|retirada)\b|\b(?:suspensao|cassacao|apreensao|retirada) da carta\b/.test(text)
+    || (clarifying && /\b(?:suspensa|cassada|retirada|apreendid[ao]|retid[ao]|inibid[ao]|impedid[ao])\b/.test(text));
+  const lostLicence = /\b(?:perdi|fiquei sem|extraviei|roubaram(?:[ -]me)?) (?:(?:a|minha) ){0,2}carta\b|\bcarta(?: de conducao)?(?: foi)? (?:perdida|roubada|extraviada)\b/.test(text);
+  const lostDocument = clarifying && /\b(?:so|apenas|perdi) (?:perdi )?(?:o |a )?(?:documento|carta fisica)\b/.test(text);
+  if (!restriction && !lostLicence && !lostDocument) return null;
+
+  const category = 'Em Portugal, a AM abrange os quadriciclos ligeiros. A habilitação necessária depende da homologação da versão do Luzion.';
+  if (restriction) return {
+    reply: `Percebo como isto pode complicar as suas deslocações. ${category} Se ficou impedido de conduzir, confirme com o IMT ou com a entidade responsável quais as categorias abrangidas antes de conduzir.`,
+    links: [{ path: '/contactos/', label: 'Confirmar a versão do Luzion' }]
+  };
+
+  const duplicate = 'Se perdeu o documento físico e mantém a habilitação válida, pode pedir uma segunda via e confirmar com o IMT o comprovativo aceite antes de conduzir.';
+  return {
+    reply: `Percebo como ficar sem carta pode complicar as suas deslocações. ${duplicate} ${category}${lostDocument ? '' : ` ${LICENCE_QUESTION}`}`,
+    links: [{ path: '/contactos/', label: 'Confirmar a versão do Luzion' }]
+  };
+}
+
 function publicFacts({ business, categories, publishedProducts, specificationLabels }) {
   const links = new Map(LOCAL_LINKS);
   const products = [];
@@ -86,6 +110,44 @@ function publicFacts({ business, categories, publishedProducts, specificationLab
     usefulPages: Object.fromEntries(LOCAL_LINKS), products } };
 }
 
+function readReply(output, links) {
+  const parsed = JSON.parse(typeof output === 'string' ? output : '{}');
+  const reply = boundedText(parsed?.reply, MAX_REPLY);
+  if (!reply) throw new Error('Empty Gemini response');
+  const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths)].filter(path => links.has(path)).slice(0, 2) : [];
+  return { reply, links: paths.map(path => ({ path, label: links.get(path) })) };
+}
+
+async function checkProviderResponse(response, provider) {
+  if (response.ok) return;
+  const body = await response.json().catch(() => null);
+  const status = body?.error?.status;
+  const message = /^[A-Z_]{1,48}$/.test(status || '') ? status : `${provider} HTTP failure`;
+  throw new Error(message, { cause: response.status });
+}
+
+async function askGateway(token, model, publicData, contents, fetchImpl, signal) {
+  const { facts, links } = publicData;
+  const response = await fetchImpl('https://ai-gateway.vercel.sh/v1/chat/completions', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: 'system', content: `${instructions}\n\n${JSON.stringify(facts)}` },
+        ...contents.map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
+      ],
+      max_tokens: 700,
+      ...(model === DEFAULT_GATEWAY_MODEL && { reasoning_effort: 'none' }),
+      response_format: { type: 'json_schema', json_schema: { name: 'luzion_reply', schema: responseSchema } }
+    }),
+    signal
+  });
+  await checkProviderResponse(response, 'AI Gateway');
+  const choice = (await response.json()).choices?.[0];
+  if (choice?.finish_reason !== 'stop') throw new Error('Incomplete Gemini response');
+  return readReply(choice.message?.content, links);
+}
+
 async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal) {
   const { facts, links } = publicData;
   const thinkingLevel = THINKING_LEVELS.get(model);
@@ -101,24 +163,26 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
     }),
     signal
   });
-  if (!response.ok) {
-    const body = await response.json().catch(() => null);
-    const providerStatus = body?.error?.status;
-    const message = /^[A-Z_]{1,48}$/.test(providerStatus || '') ? providerStatus : 'Gemini HTTP failure';
-    throw new Error(message, { cause: response.status });
-  }
+  await checkProviderResponse(response, 'Gemini');
   const candidate = (await response.json()).candidates?.[0];
   if (candidate?.finishReason !== 'STOP') throw new Error('Incomplete Gemini response');
   const output = candidate.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('');
-  const parsed = JSON.parse(output || '{}');
-  const reply = boundedText(parsed?.reply, MAX_REPLY);
-  if (!reply) throw new Error('Empty Gemini response');
-  const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths)].filter(path => links.has(path)).slice(0, 2) : [];
-  return { reply, links: paths.map(path => ({ path, label: links.get(path) })) };
+  return readReply(output, links);
 }
 
-async function replyWithGemini(apiKey, model, facts, contents, fetchImpl) {
+async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, facts, contents, fetchImpl) {
   const deadline = AbortSignal.timeout(17000);
+  if (gatewayToken) {
+    const firstAttempt = apiKey ? AbortSignal.any([deadline, AbortSignal.timeout(7500)]) : deadline;
+    try {
+      return await askGateway(gatewayToken, gatewayModel, facts, contents, fetchImpl, firstAttempt);
+    } catch (error) {
+      if (!apiKey || deadline.aborted) throw error;
+      console.warn('Support chat Gateway fallback', gatewayModel, Number.isInteger(error.cause) ? error.cause : error.name);
+      return await askGemini(apiKey, model, facts, contents, fetchImpl, deadline);
+    }
+  }
+
   const firstAttempt = AbortSignal.any([deadline, AbortSignal.timeout(11000)]);
   try {
     return await askGemini(apiKey, model, facts, contents, fetchImpl, firstAttempt);
@@ -130,13 +194,17 @@ async function replyWithGemini(apiKey, model, facts, contents, fetchImpl) {
   }
 }
 
-export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, origins, loadSite, allow, send, fetchImpl = fetch }) {
-  const available = Boolean(apiKey?.trim() && /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model));
+export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
+  getGatewayToken = () => '', origins, loadSite, allow, send, fetchImpl = fetch }) {
+  const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
+  const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
   return async (req, res) => {
     const origin = req.headers.origin;
     const allowed = origins.has(origin);
     const headers = { 'Cache-Control': 'no-store', Vary: 'Origin', ...(allowed && { 'Access-Control-Allow-Origin': origin }) };
     const respond = (status, payload, moreHeaders = {}) => send(res, status, JSON.stringify(payload), 'application/json; charset=utf-8', { ...headers, ...moreHeaders });
+    const gatewayToken = validGatewayModel ? getGatewayToken(req) : '';
+    const available = Boolean(directKey || gatewayToken);
     if (req.method === 'GET' && (!origin || allowed)) return respond(200, { available });
     if (!allowed) return respond(403, { message: 'Origem inválida.' });
     if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain; charset=utf-8', {
@@ -163,9 +231,11 @@ export function supportChatHandler({ apiKey, model = DEFAULT_MODEL, origins, loa
     try { contents = parseConversation(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
     catch { contents = null; }
     if (!contents) return respond(400, { message: 'Pergunta ou conversa inválida.' });
+    const licence = licenceReply(contents);
+    if (licence) return respond(200, licence);
     try {
       const facts = publicFacts(await loadSite());
-      return respond(200, await replyWithGemini(apiKey.trim(), model, facts, contents, fetchImpl));
+      return respond(200, await replyWithGemini({ apiKey: directKey, model, gatewayToken, gatewayModel }, facts, contents, fetchImpl));
     } catch (error) {
       if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);
       return respond(error.cause === 429 ? 503 : 502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });

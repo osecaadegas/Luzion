@@ -91,6 +91,9 @@ const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'h
 const supportChat = supportChatHandler({
   apiKey: process.env.GEMINI_API_KEY,
   model: process.env.GEMINI_CHAT_MODEL || undefined,
+  gatewayModel: process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined,
+  getGatewayToken: req => process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production'
+    && typeof req.headers['x-vercel-oidc-token'] === 'string' ? req.headers['x-vercel-oidc-token'] : '',
   origins: supportChatOrigins, loadSite: publicSite, send,
   allow: req => {
     const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;

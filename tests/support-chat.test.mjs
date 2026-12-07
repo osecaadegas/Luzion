@@ -47,7 +47,7 @@ test('only the homepage mounts the chat with the matching static or CMS API', as
   assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
   assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
   assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
-  assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa são enviadas à API Gemini/);
+  assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa podem ser enviadas à API Gemini da Google, diretamente ou através do Vercel AI Gateway/);
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {
@@ -114,6 +114,81 @@ test('a provider response without an answer gives the customer a recoverable err
   const response = await post(handler, { message: 'Podem ajudar?' });
   assert.equal(response.status, 502);
   assert.match((await response.json()).message, /fale com a equipa/);
+});
+
+test('the production gateway sends public facts and scrubbed turns, then validates returned links', async () => {
+  let upstream;
+  const gatewayHeaders = { 'x-vercel-oidc-token': 'oidc-for-test' };
+  const handler = makeHandler({ apiKey: '', getGatewayToken: req => req.headers['x-vercel-oidc-token'],
+    fetchImpl: async (target, options) => {
+      upstream = { target, headers: options.headers, request: JSON.parse(options.body) };
+      return Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        reply: 'A loja abre às 08h.', paths: ['/contactos/', '/admin/', 'https://example.com/']
+      }) } }] });
+    } });
+  assert.deepEqual(await (await request(handler, { headers: gatewayHeaders })).json(), { available: true });
+  const response = await post(handler, {
+    message: 'Quando abrem? O meu email é teste@example.com.',
+    history: [{ role: 'user', text: 'Quero visitar a loja.' }, { role: 'model', text: 'Posso indicar-lhe o horário.' }]
+  }, gatewayHeaders);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    reply: 'A loja abre às 08h.', links: [{ path: '/contactos/', label: 'Contactar a Luzion' }]
+  });
+  assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
+  assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
+  assert.equal(upstream.request.model, 'google/gemini-2.5-flash');
+  assert.equal(upstream.request.reasoning_effort, 'none');
+  assert.deepEqual(upstream.request.response_format.json_schema.schema.required, ['reply', 'paths']);
+  assert.deepEqual(upstream.request.messages.map(message => message.role), ['system', 'user', 'assistant', 'user']);
+  assert.match(upstream.request.messages[0].content, /Mini carro elétrico SX-SQ4/);
+  assert.doesNotMatch(upstream.request.messages[0].content, /CONFIDENCIAL|Rascunho privado|original-fornecedor/);
+  assert.equal(upstream.request.messages.at(-1).content, 'Quando abrem? O meu email é [email].');
+});
+
+test('a gateway failure retries through the direct Gemini API with its own credentials', async () => {
+  const calls = [];
+  const handler = makeHandler({ getGatewayToken: () => 'oidc-for-test', fetchImpl: async (target, options) => {
+    calls.push({ target, headers: options.headers });
+    if (calls.length === 1) return Response.json({ error: { message: 'Gateway unavailable' } }, { status: 503 });
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: JSON.stringify({ reply: 'A loja abre às 08h.', paths: [] }) }
+    ] } }] });
+  } });
+  const response = await post(handler, { message: 'A que horas abre a loja?' });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).reply, 'A loja abre às 08h.');
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[0].target).hostname, 'ai-gateway.vercel.sh');
+  assert.equal(calls[0].headers['x-goog-api-key'], undefined);
+  assert.equal(new URL(calls[1].target).hostname, 'generativelanguage.googleapis.com');
+  assert.equal(calls[1].headers.Authorization, undefined);
+  assert.equal(calls[1].headers['x-goog-api-key'], 'secret-for-test');
+});
+
+test('licence questions clarify the document and a possible restriction without an upstream call', async () => {
+  const handler = makeHandler({
+    loadSite: () => assert.fail('Unexpected catalogue request'), fetchImpl: () => assert.fail('Unexpected provider request')
+  });
+  const message = 'ola perdi a carta preciso de mais alguma cosa para conduzir o vosso carro';
+  const first = await post(handler, { message });
+  assert.equal(first.status, 200);
+  const { reply } = await first.json();
+  assert.match(reply, /complicar as suas deslocações/);
+  assert.match(reply, /segunda via/);
+  assert.match(reply, /AM abrange os quadriciclos ligeiros/);
+  assert.match(reply, /Perdeu o documento ou ficou impedido de conduzir\?$/);
+
+  const history = [{ role: 'user', text: message }, { role: 'model', text: reply }];
+  const lost = await post(handler, { history, message: 'Só a carta física.' });
+  assert.equal(lost.status, 200);
+  assert.match((await lost.json()).reply, /segunda via/);
+
+  const restricted = await post(handler, { history, message: 'Foi apreendida.' });
+  assert.equal(restricted.status, 200);
+  const restriction = (await restricted.json()).reply;
+  assert.match(restriction, /confirme com o IMT.*antes de conduzir/);
+  assert.doesNotMatch(restriction, /segunda via/);
 });
 
 test('production Flash models limit reasoning on the first attempt and fallback', async () => {
