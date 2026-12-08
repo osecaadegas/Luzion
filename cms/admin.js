@@ -2,7 +2,7 @@ import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
-import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime } from './admin.ui.mjs';
+import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,withVat,withoutVat } from './admin.ui.mjs';
 
 const main = document.querySelector('#main');
 const shell = document.querySelector('#admin-shell');
@@ -620,12 +620,13 @@ async function newProduct() {
   if(member && canManage()) await productEditor(null,categories,definitions);
 }
 
-async function dashboard(version = sessionVersion) {
+async function dashboard(version = sessionVersion, detailed = false) {
   if(canViewReports()) {
     const {renderBusinessDashboard}=await import('./admin.dashboard.mjs');
     if(version!==sessionVersion)return;
     return renderBusinessDashboard({
       db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,stage,
+      compact:!detailed,openReports:()=>openArea(areas.get('Desempenho')),
       go:key=>openArea(areas.get(key)),
       openLead:id=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',id)}),
       openOrder:id=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id)}),
@@ -940,15 +941,12 @@ async function productsPage() {
     done(message);await paint();
   }
   function quick(product) {
-    dialogTitle('Preço e stock — '+product.name,'drawer');
-    const form=panel('Edição rápida',dialogContent);
+    dialogTitle('Stock — '+product.name,'drawer');
+    const form=panel('Atualizar stock',dialogContent);
     form.oninput=null;
-    const mode=field(form,'Apresentação do preço',product.price_mode,'text',priceModes);
-    const price=field(form,'Preço (€)',product.price,'number');price.step='.01';price.min='0';
-    const promotion=field(form,'Preço promocional (€)',product.promotional_price,'number');promotion.step='.01';promotion.min='0';
     const quantity=field(form,'Stock físico',product.stock_quantity,'number');quantity.min='0';quantity.step='1';
     submitButton(form,'Guardar',async()=>{
-      await change(product,{price_mode:mode.value,price:number(price),promotional_price:number(promotion),stock_quantity:number(quantity)},'Preço e stock atualizados.');
+      await change(product,{stock_quantity:number(quantity)},'Stock atualizado.');
       dialog.close();
     });
   }
@@ -961,15 +959,8 @@ async function productsPage() {
       element('summary','Mais ações',menu);
       const actions=toolbar(menu);
       button('Duplicar',actions,()=>edit(product,true));
-      button('Preço e stock',actions,()=>quick(product));
+      button('Stock',actions,()=>quick(product));
       button(product.featured?'Retirar destaque':'Destacar',actions,()=>change(product,{featured:!product.featured},'Destaque atualizado.'));
-      const publish=product.status!=='published';
-      button(publish?'Publicar':'Retirar do site',actions,()=>{
-        if(confirm(publish?'Publicar este produto?':'Retirar este produto do site?')) return change(product,{status:publish?'published':'draft'},'Publicação atualizada.');
-      });
-      if(product.status!=='archived') button('Arquivar',actions,()=>{
-        if(confirm('Arquivar este produto?')) return change(product,{status:'archived'},'Produto arquivado.');
-      });
       if(['draft','archived'].includes(product.status)) button('Eliminar produto',actions,async()=>{
         if(!confirm(`Eliminar definitivamente «${product.name}»? Só é possível eliminar produtos sem stock nem histórico comercial ou de publicação.`)) return;
         await query(db.rpc('cms_remove_draft',{p_id:product.id,p_updated_at:product.updated_at}));
@@ -989,7 +980,7 @@ async function productsPage() {
     const checkbox=field(parent,'Selecionar '+product.name,selected.has(product.id),'checkbox');
     checkbox.onchange=()=>{if(checkbox.checked) selected.add(product.id);else selected.delete(product.id);};
   }
-  function card(product,metrics,grid,supplierNames) {
+  function card(product,grid) {
     const block=element('article',null,grid);block.className='stock-card';
     const cover=studioCover(product,product.data.images?.[0]);
     const initial=cover || product.data.images?.[0];
@@ -1007,13 +998,41 @@ async function productsPage() {
     const content=element('div',null,block);content.className='stock-card-body';
     element('small',model.category || 'Categoria indisponível',content);
     element('h2',model.name,content);
-    element('span',status[product.status],content).className='status-tag status-'+product.status;
+    if(!canManage()) element('span',status[product.status],content).className='status-tag status-'+product.status;
     if(product.featured) element('span','Em destaque',content).className='status-tag';
-    const facts=element('dl',null,content);facts.className='analytics-breakdown';
-    for(const [label,value] of [['Preço',model.price],['Fornecedor',supplierNames],['Preço normal',product.price_mode==='promotion' && product.price!=null?euro.format(product.price):null],
-      ['Referência',product.sku || 'Por definir'],['Stock físico',product.stock_quantity ?? 'Por confirmar'],['Disponibilidade',product.availability],
-      ['Vistas (30 dias)',metrics?.views],['Contactos (30 dias)',metrics?.leads]]) {
-      if(value!=null) {element('dt',label,facts);element('dd',value,facts);}
+    element('strong',priceLabel(product),content).className='catalog-price';
+    if(canManage()) {
+      const edits=element('div',null,content);edits.className='catalog-quick-edits';
+      const state=field(edits,'Estado',product.status,'text',status);
+      state.onchange=async()=>{
+        const next=state.value;
+        if(next==='archived' && !confirm('Arquivar este produto?')) {state.value=product.status;return;}
+        try {state.disabled=true;await change(product,{status:next},'Estado do produto atualizado.');}
+        catch(error) {state.value=product.status;announce(error.message,'error');}
+        finally {state.disabled=false;}
+      };
+      const priceForm=element('form',null,edits);priceForm.className='catalog-price-form';
+      const mode=field(priceForm,'Mostrar preço como',product.price_mode,'text',priceModes);
+      const current=product.price==null?'':product.vat_included===false?product.price:withoutVat(product.price);
+      const amount=field(priceForm,'Preço sem IVA (€)',current,'number');amount.min='0';amount.step='.01';
+      const currentPromotion=product.promotional_price==null?'':product.vat_included===false?product.promotional_price:withoutVat(product.promotional_price);
+      const promotion=field(priceForm,'Promoção sem IVA (€)',currentPromotion,'number');promotion.min='0';promotion.step='.01';
+      const showPromotion=()=>{promotion.parentElement.hidden=mode.value!=='promotion';};
+      mode.onchange=showPromotion;showPromotion();
+      submitButton(priceForm,'Guardar preço',async()=>{
+        const value=number(amount);
+        if(['fixed','from','promotion'].includes(mode.value) && value==null) throw new Error('Introduza um preço para este modo.');
+        const sale=number(promotion);
+        if(mode.value==='promotion' && sale==null) throw new Error('Introduza o preço promocional.');
+        const priceUnchanged=value===(current===''?null:Number(current)) && sale===(currentPromotion===''?null:Number(currentPromotion));
+        await change(product,{price_mode:mode.value,price:priceUnchanged?product.price:value==null?null:withVat(value),
+          promotional_price:priceUnchanged?product.promotional_price:sale==null?null:withVat(sale),
+          vat_included:priceUnchanged?product.vat_included ?? null:value==null && sale==null?null:true},'Preço atualizado.');
+      });
+    }
+    const facts=element('dl',null,content);facts.className='analytics-breakdown catalog-secondary';
+    for(const [label,value] of [['Referência',product.sku || 'Por definir'],['Stock',product.stock_quantity ?? 'Por confirmar']]) {
+      element('dt',label,facts);element('dd',value,facts);
     }
     pick(product,content);
     itemActions(product,element('div',null,content));
@@ -1027,20 +1046,16 @@ async function productsPage() {
       if(request!==version || !body.isConnected) return;
       if(productFilters.page>0 && !items.length) {productFilters.page--;return paint();}
       const ids=items.map(item=>item.id);
-      const [stats,relations]=canManage() && items.length?await Promise.all([
-        db.rpc('cms_catalogue_metrics',{p_products:ids}),
-        db.from('cms_supplier_models').select('product_id,cms_partners(name)').in('product_id',ids).eq('active',true)
-      ]):[{data:null},{data:[]}];
+      const relations=canManage() && view==='table' && items.length?
+        await db.from('cms_supplier_models').select('product_id,cms_partners(name)').in('product_id',ids).eq('active',true):{data:[]};
       if(request!==version || !body.isConnected) return;
-      const metrics=new Map((stats.data?.products || []).map(item=>[item.id,item]));
       const suppliersByProduct=Map.groupBy(relations.data || [],item=>item.product_id);
       const supplierName=id=>[...new Set((suppliersByProduct.get(id) || []).map(item=>item.cms_partners?.name).filter(Boolean))].join(', ');
       notice.textContent=total===1?'1 produto encontrado':total+' produtos encontrados';
       body.replaceChildren();
       if(view==='cards') {
         const grid=element('div',null,body);grid.className='stock-grid';
-        if(canManage()) addCard(grid,'Adicionar produto',()=>edit(null));
-        for(const product of items) card(product,metrics.get(product.id),grid,supplierName(product.id));
+        for(const product of items) card(product,grid);
       } else {
         const table=makeTable(['Produto','Categoria',...(canManage()?['Fornecedor']:[]),'Preço','Publicação','Stock','Ações'],body,
           canManage()?'products-staff':'products-read');
@@ -1236,6 +1251,25 @@ async function productEditor(source,categories,definitions,duplicate) {
   name.onchange=()=>{if(!slug.value) slug.value=slugify(name.value);};
   const category=field(general,'Categoria',initial.category_id || '','text',{'':'Selecionar categoria',...Object.fromEntries(categories.map(c=>[c.id,c.name+(c.parent_id?' · '+(categories.find(p=>p.id===c.parent_id)?.name || ''):'')]))});
   category.required=true;
+  if(canManage()) button('Adicionar categoria',general,()=>{
+    dialogTitle('Nova categoria');
+    const categoryForm=element('form',null,dialogContent);
+    const categoryName=field(categoryForm,'Nome da categoria');categoryName.required=true;
+    const parent=field(categoryForm,'Categoria superior','','text',{'':'Nenhuma',...Object.fromEntries(categories.map(item=>[item.id,item.name]))});
+    const categoryStatus=field(categoryForm,'Estado','draft','text',{draft:'Rascunho',published:'Publicado'});
+    submitButton(categoryForm,'Guardar categoria',async()=>{
+      const address=validatedSlug(slugify(text(categoryName)));
+      const created=await query(db.from('cms_categories').insert({id:(parent.value?parent.value+'-':'')+address,
+        slug:address,name:text(categoryName),parent_id:parent.value || null,status:categoryStatus.value}).select().single());
+      categories.push(created);
+      const option=element('option',created.name+(created.parent_id?' · '+(categories.find(item=>item.id===created.parent_id)?.name || ''):''),category);
+      option.value=created.id;
+      category.value=created.id;
+      category.dispatchEvent(new Event('change',{bubbles:true}));
+      dialog.close();markDirty();announce('Categoria criada. A ficha do produto continua em edição.');
+    });
+    categoryName.focus();
+  }).className='quiet add-category-inline';
   const model=field(general,'Modelo',initial.model);
   const sku=field(general,'Referência interna',duplicate?'':initial.sku);
   const brand=field(general,'Marca',data.brand);
@@ -2210,29 +2244,31 @@ async function initialize() {
   preference('luzion-traffic-admin-v1','true');
   history.replaceState(null,'','/admin/');
   const groups = [
-    ['overview','Visão geral',[
-      ['Visão geral',dashboard,'dashboard','Dashboard'],
-      ...(canViewReports()?[['Analytics',commerce.intelligence,'chart']]:[]),
-      ...(canManage()?[['Tráfego do site',trafficPage,'globe'],['Analytics comercial',analyticsPage,'chart']]:[])]],
-    ['trade','Gestão comercial',[
+    ['overview','Início',[['Visão geral',dashboard,'dashboard','Visão geral']]],
+    ['catalog','Catálogo',[
       ...(canManage() || ['editor','commercial'].includes(member.role)?[['Produtos',productsPage,'box']]:[]),
-      ...(canManage()?[['Categorias',categoriesPage,'layers']]:[]),
-      ...(canViewLeads()?[['Contactos comerciais',enquiriesPage,'users','Clientes e leads']]:[]),
-      ...(canManage()?[['Vendas',commerce.sales,'receipt'],['Campanhas',commerce.campaigns,'chart'],['Financiamento',()=>partnersPage('finance'),'receipt']]:[]),
+      ...(canManage()?[['Categorias',categoriesPage,'layers'],['Especificações',specificationsPage,'sliders'],['Inventário',commerce.inventory,'layers']]:[])]],
+    ['leads','Leads',[
+      ...(canViewLeads()?[['Contactos comerciais',enquiriesPage,'users','Contactos']]:[]),
+      ...(canManage()?[['Vendas',commerce.sales,'receipt'],['Financiamento',()=>partnersPage('finance'),'receipt']]:[])]],
+    ['affiliates','Afiliados',[
       ...(canManage() || ['affiliate_manager','finance_manager'].includes(member.role)?
-        [['Referências e parceiros',referrals.dashboard,'link','Afiliados e parceiros']]:[])
-    ]],
+        [['Referências e parceiros',referrals.dashboard,'link','Parceiros e referências']]:[]),
+      ...(canManage()?[['Campanhas',commerce.campaigns,'chart']]:[])]],
+    ['analytics','Análises',[
+      ...(canViewReports()?[['Desempenho',()=>dashboard(sessionVersion,true),'dashboard','Desempenho geral']]:[]),
+      ...(canViewReports()?[['Analytics',commerce.intelligence,'chart','Relatórios']]:[]),
+      ...(canManage()?[['Tráfego do site',trafficPage,'globe'],['Analytics comercial',analyticsPage,'chart']]:[])]],
     ['operations','Operações',canManage()?[
-      ['Fornecedores',procurement.suppliers,'truck'],['Configurações de fornecedores',procurement.options,'sliders','Configurações de veículos'],
-      ['Encomendas',procurement.orders,'receipt'],['Inventário',commerce.inventory,'layers'],['Peças',procurement.parts,'box','Peças e acessórios'],
-      ['Gestão de compras',procurement.overview,'chart'],['Especificações',specificationsPage,'sliders']
+      ['Fornecedores',procurement.suppliers,'truck'],['Encomendas',procurement.orders,'receipt'],
+      ['Peças',procurement.parts,'box','Peças e acessórios'],['Gestão de compras',procurement.overview,'chart']
     ]:[]],
-    ['administration','Administração',[
+    ['settings','Definições',[
+      ...(canManage()?[['Definições',settingsPage,'sliders','Geral'],['Configurações de fornecedores',procurement.options,'sliders','Veículos']]:[]),
       ...(canEditContent()?[['Páginas',pagesPage,'globe','Website e conteúdos'],['Multimédia',mediaPage,'file']]:[]),
       ...(canViewReports()?[['Integrações',integrationsPage,'link']]:[]),
       ...(['super','admin'].includes(member.role)?[['Utilizadores',usersPage,'users','Utilizadores e permissões']]:[]),
-      ...(member.role==='super'?[['Histórico de alterações',auditPage,'file']]:[]),
-      ...(canManage()?[['Definições',settingsPage,'sliders']]:[])]]
+      ...(member.role==='super'?[['Histórico de alterações',auditPage,'file']]:[])]]
   ];
   notifications.hidden=!canViewLeads();
   quickCreate.hidden=!quickActions().length;

@@ -74,8 +74,8 @@ function performance(parent,items,from,until,ui) {
 
 export async function renderBusinessDashboard(ui) {
   const {db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,
-    stage,go,openLead,openOrder,openDue}=ui;
-  heading('Visão geral','Vendas, carteira comercial e operações de hoje.');
+    stage,go,openLead,openOrder,openDue,compact=false,openReports}=ui;
+  heading(compact?'Visão geral':'Desempenho geral',compact?'O essencial do negócio e os próximos passos.':'Vendas, carteira comercial e operações de hoje.');
   const dates=analyticsPeriod(30);
   const saved=readPreference('dashboard') || {};
   const filters=panel('Filtrar atividade');filters.className='dashboard-filters';filters.oninput=null;
@@ -102,6 +102,7 @@ export async function renderBusinessDashboard(ui) {
   if(available.some(result=>result.status==='rejected'))element('p','Alguns filtros estão indisponíveis.',filters).className='section-note';
   const note=element('p','Os valores de stock, contactos ativos e encomendas pendentes refletem o estado atual. O fornecedor é apurado pelos modelos ligados ao catálogo.',main);
   note.className='section-note';
+  filters.hidden=compact;note.hidden=compact;
   const output=element('div',null,main);
   let request=0;
   const section=(parent,title)=>{
@@ -121,13 +122,14 @@ export async function renderBusinessDashboard(ui) {
   }
   async function load() {
     const version=++request;
-    const selection={from:from.value,until:until.value,category:category.value,channel:channel.value,
-      supplier:supplier?.value || '',affiliate:affiliate?.value || ''};
+    const selection=compact?{from:dates.start,until:dates.end,category:'',channel:'',supplier:'',affiliate:''}:
+      {from:from.value,until:until.value,category:category.value,channel:channel.value,
+        supplier:supplier?.value || '',affiliate:affiliate?.value || ''};
     if(!selection.from || !selection.until || selection.until<selection.from || selection.until>dates.end ||
       (Date.parse(selection.until)-Date.parse(selection.from))/86400000>365) {
       output.replaceChildren();element('p','Selecione um período válido de até 366 dias.',output).setAttribute('role','alert');return;
     }
-    writePreference('dashboard',selection);
+    if(!compact)writePreference('dashboard',selection);
     output.replaceChildren();output.setAttribute('aria-busy','true');skeleton(output);
     try {
       const [data,alerts]=await Promise.all([
@@ -144,11 +146,18 @@ export async function renderBusinessDashboard(ui) {
         if(context)element('small',context,metric);
       };
       card('Receita total',money(data.gross),'Com IVA');
+      card('Unidades vendidas',count(data.units));
+      card('Contactos ativos',selection.channel==='__direct__'?'Indisponível':count(data.activeLeads),'Estado atual');
+      if(compact) {
+        if(canManage())card('Encomendas pendentes',count(data.pendingOrders),'Inclui compras em trânsito');
+        const actions=element('div',null,output);actions.className='actions dashboard-shortcuts';
+        if(canManage())button('Abrir catálogo',actions,()=>go('Produtos'),true);
+        button('Ver análises',actions,openReports);
+        return;
+      }
       card('Receita sem IVA',money(data.net));
       card('Lucro bruto',money(data.profit));
-      card('Unidades vendidas',count(data.units));
       card('Vendas por liquidar',count(data.pendingSales));
-      card('Contactos ativos',channel.value==='__direct__'?'Indisponível':count(data.activeLeads),'Estado atual');
       card('Conversão de contactos',data.newLeads?percent.format(data.converted/data.newLeads):'Indisponível','Contactos e vendas no período');
       if(canManage()) {
         card('Stock disponível',count(data.stock),'Unidades com stock registado');
