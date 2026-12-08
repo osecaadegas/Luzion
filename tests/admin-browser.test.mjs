@@ -50,9 +50,6 @@ function authFixture() {
           return this;
         },
         order(){return this;},not(){return this;},lte(){return this;},
-        update(values){if(table==='cms_products'){window.updatedPrice=values;Object.assign(product,values);}return this;},
-        insert(values){if(table==='cms_categories'){const created={...values,data:{},navigation:true,homepage:false,display_order:0};items.cms_categories.push(created);records=[created];}return this;},
-        single(){single=true;return this;},
         limit(){return this;},range(){return this;},in(){return this;},
         ilike(key,value){if(Array.isArray(records))records=records.filter(record=>String(record[key]).toLowerCase().includes(value.slice(1,-1).toLowerCase()));return this;},
         maybeSingle(){single=true;return this;},
@@ -98,10 +95,7 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
       browser.on('error',error=>{clearTimeout(timer);reject(error);});
       browser.once('exit',code=>{clearTimeout(timer);reject(new Error('O Chromium terminou: '+code+' '+diagnostics));});
     });
-    const targets=await (await fetch(origin+'/json/list')).json();
-    const page=targets.find(target=>target.type==='page' && target.url==='about:blank') ||
-      targets.find(target=>target.type==='page');
-    assert.ok(page,'Chromium did not expose a page target');
+    const [page]=await (await fetch(origin+'/json/list')).json();
     socket=new WebSocket(page.webSocketDebuggerUrl);
     await once(socket,'open');
     let sequence=0;
@@ -138,8 +132,7 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     const url='http://127.0.0.1:'+server.address().port+'/admin/login/';
     assert.match(await (await fetch(url)).text(),/id="auth-content"/);
     const navigation=await send('Page.navigate',{url});
-    // Edge can report an aborted first navigation while its about:blank target is closing.
-    assert.ok(!navigation.errorText || navigation.errorText==='net::ERR_ABORTED',navigation.errorText);
+    assert.equal(navigation.errorText,undefined);
     await waitFor('Boolean(document.querySelector("#auth-content input[type=password]"))');
     assert.equal(await run('document.querySelector("#admin-shell").hidden'),true);
     await click('#auth-content button.quiet');
@@ -168,34 +161,6 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     assert.equal(await run('document.querySelector("#auth-screen").hidden'),true);
     assert.equal(await run('document.querySelector("#navigation button[aria-current=page]").dataset.area'),'Visão geral');
-    await click('[data-area=Produtos]');
-    await waitFor('Boolean(document.querySelector("#main .card-menu"))');
-    await click('#main .card-menu summary');
-    await run('[...document.querySelectorAll("#main .card-menu button")].find(button=>button.textContent==="Stock").click()');
-    await waitFor('document.querySelector("#admin-dialog").open');
-    await value('#admin-dialog input[type=number]','4');
-    await click('#admin-dialog button[type=submit]');
-    await waitFor('!document.querySelector("#admin-dialog").open');
-    assert.equal(await run('window.updatedPrice.stock_quantity'),4);
-    await value('#main .catalog-price-form input[type=number]','1100');
-    await click('#main .catalog-price-form button[type=submit]');
-    await waitFor('window.updatedPrice.price===1353');
-    assert.equal(await run('window.updatedPrice.vat_included'),true);
-    assert.ok(await run('document.querySelector("#feedback").textContent.includes("Preço atualizado")'));
-    await run(`(()=>{const state=document.querySelector('#main .catalog-quick-edits select');state.value='published';
-      state.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-    await waitFor('window.updatedPrice.status==="published"');
-    await click('#main .stock-card .table-actions button.primary');
-    await waitFor('Boolean(document.querySelector(".add-category-inline"))');
-    await value('#main .product-form input','Produto em edição');
-    await click('.add-category-inline');
-    await waitFor('document.querySelector("#admin-dialog").open');
-    await value('#admin-dialog input','Nova família');
-    await click('#admin-dialog button[type=submit]');
-    await waitFor('!document.querySelector("#admin-dialog").open');
-    assert.equal(await run('document.querySelector("#main .product-form input").value'),'Produto em edição');
-    assert.equal(await run('document.querySelector("#main .product-form select").value'),'nova-familia');
-    await run('window.confirm=()=>true');
     await click('#sidebar-toggle');
     assert.equal(await run('document.documentElement.dataset.sidebar'),'collapsed');
     await click('#theme-toggle');
@@ -210,12 +175,6 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await viewport(320,780);
     await waitFor('getComputedStyle(document.querySelector("#navigation-toggle")).display!=="none"');
     assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
-    await click('#navigation-toggle');
-    await waitFor('document.querySelector("#navigation-drawer").open');
-    await click('[data-area=Produtos]');
-    await waitFor('Boolean(document.querySelector(".catalog-price-form"))');
-    assert.ok(await run('document.documentElement.scrollWidth <= innerWidth'));
-    assert.ok(await run('Boolean(document.querySelector("#main .stock-card .table-actions button.primary"))'));
     await click('#navigation-toggle');
     await waitFor('document.querySelector("#navigation-drawer").open');
     await click('[data-area=Encomendas]');

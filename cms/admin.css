@@ -153,23 +153,6 @@ pre { max-width: 44rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .create-card { display: grid; place-content: center; align-content: center; min-height: 12rem; text-align: center; color: var(--blue); background: transparent; border: 2px dashed #7ca6c8; }
 .create-card span { font-size: 2.2rem; line-height: 1.15; place-self: center; }
 .stock-card [draggable=true] { cursor: grab; }
-.catalog-price {font-size:1.15rem;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.catalog-quick-edits {display:grid;gap:.55rem;margin-top:.35rem;padding:.75rem;border-radius:.65rem;background:var(--paper)}
-.catalog-quick-edits label {margin:0;font-size:.79rem;color:var(--muted)}
-.catalog-quick-edits :is(input,select) {max-width:none;min-height:2.4rem;margin-top:.16rem;color:var(--ink)}
-.catalog-price-form {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.5rem;align-items:end;margin:0;padding:0;border:0;background:transparent}
-.catalog-price-form label:first-child {grid-column:1 / -1}
-.catalog-price-form button {grid-column:1 / -1;min-height:2.35rem}
-.catalog-secondary {padding-top:.6rem;border-top:1px solid var(--line);font-size:.82rem;color:var(--muted)}
-.add-category-inline {justify-self:start;margin:-.35rem 0 .45rem}
-.editor-field-grid .add-category-inline {grid-column:1 / -1}
-.stock-card-body {gap:.55rem;padding:1rem}
-.stock-card-body h2 {font-size:1.06rem;text-wrap:balance}
-@media(max-width:620px) {
-  .product-form .editor-actions {position:sticky;bottom:0;z-index:2;margin-inline:-.85rem;padding:.65rem .85rem calc(.65rem + env(safe-area-inset-bottom));box-shadow:0 -8px 24px #112c4514}
-  .product-form .editor-actions .save-state {width:auto;flex:1 1 100%;font-size:.77rem}
-  .product-form .editor-actions .primary {flex:1 1 auto}
-}
 .image-editor-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap: .65rem; }
 .image-editor-grid figure img { width: 100%; height: auto; aspect-ratio: 4 / 3; }
 .media-picker-item { display: flex; flex-direction: column; align-items: center; min-width: 0; }

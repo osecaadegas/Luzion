@@ -50,17 +50,3 @@ export function writePreference(key,value) {
 export const lisbonDate=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',dateStyle:'medium'});
 export const lisbonDateTime=new Intl.DateTimeFormat('pt-PT',{timeZone:'Europe/Lisbon',dateStyle:'medium',timeStyle:'short'});
 export const formatDay=value=>value?lisbonDate.format(new Date(value.length===10?value+'T12:00:00Z':value)):'—';
-
-export const VAT_RATE=23;
-const cents=value=>Math.round((Number(value)+Number.EPSILON)*100);
-const vatCents=net=>Math.round(cents(net)*VAT_RATE/100);
-export const vatAmount=net=>net==null?null:vatCents(net)/100;
-export const withVat=net=>net==null?null:(cents(net)+vatCents(net))/100;
-export const withoutVat=gross=>gross==null?null:Math.round(cents(gross)*100/(100+VAT_RATE))/100;
-function advertisedPrice(product) {
-  if(!['fixed','from','promotion'].includes(product?.price_mode))return null;
-  const amount=product.price_mode==='promotion'?product.promotional_price:product.price;
-  return amount==null?null:Number(amount);
-}
-export const productNetPrice=product=>product?.vat_included===false?advertisedPrice(product):withoutVat(advertisedPrice(product));
-export const productGrossPrice=product=>product?.vat_included===false?withVat(advertisedPrice(product)):advertisedPrice(product);
