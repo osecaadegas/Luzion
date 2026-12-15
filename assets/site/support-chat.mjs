@@ -21,7 +21,9 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   const send = form.querySelector('button');
   const endpoint = root.dataset.supportChat;
   const assistantName = root.querySelector('#support-chat-title').textContent;
+  const sessionId = globalThis.crypto?.randomUUID?.();
   const history = [];
+  let pendingTurn;
   let context;
   let available = false;
   let checking = false;
@@ -36,7 +38,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   }
 
   function actionLink(path, label) {
-    const href = supportLinkHref(path, endpoint, window.location.href);
+    const href = supportLinkHref(path, endpoint, window.location.href, root.dataset.supportWhatsapp);
     if (!href || typeof label !== 'string') return null;
     const link = document.createElement('a');
     link.href = href;
@@ -99,24 +101,28 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     intro.hidden = true;
     const pending = addMessage('user', text);
     input.value = '';
+    const turnId = sessionId && (pendingTurn?.message === text ? pendingTurn.id : crypto.randomUUID());
+    if (turnId) pendingTurn = { id: turnId, message: text };
     status.textContent = 'A preparar a resposta…';
     scrollToLatest();
     try {
       const response = await fetch(endpoint, {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history, context }), signal: AbortSignal.timeout(22000)
+        body: JSON.stringify(sessionId ? { message: text, sessionId, turnId } : { message: text, history, context }),
+        signal: AbortSignal.timeout(22000)
       });
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
       if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
       const delay = remainingReplyDelay(answer.reply, performance.now() - startedAt);
+      pendingTurn = null;
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
       const followLatest = isNearLatest();
       status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
       if (answer.context && typeof answer.context === 'object' && !Array.isArray(answer.context)) context = answer.context;
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
-      if (history.length > 6) history.splice(0, history.length - 6);
+      if (history.length > 12) history.splice(0, history.length - 12);
       if (followLatest) scrollToLatest();
     } catch (error) {
       const followLatest = isNearLatest();
@@ -135,10 +141,13 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   }
 
   launcher.addEventListener('click', () => {
-    dialog.showModal();
+    dialog.show();
     void checkAvailability();
   });
   close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape') dialog.close();
+  });
   dialog.addEventListener('close', () => launcher.focus({ preventScroll: true }));
   form.addEventListener('submit', event => {
     event.preventDefault();

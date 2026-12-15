@@ -99,7 +99,7 @@ const assistant = createSupportAssistant({
   loadSite: () => loadSite(db)
 });
 const supportChat = supportChatHandler({
-  assistant, origins: supportChatOrigins, send,
+  assistant, service, origins: supportChatOrigins, send,
   allow: req => {
     const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
     const ip = typeof address === 'string' ? address.split(',')[0].trim() : 'unknown';
@@ -114,6 +114,10 @@ const whatsapp = whatsappWebhook({
     appSecret: process.env.WHATSAPP_APP_SECRET,
     accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
     phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+    testDriveFlowId: process.env.WHATSAPP_TEST_DRIVE_FLOW_ID,
+    commercialPhone: process.env.WHATSAPP_COMMERCIAL_PHONE,
+    commercialTemplateName: process.env.WHATSAPP_COMMERCIAL_TEMPLATE_NAME,
+    commercialTemplateLanguage: process.env.WHATSAPP_COMMERCIAL_TEMPLATE_LANGUAGE || 'pt_PT',
     graphVersion: process.env.WHATSAPP_GRAPH_VERSION || undefined
   }
 });

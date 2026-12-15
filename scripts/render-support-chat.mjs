@@ -2,8 +2,8 @@ import { supportAssistantName } from '../data/site.mjs';
 
 const chatIcon = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.1-4.3A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11.5h8M8 14.5h5"/></svg>';
 
-export function renderSupportChat(endpoint, escape) {
-  return `<div class="support-chat" data-support-chat="${escape(endpoint)}" hidden>
+export function renderSupportChat(endpoint, escape, whatsapp) {
+  return `<div class="support-chat" data-support-chat="${escape(endpoint)}" data-support-whatsapp="${escape(whatsapp || '')}" hidden>
     <button class="support-chat__launcher" type="button" data-chat-open aria-haspopup="dialog" aria-controls="support-chat-dialog">${chatIcon}<span>Apoio ao cliente</span></button>
     <dialog class="support-chat__dialog" id="support-chat-dialog" aria-labelledby="support-chat-title">
       <header class="support-chat__header">
@@ -22,5 +22,5 @@ export function renderSupportChat(endpoint, escape) {
         <button type="submit">Enviar</button>
       </form>
     </dialog>
-  </div><script type="module" src="/assets/site/support-chat.mjs?v=5"></script>`;
+  </div><script type="module" src="/assets/site/support-chat.mjs?v=7"></script>`;
 }

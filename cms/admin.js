@@ -51,6 +51,7 @@ const priceModes = {request:'Sob consulta',fixed:'Preço fixo',from:'Desde',prom
 const roles = {super:'Super administrador',admin:'Administrador',manager:'Gestor',commercial:'Colaborador comercial',editor:'Editor de conteúdo',analyst:'Analista',
   affiliate_manager:'Gestor de parceiros',finance_manager:'Gestor financeiro'};
 const canManage = () => ['super','admin','manager'].includes(member?.role);
+const canReviewWhatsAppContacts = () => ['super','admin'].includes(member?.role);
 const canViewReports = () => canManage() || member?.role==='analyst';
 const canViewLeads = () => canManage() || member?.role==='commercial';
 const canEditContent = () => canManage() || member?.role==='editor';
@@ -1785,7 +1786,7 @@ function downloadCsv(filename,headers,rows) {
 async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   heading('Contactos comerciais');
   const commands=toolbar();
-  button('Adicionar contacto',commands,commerce.manualLead,true);
+  button('Novo contacto',commands,commerce.manualLead,true);
   const controls=element('div',null,main);controls.className='list-controls';
   const search=field(controls,'Pesquisar contactos','','search');
   search.placeholder='Nome, email, empresa ou telefone';
@@ -1872,24 +1873,30 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
     }
   }
   async function edit(id) {
-    const [item,users,activity,campaigns,attribution]=await Promise.all([
+    const [item,users,activity,campaigns,attribution,whatsapp]=await Promise.all([
       query(db.from('cms_enquiries').select().eq('id',id).single()),
       canManage()?list('cms_users','user_id'):[],
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
       canManage()?query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500)):[],
-      db.rpc('cms_lead_referral',{p_id:id})
+      db.rpc('cms_lead_referral',{p_id:id}),
+      db.rpc('cms_whatsapp_conversation_status',{p_enquiry:id})
     ]);
     heading(item.name);
-    const whatsappNumber=String(item.phone || '').replace(/^\+/,'');
-    if(item.source==='whatsapp' && /^\d{7,15}$/.test(whatsappNumber)) {
+    const whatsappNumber=whatsapp.data?.phone || (item.source==='whatsapp' ? String(item.phone || '').replace(/^\+/,'') : '');
+    if(/^\d{7,15}$/.test(whatsappNumber)) {
       const actions=toolbar();
       const link=element('a','Abrir conversa no WhatsApp ↗',actions);
       link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
-      if(item.details?.whatsapp_assistant===true) button('Retomar assistente',actions,async()=>{
-        if(!confirm('Reativar as respostas automáticas para futuras mensagens deste contacto?')) return;
-        await query(db.rpc('cms_resume_whatsapp_assistant',{p_enquiry:item.id}));
-        done('O assistente voltará a responder às próximas mensagens.');
-      });
+      if(whatsapp.data) {
+        const {paused,followUp}=whatsapp.data;
+        element('span',paused?'Conversa assumida pela equipa':followUp?'Acompanhamento pedido · Marta ativa':'Marta ativa',actions);
+        button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
+          if(!requireClean()) return;
+          await query(db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
+          done(paused?'A Marta volta a responder às próximas mensagens.':'A equipa ficou responsável pelas próximas mensagens.');
+          await edit(id);
+        });
+      }
     }
     if(canManage()) button('Registar venda deste contacto',toolbar(),async()=>{
       if(!requireClean()) return;
@@ -2015,6 +2022,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
     downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento'],
       entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up]));
   });
+  if(canReviewWhatsAppContacts()) button('Pré-visualizar contactos do WhatsApp',commands,()=>whatsappContactRecoveryPreview());
   search.oninput=()=>{version++;clearTimeout(timer);timer=setTimeout(paint,220);};
   for(const control of [filter,display,due,refCode,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{
     clearTimeout(timer);
@@ -2022,6 +2030,45 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
     void paint();
   };
   void paint();
+  async function whatsappContactRecoveryPreview() {
+    dialogTitle('Contactos recebidos pelo WhatsApp','whatsapp-recovery');
+    const result=element('p','A analisar o histórico guardado da Marta…',dialogContent);
+    const body=element('div',null,dialogContent);
+    async function refresh() {
+      body.replaceChildren();result.textContent='A analisar o histórico guardado da Marta…';
+      try {
+        const preview=await query(db.rpc('cms_whatsapp_contact_recovery_preview'));
+        const counts=preview.counts || {new:0,existing:0,ambiguous:0};
+        result.textContent=`${counts.new} novos · ${counts.existing} já existentes · ${counts.ambiguous} ambíguos. A pré-visualização não altera contactos.`;
+        const items=Array.isArray(preview.contacts)?preview.contacts:[];
+        if(!items.length) {element('p','Ainda não existem conversas guardadas para recuperar.',body);return;}
+        const table=makeTable(['Classificação','Nome','Email','Telefone','Fichas encontradas'],body,'whatsapp-recovery');
+        for(const item of items.slice(0,200)) {
+          const label={novo:'Novo contacto',existente:'Já existe',ambiguo:'Rever manualmente'}[item.classification] || 'Por classificar';
+          const tr=row(table,[label,item.name || 'Nome por indicar',item.email || '—',item.phone,
+            item.classification==='ambiguo'?`${item.matches?.length || item.enquiryIds?.length || 0} fichas`:'—']);
+          tr.cells[0].querySelector('span')?.classList.add(item.classification==='ambiguo'?'status-warning':'status-tag');
+          for(const match of Array.isArray(item.matches)?item.matches:[]) {
+            const action=button('Abrir ficha: '+(match.name || match.id.slice(0,8)),element('td',null,tr),()=>{
+              dialog.close();return openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',match.id)});
+            });
+            action.className='quiet';
+          }
+        }
+        if(items.length>200)element('p',`A pré-visualização mostra 200 de ${items.length} conversas.`,body);
+        if(counts.new>0) button(`Importar ${counts.new} contactos novos`,body,async()=>{
+          if(!confirm(`Importar ${counts.new} contactos sem ficha correspondente? As fichas existentes e os casos ambíguos serão preservados.`))return;
+          const imported=await query(db.rpc('cms_import_whatsapp_contacts'));
+          announce(`${imported.imported || 0} contactos importados; ${imported.ambiguous || 0} números ficaram para revisão.`);
+          await refresh();
+          await paint();
+        },true);
+      } catch(error) {
+        result.textContent=error.message || 'Não foi possível preparar a pré-visualização.';
+      }
+    }
+    await refresh();
+  }
 }
 async function leadProposal(lead,products,back) {
   heading('Criar proposta comercial',lead.name);

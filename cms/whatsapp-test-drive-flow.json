@@ -1,0 +1,41 @@
+{
+  "version": "7.3",
+  "screens": [
+    {
+      "id": "TEST_DRIVE",
+      "title": "Agendar test drive",
+      "terminal": true,
+      "success": true,
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          { "type": "TextHeading", "text": "Experimente a Luzion" },
+          { "type": "TextBody", "text": "Indique as suas preferências. A data só fica marcada depois da confirmação da equipa." },
+          {
+            "type": "Form",
+            "name": "test_drive",
+            "children": [
+              { "type": "TextInput", "name": "name", "label": "Nome", "required": true },
+              { "type": "TextInput", "name": "product", "label": "Modelo pretendido", "required": true },
+              { "type": "DatePicker", "name": "date", "label": "Data pretendida", "required": true },
+              { "type": "Dropdown", "name": "period", "label": "Horário preferido", "required": true,
+                "data-source": [
+                  { "id": "manha", "title": "Manhã" },
+                  { "id": "tarde", "title": "Tarde" },
+                  { "id": "sem_preferencia", "title": "Sem preferência" }
+                ]
+              },
+              { "type": "TextArea", "name": "note", "label": "Nota (opcional)", "required": false },
+              { "type": "Footer", "label": "Enviar pedido", "on-click-action": {
+                "name": "complete", "payload": {
+                  "name": "${form.name}", "product": "${form.product}", "date": "${form.date}",
+                  "period": "${form.period}", "note": "${form.note}"
+                }
+              } }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

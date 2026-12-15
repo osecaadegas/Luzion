@@ -5,16 +5,20 @@ import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
 import { createSupportAssistant, supportChatHandler } from '../cms/support-chat.mjs';
 import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
+import { campaignReference, currentCampaignReference } from '../cms/support-chat-knowledge.mjs';
+import { commercialFollowUp } from '../cms/support-chat-commercial.mjs';
+import { classifyCommercialConsent, recentConversation, sendCommercialReferralNotification, whatsappReplyDelay } from '../cms/whatsapp.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
 const site = {
-  business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
+  business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832',
+    whatsapp: '351924698832', chatbotWhatsapp: '351932559621', email: 'contacto@example.com' },
   categories: [{ id: 'urban', name: 'Mobilidade Urbana' }],
   publishedProducts: [
     { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', model: 'SX-SQ4', name: 'Mini carro elétrico SX-SQ4',
-      price: { mode: 'from', amount: 7995, vatIncluded: true }, specs: { range: 'Até 100 km na versão anunciada' }, specLabels: { range: 'Autonomia' },
+      price: { mode: 'from', amount: 7995, vatIncluded: true }, specs: { range: 'Até 80 ou 110 km (ficha antiga)' }, specLabels: { range: 'Autonomia' },
       margin: 999, privateNote: 'CONFIDENCIAL', images: [{ src: '/original-fornecedor.jpg' }] },
     { status: 'draft', slug: 'oculto', name: 'Rascunho privado' }
   ]
@@ -37,6 +41,44 @@ async function request(handler, { method = 'GET', headers = {}, body } = {}) {
 
 const post = (handler, body, headers = {}) => request(handler, {
   method: 'POST', headers: { origin, 'content-type': 'application/json', ...headers }, body
+});
+
+const geminiResponse = (reply, context, paths = []) => Response.json({
+  candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ reply, context, paths }) }] } }]
+});
+
+test('common AM questions reach Gemini with recent conversation and no unsolicited links', async () => {
+  const requests = [];
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
+    verifyOfficial: async () => { throw new Error('ordinary sales question'); }, fetchImpl: async (_, options) => {
+      requests.push(JSON.parse(options.body));
+      return geminiResponse('Pode tratar da AM numa escola de condução. É para si? Já escolheu o carro?', {}, ['/produtos/xiangyuan-sx-sq4/']);
+    } });
+  for (const channel of ['web','whatsapp']) {
+    const result = await assistant.answer({headers:{}}, { message: 'E onde tiro essa licença?',
+      history:[{role:'user',text:'Tenho 16 anos e quero um carro.'},{role:'model',text:'Já pode tirar a carta AM.'}] }, channel);
+    assert.deepEqual(result.links, []);
+    assert.equal(result.handoff, undefined);
+    assert.equal(result.reply, 'Pode tratar da AM numa escola de condução. É para si?');
+  }
+  for(const payload of requests) {
+    assert.equal(payload.generationConfig.temperature,0.6);
+    assert.deepEqual(payload.contents.map(turn=>turn.role),['user','model','user']);
+    assert.match(payload.systemInstruction.parts[0].text,/Uma pergunta|uma única pergunta/);
+    assert.match(payload.systemInstruction.parts[0].text,/escola perto de si/);
+  }
+});
+
+test('WhatsApp pacing and history keep short incoming messages before the same reply', () => {
+  assert.equal(whatsappReplyDelay('Resposta curta', 0), 3140);
+  assert.equal(whatsappReplyDelay('x'.repeat(500), 0), 5000);
+  assert.equal(whatsappReplyDelay('Resposta curta', 1000), 2140);
+  assert.equal(whatsappReplyDelay('Resposta curta', 5000), 0);
+  assert.deepEqual(recentConversation([
+    {direction:'inbound',body:'E o seguro?'},{direction:'outbound',body:'Pode escolher uma vantagem.'},
+    {direction:'inbound',body:'É para o meu filho.'},{direction:'inbound',body:'Tenho uma dúvida sobre a reserva.'}
+  ]),{history:[{role:'user',text:'Tenho uma dúvida sobre a reserva.\nÉ para o meu filho.'},
+    {role:'model',text:'Pode escolher uma vantagem.'}],pending:'E o seguro?'});
 });
 
 test('only the homepage mounts the chat with the matching static or CMS API', async () => {
@@ -64,32 +106,103 @@ test('reply pacing scales with visible characters and reuses time already spent 
   assert.equal(remainingReplyDelay('a'.repeat(100), 2_500), 0);
 });
 
-test('WhatsApp uses Marta’s public answers and routes buying intent to the same conversation', async () => {
-  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
-    verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') });
-  const reply = (message, extra) => assistant.answer({ headers: {} }, { message, ...extra }, 'whatsapp');
+test('qualification requires concrete intent and location, with parental support when needed', () => {
+  const minor = {minor:true,locality:'Braga'};
+  assert.equal(commercialFollowUp('como funciona o financiamento?', {}, {...minor}, []),null);
+  const wantsFinance = {...minor};
+  assert.equal(commercialFollowUp('quero financiamento',{},wantsFinance,['sou de braga']),null);
+  assert.equal(wantsFinance.commercialIntent,'finance');
+  assert.equal(commercialFollowUp('a minha mae pode participar',wantsFinance,{...wantsFinance,parentParticipating:true},[]),'financiamento');
+  assert.equal(commercialFollowUp('os meus pais nao querem avancar',wantsFinance,{...wantsFinance,parentParticipating:true},[]),null);
+  assert.equal(commercialFollowUp('quero falar com uma pessoa',{}, {}, []),'informacao');
+  assert.equal(commercialFollowUp('posso falar com os meus pais?',{}, {}, []),null);
+});
 
-  assert.equal((await reply('Como se chama?')).reply, 'Sou a Marta.');
-  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s virtual assistant/);
-  const price = await reply('Quanto custa o SX-SQ4?');
-  assert.match(price.reply, /7995,00\s€ com IVA incluído/);
-  assert.equal(price.handoff, undefined);
-  const enquiry = await reply('Gostava de marcar um test drive.', { context: price.context });
-  assert.deepEqual(enquiry.handoff, { type: 'test-drive', product: 'xiangyuan-sx-sq4' });
-  assert.match(enquiry.reply, /Pode continuar por aqui/);
-  assert.deepEqual(enquiry.links, []);
-  assert.equal((await reply('Quero comprar o SX-SQ4.')).handoff.type, 'proposta');
-  assert.equal((await reply('Humano')).handoff.type, 'informacao');
+test('asking about obtaining AM does not turn a missing licence into an existing one', async () => {
+  const handler=makeHandler({fetchImpl:async()=>geminiResponse('Pode tratar da AM numa escola de condução.',{licence:'am'})});
+  const first=await (await post(handler,{message:'Ainda não tenho carta. Posso tirar a AM?'})).json();
+  assert.equal(first.context.licence,'none');
+  const followUp=await (await post(handler,{message:'Onde tiro a licença?',context:first.context})).json();
+  assert.equal(followUp.context.licence,'none');
+  const correction=await (await post(handler,{message:'Já tenho carta AM.',context:first.context})).json();
+  assert.equal(correction.context.licence,'am');
+});
 
-  const trip = 'Faço 300 km por dia em autoestrada. Que carro recomenda?';
-  const first = await reply(trip);
-  const followUp = { history: [{ role: 'user', text: trip }, { role: 'model', text: first.reply }], context: first.context };
-  const wa = await reply('E a scooter?', followUp);
-  const web = await (await post(makeHandler({ verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') }),
-    { message: 'E a scooter?', ...followUp })).json();
-  assert.deepEqual(web, wa);
-  assert.match(wa.reply, /não tem um veículo adequado para 300 km/);
-  assert.deepEqual(wa.links, []);
+test('campaign and general microcar questions are grounded without pulling in the three-wheel catalogue', async () => {
+  let facts;
+  const assistant = createSupportAssistant({ apiKey:'secret-for-test', loadSite:async()=>({...site,publishedProducts:[
+    ...site.publishedProducts,{status:'published',slug:'luzion-tres-rodas',name:'Microcarro de três rodas'}]}),
+    fetchImpl: async (_,options)=>{
+      facts=JSON.parse(JSON.parse(options.body).systemInstruction.parts[1].text);
+      return geminiResponse('A reserva é de 2.000 €, com entrega prevista para março. Qual a vantagem que prefere?',{},['/produtos/luzion-tres-rodas/']);
+    } });
+  const result = await assistant.answer({headers:{}},{message:'Como funciona a reserva de Natal do microcarro?'},'whatsapp');
+  assert.equal(facts.commercialProduct.basePriceEur,7995);
+  assert.deepEqual(facts.campaignReference,currentCampaignReference());
+  assert.equal(facts.products.some(product=>product.path.includes('tres-rodas')),false);
+  assert.deepEqual(result.links,[]);
+  assert.equal(result.handoff,undefined);
+});
+
+test('WhatsApp referral consent accepts clear yes/no, keeps ambiguity pending and resumes other questions', () => {
+  assert.equal(classifyCommercialConsent('Sim, pode pedir.'), 'yes');
+  assert.equal(classifyCommercialConsent('Não, obrigado.'), 'no');
+  assert.equal(classifyCommercialConsent('Ok'), 'ambiguous');
+  assert.equal(classifyCommercialConsent('Qual é a autonomia?'), 'topic');
+});
+
+test('commercial WhatsApp referral uses a fake provider, records failures and deduplicates retries', async () => {
+  const notifications = new Map();
+  let sends = 0;
+  const service = { async rpc(name, args) {
+    if (name === 'luzion_whatsapp_claim_commercial_notification') {
+      const current = notifications.get(args.p_inbound);
+      if (current) return { data: current.status };
+      notifications.set(args.p_inbound, { status: 'sending' });
+      return { data: 'claimed' };
+    }
+    if (name === 'luzion_whatsapp_capture_handoff') return { data: 'crm-test-id' };
+    if (name === 'luzion_whatsapp_complete_commercial_notification') {
+      const current = notifications.get(args.p_inbound);
+      current.status = args.p_status;
+      current.errorCode = args.p_error_code;
+      return { data: true };
+    }
+    assert.fail(`Unexpected RPC ${name}`);
+  } };
+  const settings = { commercialPhone: '351900000000', commercialTemplateName: 'novo_lead_comercial', commercialTemplateLanguage: 'pt_PT' };
+  const referral = { interest: 'microcarros elétricos de 4 rodas', model: null };
+  const sendTemplate = async (phone, template) => {
+    sends += 1;
+    assert.equal(phone, settings.commercialPhone);
+    assert.deepEqual(template.parameters.slice(2, 4), [referral.interest, 'Não indicado pelo cliente']);
+    return 'wamid-test';
+  };
+  const first = await sendCommercialReferralNotification({ service, settings, sendTemplate, inboundId: 'inbound-accepted',
+    phone: '351911111111', name: 'Cliente de teste', referral });
+  const retry = await sendCommercialReferralNotification({ service, settings, sendTemplate, inboundId: 'inbound-accepted',
+    phone: '351911111111', name: 'Cliente de teste', referral });
+  assert.equal(first.sent, true);
+  assert.equal(retry.sent, true);
+  assert.equal(sends, 1);
+  assert.equal(notifications.get('inbound-accepted').status, 'sent');
+
+  const failed = await sendCommercialReferralNotification({ service, settings, sendTemplate: async () => { throw new Error('test only'); },
+    inboundId: 'inbound-failed', phone: '351911111111', name: 'Cliente de teste', referral });
+  assert.equal(failed.sent, false);
+  assert.equal(notifications.get('inbound-failed').status, 'failed');
+  assert.equal(notifications.get('inbound-failed').errorCode, 'provider_delivery_failed');
+});
+
+test('Marta offers the configured WhatsApp when a visitor asks to continue there', async () => {
+  const handler=makeHandler({fetchImpl:()=>assert.fail('The channel request must not depend on AI wording')});
+  const response=await post(handler,{message:'Posso falar contigo através do WhatsApp? Seria mais fácil.'});
+  assert.equal(response.status,200);
+  const answer=await response.json();
+  assert.match(answer.reply,/Pode continuar comigo pelo WhatsApp/);
+  assert.deepEqual(answer.links,[{path:'https://wa.me/351932559621',label:'Abrir WhatsApp da Luzion'}]);
+  assert.equal(supportLinkHref(answer.links[0].path,'/api/support-chat',origin,'351932559621'),answer.links[0].path);
+  assert.equal(supportLinkHref('https://wa.me/351999999999','/api/support-chat',origin,'351932559621'),null);
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {
@@ -107,9 +220,9 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
-  assert.deepEqual(await response.json(), {
-    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Mini carro elétrico SX-SQ4' }]
-  });
+  const answer=await response.json();
+  assert.equal(answer.reply,'O preço anunciado é desde 7.995 €.');
+  assert.deepEqual(answer.links,[]);
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
@@ -118,20 +231,91 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(system.text, /Menciona que és a assistente virtual da Luzion apenas quando o cliente perguntar diretamente/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
-  assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
+  assert.match(system.text, /estiver apenas a desabafar/);
+  assert.match(system.text, /condições comerciais atuais comunicadas pela Luzion/);
+  assert.match(system.text, /Só recomenda um veículo quando a versão vendida se adequar/);
   assert.match(system.text, /Se nenhum veículo servir, diz claramente que a Luzion não tem uma opção adequada e deixa paths vazio/);
-  assert.match(system.text, /usa apenas factos confirmados em officialFacts/);
-  assert.match(system.text, /Nunca assumas que uma pessoa pode conduzir depois de ter ficado sem carta/);
-  assert.match(system.text, /Nunca solicites contactos, documentos, dados bancários/);
+  assert.match(system.text, /factos oficiais verificados/);
+  assert.match(system.text, /Nunca assumas que uma pessoa pode conduzir depois de ficar impedida de conduzir/);
+  assert.match(system.text, /Nunca solicites documentos, dados bancários/);
+  assert.match(system.text, /As notas serviceGuidance descrevem processos gerais/);
   const facts = JSON.parse(catalogue.text);
+  assert.deepEqual(facts.campaignReference, currentCampaignReference());
+  assert.match(campaignReference.benefits, /primeiro ano de seguro automóvel/);
+  assert.match(campaignReference.reservation, /2\.000 €/);
+  assert.match(campaignReference.models, /não stock atual/);
+  assert.deepEqual(facts.serviceGuidance.map(item => item.topic), [
+    'Visitas e test drives', 'Entregas', 'Carregamento sem garagem', 'Inscrição antecipada na carta AM', 'Assistência e peças'
+  ]);
+  assert.doesNotMatch(JSON.stringify({ products: facts.products, serviceGuidance: facts.serviceGuidance }),
+    /1[.,]402[.,]70|1[.,]690|2[.,]000|Trata|A COMPLETAR|A DEFINIR NO CONTRATO/);
   assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
   assert.equal(facts.products[0].vatIncluded, true);
   assert.match(facts.products[0].customerPrice, /^Desde 7995,00\s*€$/);
-  assert.match(catalogue.text, /Até 100 km na versão anunciada/);
-  assert.match(catalogue.text, /Até 80 ou 130 km/);
+  assert.match(catalogue.text, /Até 100 km, conforme a configuração Luzion/);
+  assert.match(catalogue.text, /Até 100 km/);
+  assert.doesNotMatch(catalogue.text, /110 km/);
   assert.doesNotMatch(catalogue.text, /CONFIDENCIAL|Rascunho privado|original-fornecedor|margin/);
   assert.deepEqual(upstream.request.contents.map(turn => turn.role), ['user', 'model', 'user']);
   assert.equal(upstream.request.contents.at(-1).parts[0].text, 'Que preço tem? Escreva para [email] ou ligue [número].');
+});
+
+test('Marta only presents the AMD mower version confirmed as available', async () => {
+  let upstream;
+  const mower = {
+    status: 'published', categoryId: 'garden', slug: 'corta-relvas-amd', model: 'R80 / R100 / R120',
+    name: 'Corta-relvas telecomandados AMD', shortDescription: 'Série AMD em três larguras de corte.',
+    description: 'AMD-R80, AMD-R100 e AMD-R120.', availability: null,
+    specs: { cuttingWidth: '800 / 1000 / 1200 mm, conforme o modelo', cuttingHeight: '20–200 mm' },
+    specLabels: { cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte' },
+    variants: [
+      { name: 'AMD-R80', specs: { cuttingWidth: '800 mm' } },
+      { name: 'AMD-R100', specs: { cuttingWidth: '1000 mm' } },
+      { name: 'AMD-R120', specs: { cuttingWidth: '1200 mm' } }
+    ], price: { mode: 'quote' }
+  };
+  const handler = makeHandler({ loadSite: async () => ({ ...site,
+    categories: [...site.categories, { id: 'garden', name: 'Jardinagem e Manutenção' }],
+    publishedProducts: [...site.publishedProducts.filter(product => product.status === 'published'), mower]
+  }), fetchImpl: async (_target, options) => {
+    upstream = JSON.parse(options.body);
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+      { text: JSON.stringify({ reply: 'Só temos disponível a versão de 1,20 m.', paths: [] }) }
+    ] } }] });
+  } });
+  const response = await post(handler, { message: 'Que versões do corta-mato têm disponíveis?' });
+  assert.equal(response.status, 200);
+  const facts = JSON.parse(upstream.systemInstruction.parts[1].text);
+  const mowerFacts = facts.products.find(product => product.path === '/produtos/corta-relvas-amd/');
+  assert.equal(mowerFacts.model, 'AMD-R120');
+  assert.match(mowerFacts.availability, /Só está disponível a versão AMD-R120/);
+  assert.deepEqual(mowerFacts.availableVariants, ['AMD-R120 — largura de corte de 1,20 m']);
+  assert.deepEqual(mowerFacts.unavailableVariants, ['AMD-R80 — 0,80 m (indisponível)', 'AMD-R100 — 1,00 m (indisponível)']);
+  assert.deepEqual(mowerFacts.specifications.find(([label]) => label === 'Largura de corte'), ['Largura de corte', '1.200 mm (1,20 m)']);
+  assert.doesNotMatch(JSON.stringify(mowerFacts), /800 mm|1000 mm|R80 \/ R100 \/ R120/);
+
+});
+
+test('seasonal campaign reference expires instead of advertising stale conditions', () => {
+  assert.equal(currentCampaignReference(new Date('2026-12-14T12:00:00Z')), null);
+  assert.match(currentCampaignReference(new Date('2026-12-15T12:00:00Z')).period, /15\/01\/2027/);
+  assert.equal(currentCampaignReference(new Date('2027-01-16T12:00:00Z')), null);
+});
+
+test('WhatsApp receives the same reviewed service guidance', async () => {
+  let upstream;
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
+    verifyOfficial: async () => null, fetchImpl: async (_target, options) => {
+      upstream = JSON.parse(options.body);
+      return Response.json({ candidates: [{ finishReason: 'STOP', content: { parts: [
+        { text: JSON.stringify({ reply: 'A equipa confirma as opções de carregamento compatíveis com o modelo.', paths: [] }) }
+      ] } }] });
+    } });
+  const response = await assistant.answer({ headers: {} }, { message: 'Como funciona o carregamento sem garagem?' }, 'whatsapp');
+  assert.match(response.reply, /A equipa confirma/);
+  const facts = JSON.parse(upstream.systemInstruction.parts[1].text);
+  assert.equal(facts.serviceGuidance.find(item => item.topic === 'Carregamento sem garagem')?.guidance.includes('catálogo publicado'), true);
+  assert.match(upstream.systemInstruction.parts[0].text, /Canal WhatsApp/);
 });
 
 test('availability, CORS, payload limits and the rate guard work before contacting Gemini', async () => {
@@ -178,9 +362,9 @@ test('the production gateway sends public facts and scrubbed turns, then validat
     history: [{ role: 'user', text: 'Quero visitar a loja.' }, { role: 'model', text: 'Posso indicar-lhe o horário.' }]
   }, gatewayHeaders);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    reply: 'A loja abre às 08h.', links: [{ path: supportEnquiryPath('informacao'), label: 'Abrir formulário de contacto' }]
-  });
+  const answer=await response.json();
+  assert.equal(answer.reply,'A loja abre às 08h.');
+  assert.deepEqual(answer.links,[]);
   assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
   assert.equal(upstream.request.model, 'google/gemini-2.5-flash');
@@ -242,15 +426,12 @@ test('an unsolicited role introduction is omitted without losing the customer an
   assert.equal((await response.json()).reply, 'A nossa loja está aberta das 08h às 19h.');
 });
 
-test('Marta directs financing and complaints to the secure flow', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
-  const finance = await (await post(handler, { message: 'Can I finance the SX-SQ4?' })).json();
-  assert.match(finance.reply, /subject to the lender’s assessment/);
-  assert.match(finance.reply, /secure form/);
-  assert.equal(finance.links[0].path, supportEnquiryPath('financiamento', 'xiangyuan-sx-sq4'));
-  const support = await (await post(handler, { message: 'Quero apresentar uma reclamação sobre uma avaria.' })).json();
-  assert.match(support.reply, /Lamento o transtorno/);
-  assert.equal(support.links[0].path, supportEnquiryPath('assistencia'));
+test('website supplies the secure contact form only at an actionable step', async () => {
+  const handler=makeHandler({fetchImpl:async()=>geminiResponse('Posso ajudar com as condições. Em que zona está?')});
+  const finance=await (await post(handler,{message:'Como funciona o financiamento?'})).json();
+  assert.deepEqual(finance.links,[]);
+  const human=await (await post(handler,{message:'Quero falar com uma pessoa sobre financiamento.'})).json();
+  assert.equal(human.links[0].path,supportEnquiryPath('informacao'));
 });
 
 test('ordinary replies use the current language even when the catalogue and previous turns are Portuguese', async () => {
@@ -295,42 +476,15 @@ test('quoted pricing uses live published VAT flags and only bounded commercial p
   assert.doesNotMatch(JSON.stringify(payloads[1].customerContext), /private|912345678|oculto/);
 });
 
-test('a specific retail or business price is quoted directly from the current product', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request'), loadSite: async () => ({ ...site, publishedProducts: [
-    { ...site.publishedProducts[0], price: { mode: 'from', amount: 1000, vatIncluded: false } }
-  ] }) });
-  const retail = await (await post(handler, { message: 'Quanto custa o SX-SQ4?' })).json();
-  assert.match(retail.reply, /desde 1230,00\s*€ com IVA incluído/);
-  assert.doesNotMatch(retail.reply, /sem IVA/);
-  const business = await (await post(handler, { message: 'Qual é o preço sem IVA do SX-SQ4 para uma empresa?' })).json();
-  assert.match(business.reply, /1230,00\s*€ com IVA incluído/);
-  assert.match(business.reply, /1000,00\s*€ sem IVA/);
-  assert.equal(business.links[0].path, '/produtos/xiangyuan-sx-sq4/');
-});
-
-test('a catalogue outage offers human help without quoting a stale price or requesting personal data in chat', async () => {
-  const handler = makeHandler({ loadSite: async () => { throw new Error('Database unavailable'); }, fetchImpl: () => assert.fail('Unexpected provider request') });
-  const response = await post(handler, { message: 'Quanto custa o SX-SQ4?' });
-  assert.equal(response.status, 200);
-  const answer = await response.json();
-  assert.match(answer.reply, /não consigo confirmar o catálogo atualizado/);
-  assert.doesNotMatch(answer.reply, /€|envie o seu email/i);
-  assert.equal(answer.links[0].path, supportEnquiryPath('informacao'));
-});
-
-test('road and licensing guidance fails closed when official evidence is unavailable', async () => {
-  const lookups = [];
-  const handler = makeHandler({ verifyOfficial: async key => { lookups.push(key); return null; },
-    fetchImpl: () => assert.fail('Unexpected provider request') });
-  const motorway = await (await post(handler, { message: 'I drive 300 km a day on the motorway. Can I use one of your cars?' })).json();
-  assert.match(motorway.reply, /Luzion does not have a suitable vehicle for 300 km a day on the motorway/);
-  assert.doesNotMatch(motorway.reply, /Article 72|50 km\/h/);
-  for (const message of ['Preciso de carta para o SX-SQ4?', 'Não tenho carta. O que posso conduzir?']) {
-    const licence = await (await post(handler, { message })).json();
-    assert.match(licence.reply, /preciso de confirmar a homologação/);
-    assert.equal(licence.links[0].path, supportEnquiryPath('informacao'));
-  }
-  assert.deepEqual(lookups, ['motorway', 'licence', 'licence']);
+test('a catalogue outage keeps the general commercial facts available to Gemini', async () => {
+  let facts;
+  const handler=makeHandler({loadSite:async()=>{throw new Error('Database unavailable');},fetchImpl:async(_,options)=>{
+    facts=JSON.parse(JSON.parse(options.body).systemInstruction.parts[1].text);
+    return geminiResponse('O preço de referência começa nos 7.995 €.');
+  }});
+  assert.equal((await post(handler,{message:'Quanto custa o carro?'})).status,200);
+  assert.equal(facts.commercialProduct.basePriceEur,7995);
+  assert.deepEqual(facts.products,[]);
 });
 
 test('the official lookup rejects a challenge page and verifies both road rules against the official consolidated mirror', async () => {
