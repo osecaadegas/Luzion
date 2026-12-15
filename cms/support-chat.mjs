@@ -7,7 +7,7 @@ import { contextSchema, conversationLanguage, identityReply,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 import { commercialProduct, currentCampaignReference, serviceGuidance, supportProductAvailability } from './support-chat-knowledge.mjs';
-import { commercialConversation, commercialFollowUp, explicitHumanRequest, statedLicence, wantsTestDrive } from './support-chat-commercial.mjs';
+import { commercialConversation, commercialFallback, commercialFollowUp, explicitHumanRequest, statedLicence, statedLocality, statedPayment, wantsTestDrive } from './support-chat-commercial.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const DEFAULT_GATEWAY_MODEL = 'google/gemini-2.5-flash';
@@ -43,19 +43,30 @@ export function redact(text) {
     .replace(/(?<![\p{L}\p{N}])\+?\d(?:[ .()-]?\d){8,14}(?!\d)/gu, '[número]');
 }
 
-function parseConversation(body) {
-  const { message, history = [] } = body || {};
-  if (typeof message !== 'string' || !message.trim() || message.length > MAX_QUESTION ||
-      !Array.isArray(history) || history.length > MAX_HISTORY_TURNS || history.length % 2 !== 0) return null;
-  const contents = [];
-  for (const [index, turn] of history.entries()) {
-    const role = index % 2 === 0 ? 'user' : 'model';
-    if (turn?.role !== role || typeof turn.text !== 'string' || !turn.text.trim() ||
-        turn.text.length > (role === 'user' ? MAX_QUESTION : MAX_REPLY)) return null;
-    contents.push({ role, parts: [{ text: redact(turn.text.trim()) }] });
+export function cleanConversationHistory(history) {
+  const turns = [];
+  if (!Array.isArray(history)) return turns;
+  for (const turn of history.slice(-MAX_HISTORY_TURNS * 3)) {
+    if (turn?.role !== 'user' && turn?.role !== 'model') continue;
+    const limit = turn.role === 'user' ? MAX_QUESTION : MAX_REPLY;
+    const text = redact(boundedText(turn.text, limit)).trim().slice(0, limit);
+    if (!text) continue;
+    const last = turns.at(-1);
+    if (last?.role === turn.role) {
+      if (last.text !== text) last.text = boundedText(last.text + '\n' + text, limit);
+    } else if (last || turn.role === 'user') {
+      turns.push({ role: turn.role, text });
+    }
   }
-  contents.push({ role: 'user', parts: [{ text: redact(message.trim()) }] });
-  return contents;
+  if (turns.at(-1)?.role === 'user') turns.pop();
+  return turns.slice(-MAX_HISTORY_TURNS);
+}
+
+function parseConversation(body) {
+  const { message, history } = body || {};
+  if (typeof message !== 'string' || !message.trim() || message.length > MAX_QUESTION) return null;
+  return [...cleanConversationHistory(history).map(({ role, text }) => ({ role, parts: [{ text }] })),
+    { role: 'user', parts: [{ text: redact(message.trim()).slice(0, MAX_QUESTION) }] }];
 }
 
 function motorwayRequirement(text) {
@@ -178,12 +189,21 @@ function publicFacts({ business, categories, publishedProducts, specificationLab
 function readReply(output, links, context, products) {
   const text = typeof output === 'string' ? output.trim() : '';
   const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
-  const parsed = JSON.parse(fenced ? fenced[1] : text || '{}');
-  const reply = typeof parsed?.reply === 'string'
-    ? boundedText(omitVirtualIntroduction(parsed.reply.trim()).replace(/https?:\/\/[^\s)<>]+/gi, '')
+  let parsed;
+  try {
+    parsed = JSON.parse(fenced ? fenced[1] : text || '{}');
+  } catch {
+    throw new ChatProviderError('invalid_reply_json');
+  }
+  const copy = typeof parsed?.reply === 'string' ? omitVirtualIntroduction(parsed.reply.trim()) : '';
+  const informal = context.language === 'pt' ? copy
+    .replace(/^(?:compreendo o seu entusiasmo|fico feliz em saber do seu interesse|tive um problema ao preparar a resposta)[.!?]+\s*/iu, '')
+    .replace(/qual [ée] a sua zona, por favor\?/giu, 'De onde és?') : copy;
+  const reply = informal
+    ? boundedText(informal.replace(/https?:\/\/[^\s)<>]+/gi, '')
       .split(/(?<=[.!?])\s+/u).filter((sentence, index, sentences) =>
         !sentence.endsWith('?') || !sentences.slice(0, index).some(previous => previous.endsWith('?'))).join(' ').trim(), MAX_REPLY) : '';
-  if (!reply) throw new Error('Empty Gemini response');
+  if (!reply) throw new ChatProviderError('empty_reply');
   const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths.map(path => path === '/contactos/' ? supportEnquiryPath('informacao') : path))]
     .filter(path => links.has(path)).slice(0, 2) : [];
   const productPaths = new Set(products.map(product => product.path));
@@ -209,15 +229,38 @@ function asksForWhatsApp(text) {
     && /\b(?:falar|contactar|conversar|escrever|mensagem|continuar|passar|atraves|pelo|numero|telemovel|link)\b/.test(text);
 }
 
-const providerTurns = contents => contents.map(({ role, parts }) => ({ role,
-  parts: role === 'model' ? [{ text: JSON.stringify({ reply: parts[0].text, paths: [] }) }] : parts }));
+class ChatProviderError extends Error {
+  constructor(stage, { httpStatus, code, finishReason } = {}) {
+    super(stage, { cause: httpStatus });
+    this.stage = stage;
+    this.code = code;
+    this.finishReason = finishReason;
+  }
+}
 
-async function checkProviderResponse(response, provider) {
+export function chatErrorDetails(error) {
+  const safeCode = value => typeof value === 'string' && /^[A-Z0-9_]{2,48}$/.test(value) ? value : undefined;
+  const providerError = error instanceof ChatProviderError;
+  return {
+    stage: providerError ? error.stage : error?.name === 'TimeoutError' ? 'timeout' : 'transport_or_application',
+    httpStatus: providerError ? error.cause : undefined,
+    code: safeCode(error?.code),
+    finishReason: providerError ? safeCode(error.finishReason) : undefined
+  };
+}
+
+async function checkProviderResponse(response) {
   if (response.ok) return;
   const body = await response.json().catch(() => null);
-  const status = body?.error?.status;
-  const message = /^[A-Z_]{1,48}$/.test(status || '') ? status : `${provider} HTTP failure`;
-  throw new Error(message, { cause: response.status });
+  throw new ChatProviderError('provider_http', { httpStatus: response.status, code: body?.error?.status });
+}
+
+async function parseProviderResponse(response) {
+  try {
+    return await response.json();
+  } catch {
+    throw new ChatProviderError('invalid_response_body');
+  }
 }
 
 async function askGateway(token, model, publicData, contents, fetchImpl, signal) {
@@ -228,7 +271,7 @@ async function askGateway(token, model, publicData, contents, fetchImpl, signal)
       model,
       messages: [
         { role: 'system', content: `${instructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}` },
-        ...providerTurns(contents).map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
+        ...contents.map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
       ],
       max_tokens: 700, temperature: 0.6,
       ...(model === DEFAULT_GATEWAY_MODEL && { reasoning_effort: 'none' }),
@@ -236,9 +279,11 @@ async function askGateway(token, model, publicData, contents, fetchImpl, signal)
     }),
     signal
   });
-  await checkProviderResponse(response, 'AI Gateway');
-  const choice = (await response.json()).choices?.[0];
-  if (choice?.finish_reason !== 'stop') throw new Error('Incomplete Gemini response');
+  await checkProviderResponse(response);
+  const choice = (await parseProviderResponse(response))?.choices?.[0];
+  if (choice?.finish_reason !== 'stop') {
+    throw new ChatProviderError('incomplete_reply', { finishReason: typeof choice?.finish_reason === 'string' ? choice.finish_reason.toUpperCase() : undefined });
+  }
   return readReply(choice.message?.content, links, context, facts.products);
 }
 
@@ -250,7 +295,7 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }, { text: JSON.stringify({ ...facts, customerContext: context }) },
         { text: replyLanguageInstruction(context) }] },
-      contents: providerTurns(contents),
+      contents,
       generationConfig: {
         maxOutputTokens: 700, temperature: 0.6, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
         ...(thinkingLevel && { thinkingConfig: { thinkingLevel } })
@@ -258,34 +303,67 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
     }),
     signal
   });
-  await checkProviderResponse(response, 'Gemini');
-  const candidate = (await response.json()).candidates?.[0];
-  if (candidate?.finishReason !== 'STOP') throw new Error('Incomplete Gemini response');
+  await checkProviderResponse(response);
+  const candidate = (await parseProviderResponse(response))?.candidates?.[0];
+  if (candidate?.finishReason !== 'STOP') throw new ChatProviderError('incomplete_reply', { finishReason: candidate?.finishReason });
   const output = candidate.content?.parts?.filter(part => !part.thought && typeof part.text === 'string').map(part => part.text).join('');
   return readReply(output, links, context, facts.products);
 }
 
-async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, facts, contents, fetchImpl) {
+async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, facts, contents, fetchImpl, channel) {
   const deadline = AbortSignal.timeout(17000);
-  if (gatewayToken) {
-    const firstAttempt = apiKey ? AbortSignal.any([deadline, AbortSignal.timeout(7500)]) : deadline;
+  let turns = contents;
+  let attemptNumber = 0;
+  let reduced = false;
+
+  async function attempt(provider, selectedModel, limit) {
+    const signal = AbortSignal.any([deadline, AbortSignal.timeout(limit)]);
+    const started = Date.now();
+    attemptNumber++;
     try {
-      return await askGateway(gatewayToken, gatewayModel, facts, contents, fetchImpl, firstAttempt);
+      return provider === 'gateway'
+        ? await askGateway(gatewayToken, selectedModel, facts, turns, fetchImpl, signal)
+        : await askGemini(apiKey, selectedModel, facts, turns, fetchImpl, signal);
     } catch (error) {
-      if (!apiKey || deadline.aborted) throw error;
-      console.warn('Support chat Gateway fallback', gatewayModel, Number.isInteger(error.cause) ? error.cause : error.name);
-      return await askGemini(apiKey, model, facts, contents, fetchImpl, deadline);
+      console.warn('Marta provider attempt failed', { channel, provider, model: selectedModel,
+        attempt: attemptNumber, historyTurns: turns.length - 1, elapsedMs: Date.now() - started,
+        ...chatErrorDetails(error) });
+      throw error;
     }
   }
 
-  const firstAttempt = AbortSignal.any([deadline, AbortSignal.timeout(11000)]);
+  async function withHistoryRetry(provider, selectedModel, firstLimit, retryLimit) {
+    try {
+      return await attempt(provider, selectedModel, firstLimit);
+    } catch (error) {
+      const badContextOrOutput = [400, 413, 422].includes(error.cause)
+        || ['invalid_reply_json', 'empty_reply', 'invalid_response_body'].includes(error.stage)
+        || error.finishReason === 'MAX_TOKENS';
+      if (reduced || turns.length <= 1 || deadline.aborted || !badContextOrOutput) throw error;
+      reduced = true;
+      // Preserve whole user/model pairs, or just the current turn if there's only one pair.
+      turns = turns.slice(-Math.min(3, turns.length - 2));
+      return attempt(provider, selectedModel, retryLimit);
+    }
+  }
+
+  if (gatewayToken) {
+    try {
+      return await withHistoryRetry('gateway', gatewayModel, apiKey ? 7500 : 11000, apiKey ? 3500 : 6000);
+    } catch (error) {
+      if (!apiKey || deadline.aborted) throw error;
+      return withHistoryRetry('gemini', model, 9000, 5000);
+    }
+  }
+  if (!apiKey) throw new ChatProviderError('provider_unconfigured');
+
   try {
-    return await askGemini(apiKey, model, facts, contents, fetchImpl, firstAttempt);
+    return await withHistoryRetry('gemini', model, 11000, 6000);
   } catch (error) {
-    if (deadline.aborted || (!firstAttempt.aborted && !TEMPORARY_GEMINI_STATUS.has(error.cause))) throw error;
+    const transient = TEMPORARY_GEMINI_STATUS.has(error.cause) || error?.name === 'TimeoutError' || error instanceof TypeError;
+    if (deadline.aborted || !transient) throw error;
     const secondary = SECONDARY_MODELS.get(model) || DEFAULT_MODEL;
-    console.warn('Support chat Gemini fallback', model, secondary, Number.isInteger(error.cause) ? error.cause : 'timeout');
-    return await askGemini(apiKey, secondary, facts, contents, fetchImpl, deadline);
+    return withHistoryRetry('gemini', secondary, 6000, 4000);
   }
 }
 
@@ -308,7 +386,12 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const age = /\b(?:tenho|fiz|tem|fez)\s+(\d{2})\s+anos\b|^(?:tenho\s+)?(\d{2})[.!\s]*$/.exec(text);
       const statedAge = Number(age?.[1] || age?.[2]);
       const licence = statedLicence(text);
+      const locality = statedLocality(channel === 'whatsapp' && typeof payload.currentMessage === 'string'
+        ? payload.currentMessage : contents.at(-1).parts[0].text);
+      const payment = statedPayment(text);
       if (licence) context.licence = licence;
+      if (locality) context.locality = locality;
+      if (payment) context.payment = payment;
       if (statedAge >= 18 && statedAge <= 99) {
         context.minor = false;
         context.parentParticipating = false;
@@ -325,7 +408,7 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const site = await loadSite().catch(() => null);
       const whatsappHref = site && supportWhatsAppHref(site.business?.chatbotWhatsapp);
       if (!inWhatsApp && asksForWhatsApp(text) && whatsappHref) {
-        return withContext({ reply: 'Pode continuar comigo pelo WhatsApp da Luzion.', links: [{ path: whatsappHref, label: 'Abrir WhatsApp da Luzion' }] });
+        return withContext({ reply: 'Podes continuar comigo pelo WhatsApp da Luzion.', links: [{ path: whatsappHref, label: 'Abrir WhatsApp da Luzion' }] });
       }
 
       const topicPatterns = [
@@ -344,28 +427,32 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const publicContext = validatedContext({ ...context, language, ...(switchingToGeneralCar && !productSlug && { product: '' }) });
       const testDrive = wantsTestDrive(text) && !explicitHumanRequest(text) && !contents.some(turn => turn.role === 'user'
         && /\b(?:carta suspensa|inibid[ao] de conduzir|driving ban)\b/.test(normaliseQuestion(turn.parts[0].text)));
-      if (testDrive && inWhatsApp) return withContext({ reply: 'Pode indicar o dia e a hora que lhe dão mais jeito. A disponibilidade é confirmada pela equipa.',
+      if (testDrive && inWhatsApp) return withContext({ reply: 'Que dia te dá mais jeito para o test drive? A equipa confirma a disponibilidade.',
         links: [], handoff: { type: 'test-drive', product: productSlug } });
 
       const instructions = [supportInstructions, commercialConversation,
-        inWhatsApp ? 'Canal WhatsApp. Mantém a conversa aqui. Se contactNameMissing estiver ativo, podes perguntar como prefere ser tratado quando for útil para avançar.' : 'Canal website.',
+        inWhatsApp ? 'Canal WhatsApp. Mantém a conversa aqui. Se contactNameMissing estiver ativo, podes perguntar como prefere que a trates quando for útil para avançar.' : 'Canal website.',
         !site && 'O catálogo atual está indisponível. Responde com os factos comerciais prioritários e não inventes características ou stock.',
         explicitHumanRequest(text) && 'O cliente pediu uma pessoa ou chamada. Responde naturalmente, perguntando por disponibilidade se fizer sentido. O sistema trata do pedido.',
         testDrive && 'O cliente pediu para marcar um test drive. Explica que pode deixar um pedido, com data e disponibilidade por confirmar.'
       ].filter(Boolean).join('\n\n');
       let answer;
       try {
-        answer = await replyWithGemini(providers(req), { ...data, context: publicContext, instructions }, contents, fetchImpl);
+        answer = await replyWithGemini(providers(req), { ...data, context: publicContext, instructions }, contents, fetchImpl, channel);
       } catch (error) {
-        if (!explicitHumanRequest(text)) throw error;
-        answer = { reply: 'Claro. Há algum horário que lhe dê mais jeito?', links: [] };
+        const reply = language === 'pt' && commercialFallback(text, publicContext, userTurns, data.facts.campaignReference);
+        if (!reply) throw error;
+        console.warn('Marta commercial recovery', { channel, historyTurns: contents.length - 1, ...chatErrorDetails(error) });
+        answer = { reply, links: [] };
       }
       const memory = answer.context || publicContext;
       // The service, not the model, decides when to flag a commercial follow-up.
       delete memory.commercialIntent;
       if (context.contactNameMissing !== undefined) memory.contactNameMissing = context.contactNameMissing;
+      if (locality) memory.locality = locality;
+      if (payment) memory.payment = payment;
       if (licence) memory.licence = licence;
-      else if (context.licence === 'none' && memory.licence === 'am' && /(?:\?|\b(?:tirar|preciso|posso|onde)\b)/.test(text)) memory.licence = 'none';
+      else if (['held', 'none'].includes(context.licence) && ['am', 'other'].includes(memory.licence)) memory.licence = context.licence;
       if (statedAge >= 16 && statedAge <= 17) memory.minor = true;
       if (statedAge >= 18 && statedAge <= 99) memory.minor = false;
       const followUp = commercialFollowUp(text, context, memory, userTurns);
@@ -391,10 +478,13 @@ export async function storedWebReply(service, support, req, payload) {
   const key = createHash('sha256').update(sessionId.toLowerCase()).digest('hex');
   const { data: session, error } = await service.from('luzion_web_chat_sessions')
     .select('revision,last_turn,history,answer,expires_at').eq('session_key', key).maybeSingle();
-  if (error) throw error;
+  if (error) {
+    console.error('Marta history read failed', { channel: 'web', ...chatErrorDetails(error) });
+    throw error;
+  }
   const current = session && new Date(session.expires_at).getTime() > Date.now() ? session : null;
   if (current?.last_turn === turnId) return { status: 200, answer: current.answer };
-  const history = current?.history || [];
+  const history = cleanConversationHistory(current?.history);
   const answer = await support.answer(req, { message, history, context: current?.answer?.context });
   if (!answer) return { status: 400 };
   const safeAnswer = { ...answer, reply: redact(answer.reply) };
@@ -405,7 +495,10 @@ export async function storedWebReply(service, support, req, payload) {
   const saved = await service.rpc('luzion_save_web_chat_turn', {
     p_key: key, p_revision: current?.revision || 0, p_turn: turnId, p_history: turns, p_answer: safeAnswer
   });
-  if (saved.error) throw saved.error;
+  if (saved.error) {
+    console.error('Marta history save failed', { channel: 'web', ...chatErrorDetails(saved.error) });
+    throw saved.error;
+  }
   return saved.data ? { status: 200, answer: safeAnswer } : { status: 409 };
 }
 
@@ -448,10 +541,14 @@ export function supportChatHandler({ origins, allow, send, assistant, service, .
         return respond(result.status, { message: result.status === 409
           ? 'Está a ser preparada outra resposta. Tente novamente.' : 'Pergunta ou conversa inválida.' });
       }
+      if (payload?.history !== undefined && (!Array.isArray(payload.history) || payload.history.length > MAX_HISTORY_TURNS
+        || payload.history.some(turn => turn?.role !== 'user' && turn?.role !== 'model'))) {
+        return respond(400, { message: 'Pergunta ou conversa inválida.' });
+      }
       const answer = await support.answer(req, payload);
       return answer ? respond(200, answer) : respond(400, { message: 'Pergunta ou conversa inválida.' });
     } catch (error) {
-      if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);
+      console.error('Marta web reply failed', chatErrorDetails(error));
       return respond(error.cause === 429 ? 503 : 502, { message: 'Não foi possível responder agora. Tente novamente ou fale com a equipa.' });
     }
   };

@@ -207,7 +207,18 @@ async function isolatedCmsHttp(t,db) {
       return reply({messages:[{id:`wa-out-http-${whatsappReplies.length}`}]});
     }
     if(target.origin==='https://generativelanguage.googleapis.com') {
-      geminiRequests.push(await request.json());
+      const generation=await request.json();
+      geminiRequests.push(generation);
+      const text=generation.contents.at(-1).parts[0].text;
+      if(text==='Sou de Santarém mas já tenho carta' && generation.contents.length>1) {
+        return reply({error:{status:'INVALID_ARGUMENT'}},400);
+      }
+      if(text==='Prefiro pronto pagamento') return reply({error:{status:'UNAVAILABLE'}},503);
+      if(text.startsWith('Marta quero o carro')) {
+        return reply({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({
+          reply:'O microcarro começa nos 7.995 €. De onde és?',paths:[]
+        })}]}}]});
+      }
       return reply({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({
         reply:'Os preços dos microcarros Luzion começam nos 7.995 €.',paths:[]
       })}]}}]});
@@ -763,13 +774,33 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
       body:JSON.stringify({sessionId,turnId,message})});
     const firstTurn='d5d9dfee-636d-4c48-b81b-53276eb37b79';
     const nextTurn='d5d9dfee-636d-4c48-b81b-53276eb37b80';
-    assert.equal((await webTurn(firstTurn,'Quero saber o preço. O meu email é teste@example.pt.')).status,200);
-    assert.equal((await webTurn(nextTurn,'E se for a pronto?')).status,200);
-    assert.deepEqual(geminiRequests.at(-1).contents.map(turn=>turn.role),['user','model','user']);
-    assert.doesNotMatch(JSON.stringify(geminiRequests.at(-1).contents),/teste@example.pt/);
+    assert.equal((await webTurn(firstTurn,'Marta quero o carro. O meu email é teste@example.pt.')).status,200);
+    const beforeWebRetry=geminiRequests.length;
+    const secondWeb=await webTurn(nextTurn,'Sou de Santarém mas já tenho carta');
+    assert.equal(secondWeb.status,200);
+    assert.equal(JSON.parse(secondWeb.body).context.licence,'held');
+    assert.equal(JSON.parse(secondWeb.body).context.locality,'Santarém');
+    assert.deepEqual(geminiRequests.slice(beforeWebRetry).map(call=>call.contents.length),[3,1]);
+    assert.doesNotMatch(JSON.stringify(geminiRequests[beforeWebRetry].contents),/teste@example.pt/);
     const requestCount=geminiRequests.length;
-    assert.equal((await webTurn(nextTurn,'E se for a pronto?')).status,200);
+    assert.equal((await webTurn(nextTurn,'Sou de Santarém mas já tenho carta')).status,200);
     assert.equal(geminiRequests.length,requestCount);
+    const thirdWeb=await webTurn('d5d9dfee-636d-4c48-b81b-53276eb37b81','Prefiro pronto pagamento');
+    assert.equal(thirdWeb.status,200);
+    assert.match(JSON.parse(thirdWeb.body).reply,/A pronto pagamento.*7\.995/);
+
+    const phone='351910000006';
+    assert.equal((await incoming('wa-sales-1','Marta quero o carro',{phone})).status,200);
+    assert.match(whatsappReplies.at(-1).text.body,/De onde és/);
+    const beforeWhatsAppRetry=geminiRequests.length;
+    assert.equal((await incoming('wa-sales-2','Sou de Santarém mas já tenho carta',{phone})).status,200);
+    assert.deepEqual(geminiRequests.slice(beforeWhatsAppRetry).map(call=>call.contents.length),[3,1]);
+    assert.match(whatsappReplies.at(-1).text.body,/7\.995/);
+    assert.equal((await incoming('wa-sales-3','Prefiro pronto pagamento',{phone})).status,200);
+    assert.match(whatsappReplies.at(-1).text.body,/A pronto pagamento.*7\.995/);
+    const salesContact=(await db.query('select chat_context from public.luzion_whatsapp_leads where phone_number=$1',[phone])).rows[0];
+    assert.equal(salesContact.chat_context.locality,'Santarém');
+    assert.equal(salesContact.chat_context.payment,'cash');
 
     await db.exec(`reset role; update public.cms_users set enabled=false where user_id='${admin}'; set role authenticated; set request.jwt.claim.sub='${admin}'`);
     await assert.rejects(db.exec('select public.cms_traffic_report(7,0,null)'),/Permission denied/);

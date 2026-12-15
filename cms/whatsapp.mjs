@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyMetaSignature } from '../supabase/functions/luzion-whatsapp/logic.mjs';
 import { publicProductSlug } from '../assets/site/support-chat-links.mjs';
-import { MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY } from './support-chat.mjs';
+import { chatErrorDetails, MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY, redact } from './support-chat.mjs';
 import { validatedContext } from './support-chat-policy.mjs';
 import { testDriveFlowMessage, testDriveSubmission, testDriveSummary, wantsTestDriveForm } from './whatsapp-test-drive.mjs';
 
@@ -15,18 +15,21 @@ function valueOf({ data, error }) {
 }
 
 function safeConversationText(value) {
-  return String(value || '').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, '[email omitido]');
+  return typeof value === 'string' ? redact(value) : '';
 }
 
 export function recentConversation(rows) {
   const history = [];
-  for (const { direction, body } of [...rows].reverse()) {
-    if (!body?.trim()) continue;
+  for (const row of list(rows).slice().reverse()) {
+    const { direction, body } = row || {};
+    if ((direction !== 'inbound' && direction !== 'outbound') || typeof body !== 'string' || !body.trim()) continue;
     const role = direction === 'inbound' ? 'user' : 'model';
     const limit = role === 'user' ? MAX_QUESTION : MAX_REPLY;
     const last = history.at(-1);
-    if (last?.role === role) last.text = safeConversationText(last.text + '\n' + body.trim()).slice(-limit);
-    else if (last || role === 'user') history.push({ role, text: safeConversationText(body.trim()).slice(0, limit) });
+    const text = safeConversationText(body.trim()).slice(0, limit);
+    if (last?.role === role) {
+      if (last.text !== text) last.text = last.text.concat('\n', text).slice(-limit);
+    } else if (last || role === 'user') history.push({ role, text });
   }
   const pending = history.at(-1)?.role === 'user' ? history.pop().text : '';
   return { history: history.slice(-MAX_HISTORY_TURNS), pending };
@@ -210,50 +213,57 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       context.contactNameMissing = Boolean(sync?.needs_name);
       let pendingReferral = lead.commercial_contact_pending && typeof lead.commercial_contact_pending === 'object'
         && !Array.isArray(lead.commercial_contact_pending) ? lead.commercial_contact_pending : null;
-      let answer = { reply: 'Pode escrever aqui o que gostaria de saber?' };
+      let answer = { reply: 'Podes escrever aqui o que queres saber?' };
       if (flowReply && !submission) {
-        answer = { reply: 'Não consegui ler o formulário. Envie novamente o pedido ou escreva «test drive» para receber um novo formulário.' };
+        answer = { reply: 'Não consegui ler o formulário. Envia novamente o pedido ou escreve «test drive» para receber um novo formulário.' };
       } else if (submission) {
         const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
         answer = submission.date < today
-          ? { reply: 'A data indicada já passou. Escreva «test drive» para receber um novo formulário.' }
-          : { reply: 'Recebemos o seu pedido de test drive. A equipa Luzion vai confirmar consigo a data e o horário por WhatsApp.',
+          ? { reply: 'A data que escolheste já passou. Escreve «test drive» para receber um novo formulário.' }
+          : { reply: 'Recebemos o seu pedido de test drive. A equipa Luzion vai confirmar contigo a data e o horário por WhatsApp.',
             handoff: { type: 'test-drive' } };
       } else if (question) {
-        const rows = valueOf(await service.from('luzion_whatsapp_messages').select('direction,body').eq('phone_number', phone)
-          .neq('message_id', id).lte('created_at', arrivedAt)
-          .order('created_at', { ascending: false }).order('received_at', { ascending: false }).order('message_id', { ascending: false })
-          .limit(MAX_HISTORY_TURNS * 3));
+        let rows;
+        try {
+          rows = valueOf(await service.from('luzion_whatsapp_messages').select('direction,body').eq('phone_number', phone)
+            .neq('message_id', id).lte('created_at', arrivedAt)
+            .order('created_at', { ascending: false }).order('received_at', { ascending: false }).order('message_id', { ascending: false })
+            .limit(MAX_HISTORY_TURNS * 3));
+        } catch (error) {
+          console.warn('Marta history read failed', { channel: 'whatsapp', ...chatErrorDetails(error) });
+        }
         const { history, pending: previousQuestions } = recentConversation(rows);
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
           && typeof pendingReferral.interest === 'string' ? pendingReferral : null;
         const consent = pending ? classifyCommercialConsent(question) : null;
         if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
-          answer = { reply: 'Obrigado pela autorização. Ainda não consegui confirmar o envio à equipa. Podemos continuar por aqui.' };
+          answer = { reply: 'Obrigado pela autorização. Ainda estou a confirmar se o pedido chegou à equipa. Podemos continuar por aqui.' };
         } else if (pending && consent === 'yes') {
           const notification = await sendCommercialReferralNotification({ service, sendTemplate: sendCommercialTemplate,
             settings, inboundId: id, phone, name: customerName || lead.customer_name, referral: pending });
           if (notification.sent) {
-            answer = { reply: 'Obrigado! Já passei o seu contacto à equipa comercial da Luzion. Um colega vai enviar-lhe uma mensagem por WhatsApp a partir de outro número.' };
+            answer = { reply: 'Obrigado! Já passei o teu contacto à equipa comercial da Luzion. Um colega vai enviar-te uma mensagem por WhatsApp a partir de outro número.' };
             pendingReferral = null;
           } else if (notification.state === 'sending') {
-            answer = { reply: 'Já registei a sua autorização e estou a confirmar o envio à equipa. Ainda não consigo confirmar que a notificação foi entregue.' };
+            answer = { reply: 'Já registei a tua autorização e estou a confirmar o envio à equipa. Ainda não consigo confirmar que a notificação foi entregue.' };
           } else {
-            answer = { reply: 'Não consegui encaminhar o seu contacto neste momento, por isso ainda não o partilhei com a equipa comercial. Se quiser, posso tentar novamente depois de confirmar a configuração.' };
+            answer = { reply: 'Não consegui encaminhar o teu contacto neste momento, por isso ainda não o partilhei com a equipa comercial. Podemos continuar por aqui.' };
           }
         } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria)\b/i.test(question)) {
           pendingReferral = null;
-          answer = { reply: 'Está bem, não vou partilhar o seu contacto. Se tiver alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
+          answer = { reply: 'Está bem, não vou partilhar o teu contacto. Se tiveres alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
         } else if (pending && consent === 'ambiguous') {
-          answer = { reply: 'Só para confirmar: autoriza que um colega da equipa comercial da Luzion lhe envie uma mensagem por WhatsApp sobre o interesse que indicou?' };
+          answer = { reply: 'Só para confirmar: autorizas que um colega da equipa comercial da Luzion te envie uma mensagem por WhatsApp sobre o interesse que indicaste?' };
         } else {
           if (pending && (consent === 'no' || consent === 'topic')) pendingReferral = null;
           try {
             const message = safeConversationText([previousQuestions, question].filter(Boolean).join('\n')).slice(-MAX_QUESTION);
-            answer = await assistant.answer(req, { message, currentMessage: question, history, context }, 'whatsapp');
-          } catch {
-            console.warn('WhatsApp support reply unavailable');
-            answer = { reply: 'Tive um problema ao preparar a resposta. Pode tentar novamente daqui a pouco?' };
+            const result = await assistant.answer(req, { message, currentMessage: question, history, context }, 'whatsapp');
+            if (!result?.reply) throw new Error('Empty assistant answer');
+            answer = result;
+          } catch (error) {
+            console.warn('Marta WhatsApp reply failed', { channel: 'whatsapp', historyTurns: history.length, ...chatErrorDetails(error) });
+            answer = { reply: 'Estou por aqui para te ajudar. O que queres esclarecer primeiro?' };
           }
         }
       }
@@ -265,7 +275,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         const model = /\bsx[ -]?sq4\b/i.test(question) ? 'SX-SQ4' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
-        const consentQuestion = `Posso pedir a um colega da Luzion que lhe escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
+        const consentQuestion = `Posso pedir a um colega da Luzion que te escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
         const statements = answer.reply.split(/(?<=[.!?])\s+/u).filter(sentence => !sentence.endsWith('?')).slice(0, 2);
         answer.reply = [...statements, consentQuestion].join(' ');
         pendingReferral = { requestMessageId: id, interest, model };

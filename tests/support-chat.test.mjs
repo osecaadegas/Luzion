@@ -65,7 +65,7 @@ test('common AM questions reach Gemini with recent conversation and no unsolicit
     assert.equal(payload.generationConfig.temperature,0.6);
     assert.deepEqual(payload.contents.map(turn=>turn.role),['user','model','user']);
     assert.match(payload.systemInstruction.parts[0].text,/Uma pergunta|uma única pergunta/);
-    assert.match(payload.systemInstruction.parts[0].text,/escola perto de si/);
+    assert.match(payload.systemInstruction.parts[0].text,/escola perto de ti/);
   }
 });
 
@@ -199,7 +199,7 @@ test('Marta offers the configured WhatsApp when a visitor asks to continue there
   const response=await post(handler,{message:'Posso falar contigo através do WhatsApp? Seria mais fácil.'});
   assert.equal(response.status,200);
   const answer=await response.json();
-  assert.match(answer.reply,/Pode continuar comigo pelo WhatsApp/);
+  assert.match(answer.reply,/Podes continuar comigo pelo WhatsApp/);
   assert.deepEqual(answer.links,[{path:'https://wa.me/351932559621',label:'Abrir WhatsApp da Luzion'}]);
   assert.equal(supportLinkHref(answer.links[0].path,'/api/support-chat',origin,'351932559621'),answer.links[0].path);
   assert.equal(supportLinkHref('https://wa.me/351999999999','/api/support-chat',origin,'351932559621'),null);
@@ -344,6 +344,58 @@ test('a provider response without an answer gives the customer a recoverable err
   const response = await post(handler, { message: 'Podem ajudar?' });
   assert.equal(response.status, 502);
   assert.match((await response.json()).message, /fale com a equipa/);
+});
+
+test('Marta retries an invalid second-turn context with a clean current turn and confirmed facts', async () => {
+  const calls = [];
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
+    fetchImpl: async (_, options) => {
+      const body = JSON.parse(options.body);
+      calls.push(body);
+      if (calls.length === 1) return Response.json({ error: {
+        status: 'INVALID_ARGUMENT', message: 'sensitive diagnostic example'
+      } }, { status: 400 });
+      return geminiResponse('Compreendo o seu entusiasmo! O carro começa nos 7.995 €. Preferes pronto pagamento ou financiamento?');
+    } });
+  const reply = await assistant.answer({ headers: {} }, {
+    message: 'Sou de Santarém mas já tenho carta',
+    history: [null, { role: 'model', text: 'Resposta sem pergunta' },
+      { role: 'user', text: 'Marta quero o carro' }, { role: 'user', text: 'Marta quero o carro' },
+      { role: 'model', text: 'De onde és?' }, { role: 'model', text: null }]
+  }, 'whatsapp');
+  assert.deepEqual(calls.map(call => call.contents.map(turn => turn.role)), [['user', 'model', 'user'], ['user']]);
+  assert.equal(calls[0].contents[1].parts[0].text, 'De onde és?');
+  const facts = JSON.parse(calls[1].systemInstruction.parts[1].text);
+  assert.equal(facts.customerContext.locality, 'Santarém');
+  assert.equal(facts.customerContext.licence, 'held');
+  assert.equal(calls[1].generationConfig.temperature, 0.6);
+  assert.match(reply.reply, /^O carro começa nos 7\.995 €\. Preferes/);
+  assert.equal(reply.handoff, undefined);
+});
+
+test('three sales turns recover when Gemini is unavailable and keep the confirmed payment choice', async () => {
+  const handler = makeHandler({ fetchImpl: async () => Response.json({
+    error: { status: 'UNAVAILABLE' }
+  }, { status: 503 }) });
+  const history=[];
+  let context;
+  for (const [message, expected] of [
+    ['Marta quero o carro', /7\.995 €.*De onde és/],
+    ['Sou de Santarém mas já tenho carta', /7\.995 €.*Preferes pronto pagamento ou financiamento/],
+    ['Prefiro pronto pagamento', /A pronto pagamento.*7\.995 €/]
+  ]) {
+    const response=await post(handler,{message,history,context});
+    assert.equal(response.status,200);
+    const answer=await response.json();
+    assert.match(answer.reply,expected);
+    assert.ok((answer.reply.match(/\?/g) || []).length <= 1);
+    assert.deepEqual(answer.links,[]);
+    history.push({role:'user',text:message},{role:'model',text:answer.reply});
+    context=answer.context;
+  }
+  assert.equal(context.payment,'cash');
+  assert.equal(context.licence,'held');
+  assert.equal(context.locality,'Santarém');
 });
 
 test('the production gateway sends public facts and scrubbed turns, then validates returned links', async () => {
@@ -518,6 +570,28 @@ test('a gateway failure retries through the direct Gemini API with its own crede
   assert.equal(new URL(calls[1].target).hostname, 'generativelanguage.googleapis.com');
   assert.equal(calls[1].headers.Authorization, undefined);
   assert.equal(calls[1].headers['x-goog-api-key'], 'secret-for-test');
+});
+
+test('a Gateway timeout followed by a direct Gemini timeout keeps the sales conversation moving', async t => {
+  const logger=t.mock.method(console,'warn',()=>{});
+  const attempts=[];
+  const handler=makeHandler({getGatewayToken:()=> 'isolated-gateway',fetchImpl:async url=>{
+    attempts.push(new URL(url).hostname);
+    throw new DOMException('private upstream details', 'TimeoutError');
+  }});
+  const response=await post(handler,{
+    message:'Sou de Santarém mas já tenho carta',
+    history:[{role:'user',text:'Marta quero o carro'},{role:'model',text:'De onde és?'}]
+  });
+  assert.equal(response.status,200);
+  const answer=await response.json();
+  assert.match(answer.reply,/7\.995 €.*Preferes pronto pagamento ou financiamento/);
+  assert.equal(answer.context.licence,'held');
+  assert.equal(answer.context.locality,'Santarém');
+  assert.deepEqual(attempts,['ai-gateway.vercel.sh','generativelanguage.googleapis.com']);
+  const logs=logger.mock.calls.map(call=>call.arguments);
+  assert.equal(logs.filter(([event,details])=>event==='Marta provider attempt failed' && details.stage==='timeout').length,2);
+  assert.doesNotMatch(JSON.stringify(logs),/private upstream details|isolated-gateway|Santarém/);
 });
 
 test('licence questions clarify the document and a possible restriction without an upstream call', async () => {
