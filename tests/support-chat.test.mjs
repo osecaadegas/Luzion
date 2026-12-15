@@ -398,6 +398,115 @@ test('three sales turns recover when Gemini is unavailable and keep the confirme
   assert.equal(context.locality,'Santarém');
 });
 
+
+function commercialAssistant(...answers) {
+  return createSupportAssistant({
+    apiKey: 'secret-for-test', loadSite: async () => site,
+    now: () => new Date('2026-12-20T12:00:00Z'),
+    verifyOfficial: async () => { throw new Error('unexpected legal lookup'); },
+    fetchImpl: async () => {
+      assert.ok(answers.length, 'unexpected provider request');
+      const [reply, context] = answers.shift();
+      return geminiResponse(reply, context || {});
+    }
+  });
+}
+
+function salesConversation(assistant, channel, context) {
+  const history = [];
+  return async message => {
+    const answer = await assistant.answer({ headers: {} }, { message, history, context }, channel);
+    history.push({ role: 'user', text: message }, { role: 'model', text: answer.reply });
+    context = answer.context;
+    return answer;
+  };
+}
+
+test('campaign remembers an AM preference after locality and never adds free delivery', async () => {
+  for (const channel of ['web', 'whatsapp']) {
+    const say = salesConversation(commercialAssistant(
+      ['A disponibilidade depende da campanha. De onde és?'],
+      ['Por seres de Caldas da Rainha, oferecemos a entrega gratuita além da carta AM. Qual a vantagem que preferes?'],
+      ['Ficas com a carta AM e ainda tens transporte incluído.', { campaignBenefit: 'delivery' }],
+      ['Sim, podes ter a carta AM, a entrega gratuita e o seguro.']
+    ), channel);
+    const interest = await say('Na campanha, gostava da oferta da carta AM.');
+    assert.equal(interest.context.campaignBenefit, 'licence');
+    assert.equal(interest.context.campaignBenefitConfirmed, false);
+    const locality = await say('Caldas da Rainha');
+    assert.equal(locality.context.locality, 'Caldas da Rainha');
+    assert.match(locality.reply, /apenas uma vantagem.*licença AM.*Queres manter essa opção\?/);
+    assert.doesNotMatch(locality.reply, /entrega gratuita|oferecemos/);
+    const choice = await say('Sim');
+    assert.equal(choice.context.campaignBenefit, 'licence');
+    assert.equal(choice.context.campaignBenefitConfirmed, true);
+    assert.doesNotMatch(choice.reply, /transporte incluído|manter essa opção/);
+    const combination = await say('Posso acumular as duas ofertas?');
+    assert.match(combination.reply, /apenas uma vantagem/);
+    assert.doesNotMatch(combination.reply, /entrega gratuita|seguro/);
+  }
+});
+
+test('the current campaign lists all three offers as alternatives with a single reservation', async () => {
+  const say = salesConversation(commercialAssistant(
+    ['A reserva de 2.000 € é para março e inclui licença AM, entrega gratuita e seguro.']
+  ), 'web');
+  const answer = await say('O que está incluído na reserva da campanha?');
+  assert.match(answer.reply, /2\.000 €.*março.*apenas uma vantagem.*licença AM.*entrega gratuita.*ou o primeiro ano de seguro/);
+});
+
+test('explicit adult age wins over stale or generated minor data on later turns', async () => {
+  for (const channel of ['web', 'whatsapp']) {
+    const say = salesConversation(commercialAssistant(
+      ['Como já tens 18 anos, não precisas dos pais. Podes tirar a carta AM.', { minor: true, parentParticipating: true }],
+      ['Podes pedir uma simulação de financiamento. Um encarregado de educação pode acompanhar-te.', { minor: true, parentParticipating: true }]
+    ), channel, { minor: true, parentParticipating: true });
+    const first = await say('Tenho 18 anos e quero um carro.');
+    assert.equal(first.reply, 'Podes tirar a carta AM.');
+    assert.equal(first.context.minor, false);
+    const next = await say('Como funciona o financiamento?');
+    assert.equal(next.reply, 'Podes pedir uma simulação de financiamento.');
+    assert.equal(next.context.minor, false);
+    assert.equal(next.context.parentParticipating, undefined);
+  }
+});
+
+test('a different wording of a recent qualification question is suppressed', async () => {
+  const say = salesConversation(commercialAssistant(
+    ['O carro começa nos 7.995 €. De onde és?'],
+    ['A autonomia anunciada é de até 100 km. Em que zona moras?']
+  ), 'whatsapp');
+  assert.match((await say('Quero saber mais sobre o carro.')).reply, /De onde és\?/);
+  assert.equal((await say('E qual é a autonomia?')).reply, 'A autonomia anunciada é de até 100 km.');
+});
+
+test('qualified buyers get a proposed call once and an accepted call uses the existing handoff', async () => {
+  for (const channel of ['web', 'whatsapp']) {
+    const say = salesConversation(commercialAssistant(
+      ['O carro começa nos 7.995 €. De onde és?'],
+      ['O microcarro parte dos 7.995 €. Preferes pronto pagamento ou financiamento?'],
+      ['A pronto pagamento, começa nos 7.995 €. Queres pagar a pronto ou financiar?'],
+      ['Combinado.', {}],
+      ['A autonomia anunciada é de até 100 km. Queres fazer uma chamada?']
+    ), channel);
+    await say('Quero o carro. Tenho 18 anos e já tenho carta.');
+    await say('Santarém');
+    const close = await say('Prefiro pronto pagamento.');
+    assert.match(close.reply, /7\.995 €.*equipa te ligue/);
+    assert.equal(close.handoff, undefined);
+    assert.deepEqual(close.links, []);
+    const accepted = await say('Sim');
+    if (channel === 'whatsapp') {
+      assert.equal(accepted.handoff.type, 'informacao');
+      assert.match(accepted.reply, /A que horas/);
+    } else {
+      assert.match(accepted.links[0].path, /contactos/);
+    }
+    const later = await say('E quanto à autonomia?');
+    assert.equal(later.reply, 'A autonomia anunciada é de até 100 km.');
+  }
+});
+
 test('the production gateway sends public facts and scrubbed turns, then validates returned links', async () => {
   let upstream;
   const gatewayHeaders = { 'x-vercel-oidc-token': 'oidc-for-test' };

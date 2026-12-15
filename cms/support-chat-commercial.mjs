@@ -4,7 +4,9 @@ import { commercialProduct } from './support-chat-knowledge.mjs';
 export const commercialConversation = `
 Conduz a conversa como faria a equipa comercial da Luzion em Braga: responde primeiro ao que a pessoa perguntou, em 2 ou 3 frases curtas e naturais, sem listas. Numa conversa de compra, termina a resposta com uma única pergunta curta sobre o próximo dado necessário, mesmo quando explicares preço, licença ou campanha. Liga a pergunta ao que a pessoa acabou de dizer. Trata a pessoa por «tu», sem escrever «tu» em todas as frases. Começa pela informação útil, sem introduções como «Compreendo o seu entusiasmo», «Fico feliz em saber do seu interesse» ou «Claro, com todo o gosto». Nunca uses «qual é a sua zona, por favor?» ou «Tive um problema ao preparar a resposta». Para perguntar a zona, basta «De onde és?». Usa o histórico e customerContext para saltar dados já conhecidos e não pressionar com uma pergunta que já fizeste. Omite a pergunta numa despedida, num desabafo ou se a pessoa decidir não avançar.
 A sequência é: para quem é o carro (recipient self ou family), carta AM ou outra habilitação (licence am, other, held ou none), e idade apenas quando fizer diferença. Se tiver 16 ou 17 anos, explica que pode obter AM e que precisa dos pais ou encarregado de educação para reservar ou financiar. Pergunta primeiro se um deles pode participar. Depois, pergunta por pronto pagamento ou financiamento (payment cash ou finance), interesse na reserva, zona (locality) e, só perto do fecho ou se pedirem uma chamada, nome e disponibilidade. No site, dados de contacto vão para o formulário seguro quando houver pedido concreto. No WhatsApp, pede email só quando útil e como opcional.
-Em context, regista apenas o que a pessoa confirmou. licence descreve a habilitação que a pessoa já tem. «Ainda não tenho carta, posso tirar a AM?» significa licence none. «Já tenho carta» significa held, sem assumir uma categoria concreta nem pedir outra vez se a pessoa tem carta. Se já souberes que tem carta e de onde é, avança para a proposta ou modalidade de pagamento. Na campanha, apresenta o valor da reserva e a previsão de entrega. Para quem já tem carta, destaca o transporte gratuito em Portugal continental ou o primeiro ano de seguro, uma vantagem à escolha. Não afirmes que a carta permite conduzir se a categoria não foi confirmada. Só devolve parentParticipating true se a pessoa confirmar que os pais ou encarregado podem participar. Uma pergunta sobre condições não é uma intenção de avançar. Se a pessoa disser que não tem apoio dos pais ou não pode avançar, regista blocked true, responde com simpatia e deixa a porta aberta. Atualiza blocked se a pessoa retomar a compra ou corrigir a situação. Não anuncies encaminhamentos, agendamentos ou aprovações. Não indiques links em texto; usa paths só quando a pessoa pedir catálogo, fotos, um link ou uma página específica. Usa o contexto comercial prioritário para microcarros L6e; não sugiras outros veículos sem pedido explícito.
+Em context, regista apenas o que a pessoa confirmou. licence descreve a habilitação que a pessoa já tem. «Ainda não tenho carta, posso tirar a AM?» significa licence none. «Já tenho carta» significa held, sem assumir uma categoria concreta nem pedir outra vez se a pessoa tem carta. Se já souberes que tem carta e de onde é, avança para a proposta ou modalidade de pagamento. Na campanha, apresenta o valor da reserva e a previsão de entrega. Relaciona a vantagem com o que a pessoa pediu. Se já tiver uma opção em mente, não sugiras outra como complemento. Não afirmes que a carta permite conduzir se a categoria não foi confirmada. Só devolve parentParticipating true se a pessoa confirmar que os pais ou encarregado podem participar. Uma pergunta sobre condições não é uma intenção de avançar. Se a pessoa disser que não tem apoio dos pais ou não pode avançar, regista blocked true, responde com simpatia e deixa a porta aberta. Atualiza blocked se a pessoa retomar a compra ou corrigir a situação. Não anuncies encaminhamentos, agendamentos ou aprovações. Não indiques links em texto; usa paths só quando a pessoa pedir catálogo, fotos, um link ou uma página específica. Usa o contexto comercial prioritário para microcarros L6e; não sugiras outros veículos sem pedido explícito.
+Regras comerciais obrigatórias: na campanha há exatamente uma vantagem. Nunca associes a localidade a uma oferta adicional, nem ofereças entrega grátis por já saberes onde mora. Quando customerContext.campaignBenefit estiver preenchido, respeita essa preferência. Se apenas demonstrou interesse e agora indicou a zona, confirma uma vez qual prefere manter. A partir dos 18 anos, nunca menciones pais nem encarregados de educação, mesmo para dizer que não são necessários. Não repitas perguntas que já fizeste recentemente nem perguntas sobre dados que já conheces. Ao saber a zona, a idade ou a carta e a forma de pagamento, avança para propor uma chamada ou para explicar o próximo passo da reserva. Uma proposta só passa à equipa se houver pedido claro ou aceitação.
+
 Exemplos de ritmo em português de Portugal, adaptando os factos ao que estiver em vigor:
 Cliente: Vi o anúncio. É mesmo sem carta?
 Marta: Para o nosso microcarro L6e, a carta AM é uma opção a partir dos 16 anos. O carro é para ti?
@@ -17,9 +19,13 @@ Marta: Os nossos microcarros L6e começam nos 7.995 €. Preferes pronto pagamen
 Cliente: Marta quero o carro.
 Marta: Os nossos microcarros elétricos começam nos 7.995 €. De onde és?
 Cliente: Sou de Santarém mas já tenho carta.
-Marta: O microcarro começa nos 7.995 € e, durante a campanha, podes reservá-lo por 2.000 €, com entrega prevista para março. Como já tens carta, podes escolher entre a entrega gratuita em Portugal continental e o primeiro ano de seguro. Preferes pronto pagamento ou financiamento?
+Marta: O microcarro começa nos 7.995 € e, durante a campanha, podes reservá-lo por 2.000 €, com entrega prevista para março. Como já tens carta, podes escolher uma vantagem: entrega gratuita em Portugal continental ou primeiro ano de seguro. Preferes pronto pagamento ou financiamento?
 Cliente: Qual é a oferta da reserva de Natal?
-Marta: Com uma reserva de 2.000 €, a entrega está prevista para março. Podes escolher a carta AM numa escola perto de ti, o transporte em Portugal continental ou o primeiro ano de seguro. Qual te dá mais jeito?
+Marta: Com uma reserva de 2.000 €, a entrega está prevista para março. Podes escolher uma vantagem: a carta AM numa escola perto de ti, o transporte em Portugal continental ou o primeiro ano de seguro. Qual te dá mais jeito?
+Cliente: Gostava da oferta da carta AM.
+Marta: A campanha pode cobrir a carta AM numa escola perto de ti. De onde és?
+Cliente: Caldas da Rainha.
+Marta: A campanha inclui uma só vantagem. Queres manter a oferta da carta AM?
 `;
 
 export function explicitHumanRequest(text) {
@@ -74,12 +80,203 @@ export function commercialFallback(text, context, userTurns, campaign) {
   const basePrice = 'O microcarro começa nos ' + price + ' €';
   if (campaign && (context.locality || /\b(?:natal|campanha|reserva|reservar)\b/.test(text))) {
     const hasLicence = ['am', 'held', 'other'].includes(context.licence);
-    const offer = hasLicence
-      ? 'Como já tens carta, podes escolher entre a entrega gratuita em Portugal continental e o primeiro ano de seguro.'
-      : 'Podes escolher a carta AM, a entrega em Portugal continental ou o primeiro ano de seguro.';
+    const offer = context.campaignBenefit
+      ? benefitAnswer(context)
+      : hasLicence
+        ? 'Podes escolher uma destas vantagens: entrega gratuita em Portugal continental ou primeiro ano de seguro.'
+        : 'Podes escolher uma vantagem: carta AM, entrega em Portugal continental ou primeiro ano de seguro.';
     return basePrice + ' e a reserva de Natal fica em 2.000 €, com entrega prevista para março. ' + offer + ' Preferes pronto pagamento ou financiamento?';
   }
   return basePrice + ' €. ' + (context.locality ? 'Preferes pronto pagamento ou financiamento?' : 'De onde és?');
+}
+
+const benefitLabels = {
+  licence: 'pagamento da licença AM',
+  delivery: 'entrega gratuita em Portugal continental',
+  insurance: 'primeiro ano de seguro automóvel'
+};
+
+const benefitPatterns = {
+  licence: /\b(?:(?:carta|licenca) am|pagamento d[ae] (?:carta|licenca))\b/,
+  delivery: /\b(?:entrega|transporte)(?: gratuito| gratuita| sem custos| gratis| oferecid[oa]| em portugal continental)?\b/,
+  insurance: /\b(?:seguro automovel|seguro|1\.o ano de seguro|primeiro ano de seguro)\b/
+};
+
+const campaignTopic = /\b(?:campanha|vantagen?s|ofertas?|natal|(?:reserva|reservar).*2[. ]?000)\b/;
+const includedDelivery = /\b(?:entrega|transporte) (?:gratuit[oa]|gratis|incluid[oa]|oferecid[oa]|sem custos)\b|\b(?:oferta|oferecemos) (?:d[ao] |[ao] )?(?:entrega|transporte)\b/;
+const parentReference = /\b(?:pais|pai|mae|pa[pt]as?|mamas?|parent(?:s|al)?|progenitor(?:es|a)?|encarregad[oa]s? de educacao|guardian(?:s)?|tutor(?:es|a|as|s)?|padres|madre|pere|mere|eltern|genitori)\b/;
+const closingQuestion = 'Queres que alguém da equipa te ligue para acertarem os próximos passos?';
+const yes = /^(?:sim|sim[, ]+(?:por favor|quero|pode[m]?|obrigad[oa])|pode[m]?|claro|quero|combinado)[.!\s]*$/;
+const endConversation = /^(?:(?:muito )?obrigad[oa]|ate logo|ate breve|nao[, ]+obrigad[oa])[.!\s]*$/;
+
+function benefitOptions(text) {
+  return Object.keys(benefitPatterns).filter(key => benefitPatterns[key].test(text));
+}
+
+function campaignChoice(text, previousReply, current, inCampaign) {
+  if (current.campaignBenefit && qualificationTopic(previousReply) === 'benefit' && yes.test(text)) {
+    return { campaignBenefit: current.campaignBenefit, campaignBenefitConfirmed: true };
+  }
+  if (/\b(?:nao quero (?:a |o )?|dispenso |nao tenho interesse n[oa] )/.test(text)) return null;
+  const options = benefitOptions(text).filter(option => option !== 'delivery' ||
+    !/\bentrega (?:prevista|em marco|do carro|da viatura)\b/.test(text) || includedDelivery.test(text));
+  if (options.length !== 1) return null;
+  const explicitChoice = /\b(?:escolho|escolhi|prefiro|quero ficar com|opto por|fico com|quero a oferta)\b/.test(text);
+  const preference = /\b(?:interessa-me|tenho interesse|gostava d[aeo]|quero|queria|mais jeito)\b/.test(text);
+  const shortAnswer = qualificationTopic(previousReply) === 'benefit' && !text.includes('?') && text.split(/\s+/).length <= 8;
+  const namedOffer = campaignTopic.test(text) || campaignTopic.test(previousReply);
+  if (!(shortAnswer || (inCampaign && (explicitChoice || preference)) || (namedOffer && (explicitChoice || preference)))) return null;
+  if (text.includes('?') && !explicitChoice) return null;
+  return { campaignBenefit: options[0], campaignBenefitConfirmed: explicitChoice || shortAnswer };
+}
+
+function ownAge(text, previousReply) {
+  const stated = /\b(?:tenho|fiz|completei|ja fiz|ja tenho)\s+(\d{1,3})\s+anos\b/.exec(text);
+  const short = /^(?:tenho\s+)?(\d{1,3})(?:\s+anos)?[.!\s]*$/.exec(text);
+  const age = Number(stated?.[1] || (short && (qualificationTopic(previousReply) === 'age' || /^(?:tenho\s+|\d+\s+anos)/.test(text)) ? short[1] : undefined));
+  return age >= 1 && age <= 125 ? age : undefined;
+}
+
+function qualificationTopic(value = '') {
+  const text = normaliseQuestion(questionParts(value).at(-1) || value);
+  if (/\b(?:qu[eé]res|posso|podemos|preferes)\b.{0,80}\b(?:ligue[m]?|ligar|chamada|contact[eoa]|falar com|avancar com a reserva)\b/.test(text)) return 'close';
+  if (/\b(?:qual|que|preferes|manter|escolher)\b.{0,80}\b(?:vantagem|oferta|opcao)\b/.test(text)
+    || /\b(?:manter|escolher)\b.{0,60}\b(?:licenca am|carta am|seguro|entrega|transporte)\b/.test(text)
+    || /\b(?:vantagens|ofertas)\b.{0,75}\b(?:preferes|manter|escolheres)\b/.test(text)) return 'benefit';
+  if (/\b(?:pronto pagamento|financiamento|modalidade de pagamento|como (?:queres|preferes) pagar)\b/.test(text)) return 'payment';
+  if (/\b(?:de onde es|onde (?:estas|moras|vives|te encontras)|(?:que|qual) (?:(?:e )?a tua )?(?:zona|localidade|cidade|concelho)|(?:zona|localidade|cidade|concelho) (?:onde|moras|vives|es)|es de que)\b/.test(text)) return 'locality';
+  if (/\b(?:que idade|qual (?:e a tua )?idade|quantos anos)\b/.test(text)) return 'age';
+  if (/\b(?:tens (?:alguma |a )?(?:carta|licenca)|(?:qual|que|tipo de) (?:a )?(?:carta|licenca))\b/.test(text)) return 'licence';
+  if (/\b(?:e para ti|para quem|uso proprio)\b/.test(text)) return 'recipient';
+  if (/\b(?:como te chamas|o teu nome|como te posso tratar)\b/.test(text)) return 'name';
+  return null;
+}
+
+function bareLocality(message) {
+  const value = message.trim().replace(/[.!]$/, '');
+  if (!/^[\p{L}][\p{L} .'-]{1,60}$/u.test(value) ||
+      /\b(?:sim|nao|ok|obrigad[oa]|carta|licenca|quero|seguro|entrega|financiamento|pagamento)\b/.test(normaliseQuestion(value))) return undefined;
+  return value;
+}
+
+export function commercialTurn(context, contents, currentMessage, campaign) {
+  let previousReply = '';
+  let lastAge;
+  let latestLocality;
+  const hasSavedChoice = Boolean(context.campaignBenefit);
+  let campaignDiscussed = hasSavedChoice;
+  const questions = [];
+  for (const [index, turn] of contents.entries()) {
+    const message = index === contents.length - 1 ? currentMessage : turn.parts[0].text;
+    if (turn.role === 'model') {
+      previousReply = message;
+      questions.push(...questionParts(message));
+      campaignDiscussed ||= campaignTopic.test(normaliseQuestion(message));
+      continue;
+    }
+    const text = normaliseQuestion(message);
+    const age = ownAge(text, previousReply);
+    if (age !== undefined) lastAge = age;
+    const locality = statedLocality(message) || (qualificationTopic(previousReply) === 'locality' && bareLocality(message)) || undefined;
+    if (locality) {
+      context.locality = locality;
+      if (index === contents.length - 1) latestLocality = locality;
+    }
+    const payment = statedPayment(text);
+    const licence = statedLicence(text);
+    if (payment) context.payment = payment;
+    if (licence) context.licence = licence;
+
+    const currentTurn = index === contents.length - 1;
+    if (campaign && (currentTurn || !hasSavedChoice)) {
+      const offer = campaignChoice(text, previousReply, context, campaignDiscussed || campaignTopic.test(text));
+      if (offer) Object.assign(context, offer);
+    }
+    campaignDiscussed ||= campaignTopic.test(text);
+  }
+  // An explicit age from a user message outranks the model's prior inference.
+  if (lastAge !== undefined) {
+    context.minor = lastAge < 18;
+      }
+  if (context.minor === false) delete context.parentParticipating;
+  if (!campaign) {
+    delete context.campaignBenefit;
+    delete context.campaignBenefitConfirmed;
+  }
+  return { previousReply, questions: questions.slice(-4), latestLocality, campaignDiscussed };
+}
+
+function benefitAnswer(context) {
+  return context.campaignBenefit
+    ? 'A campanha inclui apenas uma vantagem. ' + (context.campaignBenefitConfirmed ? 'Escolheste esta opção' : 'Mostraste interesse nesta opção') + ': ' + benefitLabels[context.campaignBenefit] + '.'
+    : 'A campanha inclui apenas uma vantagem à escolha: pagamento da licença AM, entrega gratuita em Portugal continental ou o primeiro ano de seguro automóvel.';
+}
+
+function questionParts(text) {
+  return sentences(text).filter(part => part.endsWith('?'));
+}
+
+const sentences = text => text.trim().split(/(?<=[.!?])\s+/u);
+
+export function withoutParentReferences(reply) {
+  return sentences(reply).filter(sentence => !parentReference.test(normaliseQuestion(sentence.replace(/\bpaís(?:es)?\b/giu, '')))).join(' ');
+}
+
+const similarQuestion = (question, previous) => {
+  const key = qualificationTopic(question);
+  const normal = value => normaliseQuestion(value).replace(/[^a-z0-9]+/g, ' ').trim();
+  return previous.some(item => (key && key === qualificationTopic(item)) || normal(question) === normal(item));
+};
+
+export function acceptedCommercialClose(text, turn) {
+  return yes.test(text) && questionParts(turn.previousReply).some(question => qualificationTopic(question) === 'close');
+}
+
+export function commercialReplyGuard(reply, text, context, turn, campaign, userTurns) {
+  const guard = context.minor === false ? withoutParentReferences(reply) : reply;
+  let clauses = sentences(guard).filter(sentence => sentence && !sentence.endsWith('?'));
+  let question = questionParts(guard)[0];
+  const replyText = normaliseQuestion(guard);
+  const campaignAnswer = campaign && (campaignTopic.test(text) || campaignTopic.test(replyText) ||
+    turn.campaignDiscussed || includedDelivery.test(replyText));
+  if (campaignAnswer) {
+    const offersIn = sentence => {
+      const value = normaliseQuestion(sentence);
+      return benefitOptions(value).filter(option => option !== 'delivery' || includedDelivery.test(value)
+        || (/\b(?:vantagem|oferta|escolh\w+)\b/.test(value) && !/\bentrega prevista\b/.test(value)));
+    };
+    const offerClauses = clauses.filter(sentence => offersIn(sentence).length > 0);
+    const multipleOffers = new Set(offerClauses.flatMap(offersIn)).size > 1;
+    const overOffer = includedDelivery.test(replyText) || multipleOffers;
+    const wantsToCombine = /\b(?:acumular|juntar|combinar|as duas|as tres|as 2|as 3)\b/.test(text);
+    const preserveChoice = context.campaignBenefit && (turn.latestLocality || wantsToCombine || overOffer);
+    if (overOffer || preserveChoice) {
+      clauses = clauses.filter(sentence => !offerClauses.includes(sentence));
+      if (/\b(?:reserva|reservar|marco)\b/.test(text + ' ' + replyText) && !clauses.some(sentence => /2[. ]?000/.test(sentence))) {
+        clauses.push('A reserva é de 2.000 €, com entrega prevista para março.');
+      }
+      clauses.push(benefitAnswer(context));
+      if (context.campaignBenefit && !context.campaignBenefitConfirmed && (turn.latestLocality || wantsToCombine)) {
+        question = 'Queres manter essa opção?';
+      } else if (context.campaignBenefitConfirmed && qualificationTopic(question || '') === 'benefit') question = undefined;
+    }
+  }
+
+  const known = {
+    locality: context.locality, payment: context.payment, licence: context.licence, age: context.minor !== undefined,
+    benefit: context.campaignBenefitConfirmed, recipient: context.recipient, name: context.contactNameMissing === false
+  };
+  if (question && (known[qualificationTopic(question)] || similarQuestion(question, turn.questions))) question = undefined;
+  const isCarConversation = userTurns.some(item => /\b(?:microcarros?|carros?|reserva|reservar|campanha|carta am|sq[34]|l6e)\b/.test(item));
+  const ready = isCarConversation && context.locality && context.payment && (known.age || known.licence) &&
+    (!context.minor || context.parentParticipating) && !context.blocked && !context.followUpOffered &&
+    !endConversation.test(text) && !/\bnao (?:quero|posso|consigo|vou) (?:comprar|reservar|avancar|continuar)\b/.test(text);
+  if (ready && !turn.followUpRequested && !wantsTestDrive(text)
+      && !similarQuestion(closingQuestion, turn.questions) && (!question || qualificationTopic(question) !== 'benefit')) {
+    question = closingQuestion;
+  }
+  return [...clauses, question].filter(Boolean).join(' ') || sentences(commercialFallback(text, context, userTurns, campaign) || '')
+    .filter(sentence => !sentence.endsWith('?')).join(' ') || 'Posso continuar a ajudar-te com o próximo passo.';
 }
 
 export function commercialFollowUp(text, previous, context, userTurns) {

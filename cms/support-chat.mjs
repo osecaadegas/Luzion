@@ -7,7 +7,7 @@ import { contextSchema, conversationLanguage, identityReply,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 import { commercialProduct, currentCampaignReference, serviceGuidance, supportProductAvailability } from './support-chat-knowledge.mjs';
-import { commercialConversation, commercialFallback, commercialFollowUp, explicitHumanRequest, statedLicence, statedLocality, statedPayment, wantsTestDrive } from './support-chat-commercial.mjs';
+import { acceptedCommercialClose, commercialConversation, commercialFallback, commercialFollowUp, commercialReplyGuard, commercialTurn, explicitHumanRequest, wantsTestDrive, withoutParentReferences } from './support-chat-commercial.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const DEFAULT_GATEWAY_MODEL = 'google/gemini-2.5-flash';
@@ -143,7 +143,7 @@ async function licenceReply(contents, language, verifyOfficial) {
   };
 }
 
-function publicFacts({ business, categories, publishedProducts, specificationLabels }, topic, productSlug, wantsLinks) {
+function publicFacts({ business, categories, publishedProducts, specificationLabels }, topic, productSlug, wantsLinks, campaign) {
   const links = wantsLinks ? new Map([['/produtos/', 'Ver catálogo']]) : new Map();
   const products = [];
   for (const product of publishedProducts) {
@@ -183,7 +183,7 @@ function publicFacts({ business, categories, publishedProducts, specificationLab
   return { links, facts: { shop: { address: business.address, hours: business.hours, phone: business.phone,
     whatsapp: supportWhatsAppHref(business.chatbotWhatsapp), email: business.email },
     commercialProduct, usefulPages: Object.fromEntries(links), serviceGuidance,
-    campaignReference: currentCampaignReference(), products } };
+    campaignReference: campaign, products } };
 }
 
 function readReply(output, links, context, products) {
@@ -368,7 +368,7 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
 }
 
 export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
-  getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
+  getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup(), now = () => new Date() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
   const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
   const providers = req => ({ apiKey: directKey, model, gatewayToken: validGatewayModel ? getGatewayToken(req) : '', gatewayModel });
@@ -381,21 +381,12 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const contents = parseConversation(payload);
       if (!contents) return null;
       const context = validatedContext(payload.context);
-      const text = normaliseQuestion(channel === 'whatsapp' && typeof payload.currentMessage === 'string'
-        ? payload.currentMessage : contents.at(-1).parts[0].text);
-      const age = /\b(?:tenho|fiz|tem|fez)\s+(\d{2})\s+anos\b|^(?:tenho\s+)?(\d{2})[.!\s]*$/.exec(text);
-      const statedAge = Number(age?.[1] || age?.[2]);
-      const licence = statedLicence(text);
-      const locality = statedLocality(channel === 'whatsapp' && typeof payload.currentMessage === 'string'
-        ? payload.currentMessage : contents.at(-1).parts[0].text);
-      const payment = statedPayment(text);
-      if (licence) context.licence = licence;
-      if (locality) context.locality = locality;
-      if (payment) context.payment = payment;
-      if (statedAge >= 18 && statedAge <= 99) {
-        context.minor = false;
-        context.parentParticipating = false;
-      }
+      const currentMessage = channel === 'whatsapp' && typeof payload.currentMessage === 'string'
+        ? redact(payload.currentMessage) : contents.at(-1).parts[0].text;
+      const text = normaliseQuestion(currentMessage);
+      const campaign = currentCampaignReference(now());
+      const turn = commercialTurn(context, contents, currentMessage, campaign);
+      const acceptedClose = acceptedCommercialClose(text, turn);
       const detectedLanguage = conversationLanguage(contents, context);
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
@@ -423,7 +414,7 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
         switchingToGeneralCar ? {} : context);
       const wantsLinks = /\b(?:catalogo|folheto|fotos|fotografias|link|hiperligacao|pagina|mostre os modelos|catalogue|brochure|photos)\b/.test(text);
       const catalogue = site || { business: {}, categories: [], publishedProducts: [] };
-      const data = publicFacts(catalogue, topic, productSlug, wantsLinks);
+      const data = publicFacts(catalogue, topic, productSlug, wantsLinks, campaign);
       const publicContext = validatedContext({ ...context, language, ...(switchingToGeneralCar && !productSlug && { product: '' }) });
       const testDrive = wantsTestDrive(text) && !explicitHumanRequest(text) && !contents.some(turn => turn.role === 'user'
         && /\b(?:carta suspensa|inibid[ao] de conduzir|driving ban)\b/.test(normaliseQuestion(turn.parts[0].text)));
@@ -431,6 +422,9 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
         links: [], handoff: { type: 'test-drive', product: productSlug } });
 
       const instructions = [supportInstructions, commercialConversation,
+        context.minor === false && 'A pessoa é adulta. Em caso algum refiras pais ou encarregados de educação na resposta.',
+        turn.questions.length && 'Já fizeste estas perguntas recentemente. Não as repitas nem as reformules: ' + JSON.stringify(turn.questions),
+        acceptedClose && 'A pessoa aceitou a proposta de chamada. Pergunta quando tem disponibilidade.',
         inWhatsApp ? 'Canal WhatsApp. Mantém a conversa aqui. Se contactNameMissing estiver ativo, podes perguntar como prefere que a trates quando for útil para avançar.' : 'Canal website.',
         !site && 'O catálogo atual está indisponível. Responde com os factos comerciais prioritários e não inventes características ou stock.',
         explicitHumanRequest(text) && 'O cliente pediu uma pessoa ou chamada. Responde naturalmente, perguntando por disponibilidade se fizer sentido. O sistema trata do pedido.',
@@ -449,14 +443,24 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       // The service, not the model, decides when to flag a commercial follow-up.
       delete memory.commercialIntent;
       if (context.contactNameMissing !== undefined) memory.contactNameMissing = context.contactNameMissing;
-      if (locality) memory.locality = locality;
-      if (payment) memory.payment = payment;
-      if (licence) memory.licence = licence;
-      else if (['held', 'none'].includes(context.licence) && ['am', 'other'].includes(memory.licence)) memory.licence = context.licence;
-      if (statedAge >= 16 && statedAge <= 17) memory.minor = true;
-      if (statedAge >= 18 && statedAge <= 99) memory.minor = false;
-      const followUp = commercialFollowUp(text, context, memory, userTurns);
+      for (const key of ['locality', 'payment', 'licence', 'minor']) {
+        if (context[key] !== undefined) memory[key] = context[key];
+      }
+      if (memory.minor === false) delete memory.parentParticipating;
+      // Only a customer statement can change the stored campaign choice.
+      for (const key of ['campaignBenefit', 'campaignBenefitConfirmed']) {
+        if (context[key] === undefined) delete memory[key];
+        else memory[key] = context[key];
+      }
+      const followUp = acceptedClose ? 'informacao' : commercialFollowUp(text, context, memory, userTurns);
       const type = followUp || (testDrive ? 'test-drive' : null);
+      if (language === 'pt') {
+        answer.reply = acceptedClose ? (inWhatsApp ? 'A que horas te dá mais jeito falar?' : 'Deixa o teu contacto e a hora que te dá mais jeito.')
+          : commercialReplyGuard(answer.reply, text, memory, { ...turn, followUpRequested: Boolean(type) }, campaign, userTurns);
+      } else if (memory.minor === false) {
+        answer.reply = withoutParentReferences(answer.reply) || { en: 'How can I help with the next step?',
+          es: '¿Cómo te puedo ayudar a seguir?', fr: 'Comment puis-je t’aider pour la suite ?' }[language] || 'Posso ajudar-te com o próximo passo.';
+      }
       const result = { ...answer, context: memory };
       if (type && inWhatsApp) result.handoff = { type, product: productSlug };
       if (type && !inWhatsApp && (!context.followUpOffered || explicitHumanRequest(text) || testDrive)) {
