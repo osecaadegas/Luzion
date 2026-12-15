@@ -103,7 +103,7 @@ const benefitPatterns = {
 };
 
 const campaignTopic = /\b(?:campanha|vantagen?s|ofertas?|natal|(?:reserva|reservar).*2[. ]?000)\b/;
-const includedDelivery = /\b(?:entrega|transporte) (?:gratuit[oa]|gratis|incluid[oa]|oferecid[oa]|sem custos)\b|\b(?:oferta|oferecemos) (?:d[ao] |[ao] )?(?:entrega|transporte)\b/;
+const includedDelivery = /\b(?:entrega|transporte) (?:(?:em portugal continental|ate tua casa|ao domicilio) )?(?:(?:e|esta|fica) )?(?:gratuit[oa]|gratis|incluid[oa]|oferecid[oa]|sem custos)\b|\b(?:oferta|oferecemos) (?:d[ao] |[ao] )?(?:entrega|transporte)\b/;
 const parentReference = /\b(?:pais|pai|mae|pa[pt]as?|mamas?|parent(?:s|al)?|progenitor(?:es|a)?|encarregad[oa]s? de educacao|guardian(?:s)?|tutor(?:es|a|as|s)?|padres|madre|pere|mere|eltern|genitori)\b/;
 const closingQuestion = 'Queres que alguém da equipa te ligue para acertarem os próximos passos?';
 const yes = /^(?:sim|sim[, ]+(?:por favor|quero|pode[m]?|obrigad[oa])|pode[m]?|claro|quero|combinado)[.!\s]*$/;
@@ -251,7 +251,10 @@ export function commercialReplyGuard(reply, text, context, turn, campaign, userT
     const wantsToCombine = /\b(?:acumular|juntar|combinar|as duas|as tres|as 2|as 3)\b/.test(text);
     const preserveChoice = context.campaignBenefit && (turn.latestLocality || wantsToCombine || overOffer);
     if (overOffer || preserveChoice) {
-      clauses = clauses.filter(sentence => !offerClauses.includes(sentence));
+      clauses = clauses.filter(sentence => {
+        const exclusivity = /\b(?:apenas |so )?uma (?:so )?(?:vantagem|oferta)\b/.test(normaliseQuestion(sentence));
+        return !offerClauses.includes(sentence) && !exclusivity;
+      });
       if (/\b(?:reserva|reservar|marco)\b/.test(text + ' ' + replyText) && !clauses.some(sentence => /2[. ]?000/.test(sentence))) {
         clauses.push('A reserva é de 2.000 €, com entrega prevista para março.');
       }

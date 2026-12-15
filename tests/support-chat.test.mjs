@@ -426,7 +426,7 @@ test('campaign remembers an AM preference after locality and never adds free del
   for (const channel of ['web', 'whatsapp']) {
     const say = salesConversation(commercialAssistant(
       ['A disponibilidade depende da campanha. De onde és?'],
-      ['Por seres de Caldas da Rainha, oferecemos a entrega gratuita além da carta AM. Qual a vantagem que preferes?'],
+      ['Só podes escolher uma vantagem. Por seres de Caldas da Rainha, a entrega em Portugal continental está incluída. Qual a vantagem que preferes?'],
       ['Ficas com a carta AM e ainda tens transporte incluído.', { campaignBenefit: 'delivery' }],
       ['Sim, podes ter a carta AM, a entrega gratuita e o seguro.']
     ), channel);
@@ -436,7 +436,8 @@ test('campaign remembers an AM preference after locality and never adds free del
     const locality = await say('Caldas da Rainha');
     assert.equal(locality.context.locality, 'Caldas da Rainha');
     assert.match(locality.reply, /apenas uma vantagem.*licença AM.*Queres manter essa opção\?/);
-    assert.doesNotMatch(locality.reply, /entrega gratuita|oferecemos/);
+    assert.doesNotMatch(locality.reply, /entrega em Portugal continental|está incluída/);
+    assert.equal((locality.reply.match(/uma vantagem/g) || []).length, 1);
     const choice = await say('Sim');
     assert.equal(choice.context.campaignBenefit, 'licence');
     assert.equal(choice.context.campaignBenefitConfirmed, true);
