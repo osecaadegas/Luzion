@@ -240,6 +240,7 @@ export function commercialReplyGuard(reply, text, context, turn, campaign, userT
   const campaignAnswer = campaign && (campaignTopic.test(text) || campaignTopic.test(replyText) ||
     turn.campaignDiscussed || includedDelivery.test(replyText));
   if (campaignAnswer) {
+    clauses = clauses.map(sentence => sentence.replace(/\b(?:garante|assegura|confirma) (?:a )?entrega (?:prevista )?(?:em|para) março\b/giu, 'tem entrega prevista para março'));
     const offersIn = sentence => {
       const value = normaliseQuestion(sentence);
       return benefitOptions(value).filter(option => option !== 'delivery' || includedDelivery.test(value)

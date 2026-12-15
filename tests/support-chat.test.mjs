@@ -486,14 +486,15 @@ test('qualified buyers get a proposed call once and an accepted call uses the ex
     const say = salesConversation(commercialAssistant(
       ['O carro começa nos 7.995 €. De onde és?'],
       ['O microcarro parte dos 7.995 €. Preferes pronto pagamento ou financiamento?'],
-      ['A pronto pagamento, começa nos 7.995 €. Queres pagar a pronto ou financiar?'],
+      ['A pronto pagamento, começa nos 7.995 €. A reserva de 2.000 € garante a entrega prevista para março. Queres pagar a pronto ou financiar?'],
       ['Combinado.', {}],
       ['A autonomia anunciada é de até 100 km. Queres fazer uma chamada?']
     ), channel);
     await say('Quero o carro. Tenho 18 anos e já tenho carta.');
     await say('Santarém');
     const close = await say('Prefiro pronto pagamento.');
-    assert.match(close.reply, /7\.995 €.*equipa te ligue/);
+    assert.match(close.reply, /7\.995 €.*entrega prevista para março.*equipa te ligue/);
+    assert.doesNotMatch(close.reply, /garante a entrega/);
     assert.equal(close.handoff, undefined);
     assert.deepEqual(close.links, []);
     const accepted = await say('Sim');
