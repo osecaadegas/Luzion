@@ -5,7 +5,7 @@ const {categories,publishedProducts,specificationLabels} = embedded
   : await import('../../data/catalogue.mjs');
 const getCategory = id => categories.find(category => category.id === id);
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
-import { validEnquiryPhone } from './support-chat-links.mjs';
+import { chatEnquirySessionStorage, validEnquiryPhone } from './support-chat-links.mjs';
 
 const adminLink=document.querySelector('[data-admin-link]');
 if(adminLink) void (async()=>{
@@ -356,6 +356,12 @@ if (form) {
       if(new URL(form.action).pathname==='/api/enquiries' && globalThis.crypto?.randomUUID) {
         requestId ??= crypto.randomUUID();
         payload.set('request_id',requestId);
+        if(payload.get('origem')==='sandrine') {
+          try {
+            const chatSession=sessionStorage.getItem(chatEnquirySessionStorage);
+            if(chatSession)payload.set('chat_session_id',chatSession);
+          } catch {}
+        }
       }
       let send=fetch;
       if(new URL(form.action).pathname==='/api/enquiries' && document.querySelector('[data-luzion-account]')) {
@@ -364,6 +370,9 @@ if (form) {
         if(session) send=(endpoint,options)=>fetch(endpoint,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});
       }
       const confirmation=await submitEnquiry(form.action,payload,send);
+      if(payload.has('chat_session_id')) {
+        try { sessionStorage.removeItem(chatEnquirySessionStorage); } catch {}
+      }
       if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
       requestId=null;
       track('contact_form_submitted',enquiryContext());

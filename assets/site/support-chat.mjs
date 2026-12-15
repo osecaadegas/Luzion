@@ -1,4 +1,4 @@
-import { supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
+import { chatEnquirySessionStorage, supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
 
 export function remainingReplyDelay(reply, elapsedMs) {
   const characterCount = [...reply.trim()].length;
@@ -42,7 +42,12 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     if (!href || typeof label !== 'string') return null;
     const link = document.createElement('a');
     link.href = href;
-    if (href.startsWith('https://') || href.startsWith('http://')) {
+    const localContact = sessionId && path.startsWith('/contactos/?') && new URL(href, window.location.href).origin === window.location.origin;
+    if (localContact) {
+      link.addEventListener('click', () => {
+        try { sessionStorage.setItem(chatEnquirySessionStorage, sessionId); } catch {}
+      });
+    } else if (href.startsWith('https://') || href.startsWith('http://')) {
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
     }

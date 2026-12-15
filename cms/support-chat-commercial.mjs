@@ -159,9 +159,19 @@ function bareLocality(message) {
   return value;
 }
 
+function statedParentalSupport(text, previousReply) {
+  const parent = /\b(?:pais|pai|mae|encarregad[oa] de educacao)\b/;
+  const asksForSupport = parent.test(normaliseQuestion(questionParts(previousReply).at(-1) || ''));
+  if (!parent.test(text) && !asksForSupport) return undefined;
+  if (/^(?:nao|ainda nao)[.!\s]*$/.test(text)
+    || /\b(?:sem apoio|nao (?:me )?(?:pode[m]?|quer(?:em)?|vai|vao|apoia[m]?)|nao tenho apoio)\b/.test(text)) return false;
+  if ((asksForSupport && yes.test(text))
+    || /\b(?:pode[m]?|vai|vao|aceita[m]?|concorda[m]?) (?:ajudar|participar|acompanhar|falar|estar |tratar)|\b(?:da[o]?|tenho|com) (?:o )?apoio\b/.test(text)) return true;
+  return undefined;
+}
+
 export function commercialTurn(context, contents, currentMessage, campaign) {
   let previousReply = '';
-  let lastAge;
   let latestLocality;
   const hasSavedChoice = Boolean(context.campaignBenefit);
   let campaignDiscussed = hasSavedChoice;
@@ -176,7 +186,12 @@ export function commercialTurn(context, contents, currentMessage, campaign) {
     }
     const text = normaliseQuestion(message);
     const age = ownAge(text, previousReply);
-    if (age !== undefined) lastAge = age;
+    if (age !== undefined) {
+      context.ageYears = age;
+      context.minor = age < 18;
+    }
+    const support = statedParentalSupport(text, previousReply);
+    if (context.minor && support !== undefined) context.parentParticipating = support;
     const locality = statedLocality(message) || (qualificationTopic(previousReply) === 'locality' && bareLocality(message)) || undefined;
     if (locality) {
       context.locality = locality;
@@ -194,10 +209,7 @@ export function commercialTurn(context, contents, currentMessage, campaign) {
     }
     campaignDiscussed ||= campaignTopic.test(text);
   }
-  // An explicit age from a user message outranks the model's prior inference.
-  if (lastAge !== undefined) {
-    context.minor = lastAge < 18;
-      }
+  if (context.ageYears !== undefined) context.minor = context.ageYears < 18;
   if (context.minor === false) delete context.parentParticipating;
   if (!campaign) {
     delete context.campaignBenefit;

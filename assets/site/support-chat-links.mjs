@@ -1,3 +1,5 @@
+export const chatEnquirySessionStorage = 'luzion-marta-enquiry-session';
+
 export const enquiryLabels = Object.freeze({
   informacao: 'Abrir formulário de contacto',
   'test-drive': 'Pedir um test drive',

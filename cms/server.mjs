@@ -12,7 +12,7 @@ import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs'
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
-import { createSupportAssistant, supportChatHandler } from './support-chat.mjs';
+import { createSupportAssistant, supportChatHandler, webChatSessionKey } from './support-chat.mjs';
 import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
 import { whatsappWebhook } from './whatsapp.mjs';
 
@@ -146,6 +146,7 @@ async function submit(req,res) {
   const get = name => typeof form.get(name) === 'string' ? form.get(name).trim() : '';
   const name = get('nome'), email = get('email'), message = get('mensagem'), phone = get('telefone'), company = get('empresa');
   const sandrine = get('origem') === 'sandrine';
+  const chatKey = sandrine ? webChatSessionKey(get('chat_session_id')) : null;
   const preference = get('preferencia_contacto');
   const emailValid = email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const chatContact = ['telefone', 'email'].includes(preference) && (preference === 'telefone' ? validEnquiryPhone(phone) : emailValid)
@@ -190,8 +191,11 @@ async function submit(req,res) {
   const verified=await referralIdentity(req,db);
   const customer=verified && verified.email?.toLowerCase()===email.toLowerCase() ? verified.id : null;
   let error;
-  if(explicitCode || referral || customer) {
-    const result=await service.rpc('cms_referral_enquiry',{p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer});
+  if(explicitCode || referral || customer || chatKey) {
+    const params={p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer};
+    const result=chatKey
+      ? await service.rpc('luzion_submit_web_chat_enquiry',{...params,p_chat_key:chatKey})
+      : await service.rpc('cms_referral_enquiry',params);
     error=result.error;
     if(error?.code==='P0001') return json(res,400,{success:false,message:error.message});
     if(!error && result.data===false) return json(res,200,{success:true,leadId:id});
@@ -202,7 +206,7 @@ async function submit(req,res) {
   if (error) throw error;
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
-    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);
+    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent','chat_session_id']) form.delete(field);
     try {
       const result = await fetch('https://api.web3forms.com/submit',{method:'POST',body:form,signal:AbortSignal.timeout(5000)});
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');

@@ -291,7 +291,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         }));
         if (!saved) throw new Error('WhatsApp enquiry was not saved');
       }
-      const memory = validatedContext({ ...context, ...answer.context });
+      const memory = validatedContext(answer.context ?? context);
+      if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
       const reply = sendFlow ? 'Formulário de pedido de test drive enviado.' : outgoingText(answer, publicOrigin);
       const delay = whatsappReplyDelay(reply, Date.now() - startedAt);
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));

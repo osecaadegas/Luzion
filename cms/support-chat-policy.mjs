@@ -24,8 +24,8 @@ const memorySchema = {
   client: { type: 'string', enum: ['private', 'business'] },
   purpose: { type: 'string', enum: ['commuting', 'mobility', 'landscaping', 'construction', 'transport', 'other'] },
   budget: { type: 'number' }, units: { type: 'number' }, financing: { type: 'boolean' },
-  locality: { type: 'string' }, commercialIntent: { type: 'string', enum: ['finance', 'reserve', 'test-drive'] },
-  minor: { type: 'boolean' }, parentParticipating: { type: 'boolean' }, contactNameMissing: { type: 'boolean' },
+  locality: { type: 'string' }, commercialIntent: { type: 'string', enum: ['finance', 'reserve', 'call', 'test-drive'] },
+  ageYears: { type: 'integer', minimum: 1, maximum: 125 }, minor: { type: 'boolean' }, parentParticipating: { type: 'boolean' }, contactNameMissing: { type: 'boolean' },
   recipient: { type: 'string', enum: ['self', 'family'] },
   licence: { type: 'string', enum: ['am', 'other', 'held', 'none'] },
   payment: { type: 'string', enum: ['cash', 'finance'] },
@@ -48,6 +48,7 @@ export function validatedContext(raw, publishedLinks) {
   if (typeof financing === 'boolean') context.financing = financing;
   if (typeof raw.locality === 'string' && /^[\p{L}][\p{L} .'-]{1,60}$/u.test(raw.locality.trim())) context.locality = raw.locality.trim();
   if (memorySchema.commercialIntent.enum.includes(raw.commercialIntent)) context.commercialIntent = raw.commercialIntent;
+  if (Number.isInteger(raw.ageYears) && raw.ageYears >= 1 && raw.ageYears <= 125) context.ageYears = raw.ageYears;
   if (typeof raw.minor === 'boolean') context.minor = raw.minor;
   if (typeof raw.parentParticipating === 'boolean') context.parentParticipating = raw.parentParticipating;
   for (const key of ['contactNameMissing', 'blocked', 'followUpOffered', 'campaignBenefitConfirmed']) {

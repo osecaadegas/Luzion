@@ -419,7 +419,7 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const testDrive = wantsTestDrive(text) && !explicitHumanRequest(text) && !contents.some(turn => turn.role === 'user'
         && /\b(?:carta suspensa|inibid[ao] de conduzir|driving ban)\b/.test(normaliseQuestion(turn.parts[0].text)));
       if (testDrive && inWhatsApp) return withContext({ reply: 'Que dia te dá mais jeito para o test drive? A equipa confirma a disponibilidade.',
-        links: [], handoff: { type: 'test-drive', product: productSlug } });
+        links: [], context: { ...context, language, commercialIntent: 'test-drive' }, handoff: { type: 'test-drive', product: productSlug } });
 
       const instructions = [supportInstructions, commercialConversation,
         context.minor === false && 'A pessoa é adulta. Em caso algum refiras pais ou encarregados de educação na resposta.',
@@ -443,9 +443,11 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       // The service, not the model, decides when to flag a commercial follow-up.
       delete memory.commercialIntent;
       if (context.contactNameMissing !== undefined) memory.contactNameMissing = context.contactNameMissing;
-      for (const key of ['locality', 'payment', 'licence', 'minor']) {
-        if (context[key] !== undefined) memory[key] = context[key];
+      for (const key of ['locality', 'payment', 'licence', 'ageYears', 'parentParticipating']) {
+        if (context[key] === undefined) delete memory[key];
+        else memory[key] = context[key];
       }
+      if (context.minor !== undefined) memory.minor = context.minor;
       if (memory.minor === false) delete memory.parentParticipating;
       // Only a customer statement can change the stored campaign choice.
       for (const key of ['campaignBenefit', 'campaignBenefitConfirmed']) {
@@ -454,6 +456,8 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       }
       const followUp = acceptedClose ? 'informacao' : commercialFollowUp(text, context, memory, userTurns);
       const type = followUp || (testDrive ? 'test-drive' : null);
+      if (acceptedClose || explicitHumanRequest(text)) memory.commercialIntent = 'call';
+      else if (testDrive) memory.commercialIntent = 'test-drive';
       if (language === 'pt') {
         answer.reply = acceptedClose ? (inWhatsApp ? 'A que horas te dá mais jeito falar?' : 'Deixa o teu contacto e a hora que te dá mais jeito.')
           : commercialReplyGuard(answer.reply, text, memory, { ...turn, followUpRequested: Boolean(type) }, campaign, userTurns);
@@ -475,11 +479,15 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
 
 const conversationId = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 
+export function webChatSessionKey(sessionId) {
+  return typeof sessionId === 'string' && conversationId.test(sessionId) ? createHash('sha256').update(sessionId.toLowerCase()).digest('hex') : null;
+}
+
 export async function storedWebReply(service, support, req, payload) {
   const { sessionId, turnId, message } = payload || {};
-  if (!conversationId.test(sessionId || '') || !conversationId.test(turnId || '') ||
+  const key = webChatSessionKey(sessionId);
+  if (!key || !conversationId.test(turnId || '') ||
       typeof message !== 'string' || !message.trim() || message.length > MAX_QUESTION) return { status: 400 };
-  const key = createHash('sha256').update(sessionId.toLowerCase()).digest('hex');
   const { data: session, error } = await service.from('luzion_web_chat_sessions')
     .select('revision,last_turn,history,answer,expires_at').eq('session_key', key).maybeSingle();
   if (error) {

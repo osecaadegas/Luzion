@@ -1783,24 +1783,33 @@ function downloadCsv(filename,headers,rows) {
   const blob=URL.createObjectURL(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');link.href=blob;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
 }
+const martaQualification = {
+  licence:{am:'Carta AM',other:'Outra carta',held:'Carta indicada, categoria por confirmar',none:'Sem carta'},
+  payment:{cash:'Pronto pagamento',finance:'Financiamento'},
+  benefit:{licence:'Oferta da licença AM',delivery:'Entrega gratuita',insurance:'Seguro automóvel'},
+  intent:{finance:'Pedido de financiamento',reserve:'Interesse em reserva',call:'Pedido de chamada','test-drive':'Pedido de test drive'}
+};
+
 async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   heading('Contactos comerciais');
   const commands=toolbar();
   button('Novo contacto',commands,commerce.manualLead,true);
   const controls=element('div',null,main);controls.className='list-controls';
   const search=field(controls,'Pesquisar contactos','','search');
-  search.placeholder='Nome, email, empresa ou telefone';
+  search.placeholder='Nome, email, telefone, zona ou qualificação';
   const filter=field(controls,'Estado','','text',{'':'Todos',...stage});
   const display=field(controls,'Vista','table','text',{table:'Tabela',board:'Quadro de seguimento'});
   const savedView=readPreference('lead-view');
   if(['table','board'].includes(savedView))display.value=savedView;
   const due=field(controls,'Seguimento até hoje',initialDue,'checkbox');
-  const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros de referência',advanced);
+  const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Mais filtros',advanced);
   const filters=element('div',null,advanced);filters.className='list-controls';
   const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users','user_id'):[],list('cms_products','name'),
     list('cms_categories','name'),list('cms_campaigns','name')]);
   const selections=items=>({'':'Todos',...Object.fromEntries(items.map(item=>[item.id,item.name]))});
   const refCode=field(filters,'Código de referência',typeof initialCode==='string'?initialCode:'');
+  const zone=field(filters,'Localização ou zona');
+  const payment=field(filters,'Modalidade de pagamento','','text',{'':'Todas',...martaQualification.payment});
   const affiliate=field(filters,'Nome do parceiro');
   const product=field(filters,'Produto','','text',selections(products));
   const category=field(filters,'Categoria','','text',selections(categories));
@@ -1810,7 +1819,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   const result=element('p',null,main);result.setAttribute('role','status');
   const content=element('div',null,main);
   const params=page=>({p_search:text(search),p_stage:filter.value||null,p_page:page,p_due:due.checked,p_filters:{
-    code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
+    zone:text(zone)||null,payment:payment.value||null,code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
     campaign:campaign.value||null,employee:employee.value||null,from:from.value||null,until:until.value||null
   }});
   let version=0,timer;
@@ -1836,6 +1845,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
             const card=element('article',null,lane);
             button(item.name,card,()=>edit(item.id));
             if(item.code)element('p',item.affiliate+' · '+item.code,card);
+            if(item.location_zone) element('p',item.location_zone,card);
             if(item.follow_up) element('p','Seguimento · '+formatDay(item.follow_up),card);
             const move=field(card,'Mover para',item.status,'text',stage);
             move.setAttribute('aria-label','Mover '+item.name+' para outro estado');
@@ -1855,9 +1865,12 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
           if(!matches.length) element('p','Sem contactos nesta página.',lane);
         }
       } else {
-        const table=makeTable(['Nome','Email','Telefone','Estado','Referência','Seguimento','Ações'],content,'leads');
+        const table=makeTable(['Nome','Email','Telefone','Estado','Referência','Seguimento','Localização','Qualificação','Ações'],content,'leads');
         for(const item of items) {
-          const tr=row(table,[item.name,item.email,item.phone,null,item.code?item.affiliate+' · '+item.code:'—',formatDay(item.follow_up)]);
+          const shortQualification=[martaQualification.licence[item.license_status],martaQualification.payment[item.payment_preference],
+            martaQualification.benefit[item.campaign_choice]].filter(Boolean).join(' · ');
+          const tr=row(table,[item.name,item.email,item.phone,null,item.code?item.affiliate+' · '+item.code:'—',formatDay(item.follow_up),
+            item.location_zone,shortQualification || (item.qualification_summary?'Ver ficha':null)]);
           element('span',stage[item.status],tr.cells[3]).className='status-tag '+(item.status==='won'?'status-published':'');
           button('Abrir contacto',element('td',null,tr),()=>edit(item.id));
         }
@@ -1889,7 +1902,6 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
       if(whatsapp.data) {
         const {paused,followUp}=whatsapp.data;
-        element('span',paused?'Conversa assumida pela equipa':followUp?'Acompanhamento pedido · Marta ativa':'Marta ativa',actions);
         button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
           if(!requireClean()) return;
           await query(db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
@@ -1897,6 +1909,27 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
           await edit(id);
         });
       }
+    }
+    if(item.qualification_summary || item.source==='sandrine' || whatsapp.data) {
+      const qualification=panel('Qualificação da Marta');
+      const fields=element('dl',null,qualification);fields.className='details-list';
+      const benefit=martaQualification.benefit[item.campaign_choice];
+      const conversation=whatsapp.data
+        ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
+        : item.source==='sandrine'?'Chat do site · Pedido de contacto recebido':null;
+      for(const [label,value] of [
+        ['Localização',item.location_zone],['Carta de condução',martaQualification.licence[item.license_status]],
+        ['Idade indicada',item.age_info && item.age_info+' anos'],
+        ['Apoio dos pais ou encarregado de educação',item.age_info && item.age_info<18 && item.parental_support!==null && item.parental_support!==undefined
+          ? item.parental_support?'Confirmado':'Sem apoio indicado pelo cliente':null],
+        ['Modalidade de pagamento',martaQualification.payment[item.payment_preference]],
+        ['Campanha',benefit && (item.campaign_choice_confirmed?'Escolha confirmada · ':'Interesse indicado · ')+benefit],
+        ['Intenção',martaQualification.intent[item.qualification_intent]],['Conversa',conversation]
+      ]) {
+        if(!value)continue;
+        element('dt',label,fields);element('dd',value,fields);
+      }
+      if(!item.qualification_summary) element('p','Ainda sem dados de qualificação.',qualification);
     }
     if(canManage()) button('Registar venda deste contacto',toolbar(),async()=>{
       if(!requireClean()) return;
@@ -2019,12 +2052,12 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       entries.push(...items);
       if(entries.length>=total || items.length<25) break;
     }
-    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento'],
-      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up]));
+    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento','Localização','Qualificação'],
+      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up,item.location_zone,item.qualification_summary]));
   });
   if(canReviewWhatsAppContacts()) button('Pré-visualizar contactos do WhatsApp',commands,()=>whatsappContactRecoveryPreview());
   search.oninput=()=>{version++;clearTimeout(timer);timer=setTimeout(paint,220);};
-  for(const control of [filter,display,due,refCode,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{
+  for(const control of [filter,display,due,refCode,zone,payment,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{
     clearTimeout(timer);
     if(control===display)writePreference('lead-view',display.value);
     void paint();
