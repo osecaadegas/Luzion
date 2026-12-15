@@ -7,7 +7,7 @@ import { contextSchema, conversationLanguage, identityReply,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 import { commercialProduct, currentCampaignReference, serviceGuidance, supportProductAvailability } from './support-chat-knowledge.mjs';
-import { acceptedCommercialClose, commercialConversation, commercialFallback, commercialFollowUp, commercialReplyGuard, commercialTurn, explicitHumanRequest, wantsTestDrive, withoutParentReferences } from './support-chat-commercial.mjs';
+import { acceptedCommercialClose, commercialAcknowledgement, commercialConversation, commercialFallback, commercialFollowUp, commercialReplyGuard, commercialTurn, explicitHumanRequest, preferredCallTime, wantsTestDrive, withoutParentReferences, withoutRepeatedReply } from './support-chat-commercial.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const DEFAULT_GATEWAY_MODEL = 'google/gemini-2.5-flash';
@@ -391,7 +391,21 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
-      const withContext = answer => ({ ...answer, context: answer.context ?? { ...context, language } });
+      const withContext = answer => ({ ...answer, reply: withoutRepeatedReply(answer.reply,currentMessage,turn.previousReply),
+        context: answer.context ?? { ...context, language } });
+      const acknowledgement = commercialAcknowledgement(currentMessage, turn.previousReply);
+      if (acknowledgement) return withContext({ reply: acknowledgement, links: [] });
+      const explicitContact = explicitHumanRequest(text);
+      const availability = preferredCallTime(currentMessage);
+      if(/\b(?:nao quero chamada|nao me liguem|prefiro nao falar|nao quero falar)\b/.test(text))delete context.callbackPending;
+      if (inWhatsApp && (explicitContact || ((context.callbackPending || acceptedClose) && availability))) {
+        return withContext({
+          reply: availability ? 'Ficou registado que preferes falar '+availability+'. A equipa vai contactar-te.'
+            : 'Registei o pedido de chamada. A equipa da Luzion entra em contacto contigo assim que estiver disponível.',
+          links: [], context: { ...context, language, commercialIntent: 'call', callbackPending: false },
+          handoff: { type: 'informacao' }, salesContact: { availability }
+        });
+      }
       const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
         ?? await licenceReply(contents, language, verifyOfficial);
       if (localReply) return withContext(localReply);
@@ -442,6 +456,8 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const memory = answer.context || publicContext;
       // The service, not the model, decides when to flag a commercial follow-up.
       delete memory.commercialIntent;
+      if (inWhatsApp && (acceptedClose || context.callbackPending)) memory.callbackPending = true;
+      else delete memory.callbackPending;
       if (context.contactNameMissing !== undefined) memory.contactNameMissing = context.contactNameMissing;
       for (const key of ['locality', 'payment', 'licence', 'ageYears', 'parentParticipating']) {
         if (context[key] === undefined) delete memory[key];
@@ -465,6 +481,7 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
         answer.reply = withoutParentReferences(answer.reply) || { en: 'How can I help with the next step?',
           es: '¿Cómo te puedo ayudar a seguir?', fr: 'Comment puis-je t’aider pour la suite ?' }[language] || 'Posso ajudar-te com o próximo passo.';
       }
+      answer.reply = withoutRepeatedReply(answer.reply, currentMessage, turn.previousReply);
       const result = { ...answer, context: memory };
       if (type && inWhatsApp) result.handoff = { type, product: productSlug };
       if (type && !inWhatsApp && (!context.followUpOffered || explicitHumanRequest(text) || testDrive)) {
@@ -489,12 +506,13 @@ export async function storedWebReply(service, support, req, payload) {
   if (!key || !conversationId.test(turnId || '') ||
       typeof message !== 'string' || !message.trim() || message.length > MAX_QUESTION) return { status: 400 };
   const { data: session, error } = await service.from('luzion_web_chat_sessions')
-    .select('revision,last_turn,history,answer,expires_at').eq('session_key', key).maybeSingle();
+    .select('revision,last_turn,history,answer,expires_at,operator_taken_over_at').eq('session_key', key).maybeSingle();
   if (error) {
     console.error('Marta history read failed', { channel: 'web', ...chatErrorDetails(error) });
     throw error;
   }
   const current = session && new Date(session.expires_at).getTime() > Date.now() ? session : null;
+  if (current?.operator_taken_over_at) return { status: 200, answer: { paused: true } };
   if (current?.last_turn === turnId) return { status: 200, answer: current.answer };
   const history = cleanConversationHistory(current?.history);
   const answer = await support.answer(req, { message, history, context: current?.answer?.context });

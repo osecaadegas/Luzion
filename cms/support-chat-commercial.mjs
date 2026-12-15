@@ -7,6 +7,8 @@ A sequência é: para quem é o carro (recipient self ou family), carta AM ou ou
 Em context, regista apenas o que a pessoa confirmou. licence descreve a habilitação que a pessoa já tem. «Ainda não tenho carta, posso tirar a AM?» significa licence none. «Já tenho carta» significa held, sem assumir uma categoria concreta nem pedir outra vez se a pessoa tem carta. Se já souberes que tem carta e de onde é, avança para a proposta ou modalidade de pagamento. Na campanha, apresenta o valor da reserva e a previsão de entrega. Relaciona a vantagem com o que a pessoa pediu. Se já tiver uma opção em mente, não sugiras outra como complemento. Não afirmes que a carta permite conduzir se a categoria não foi confirmada. Só devolve parentParticipating true se a pessoa confirmar que os pais ou encarregado podem participar. Uma pergunta sobre condições não é uma intenção de avançar. Se a pessoa disser que não tem apoio dos pais ou não pode avançar, regista blocked true, responde com simpatia e deixa a porta aberta. Atualiza blocked se a pessoa retomar a compra ou corrigir a situação. Não anuncies encaminhamentos, agendamentos ou aprovações. Não indiques links em texto; usa paths só quando a pessoa pedir catálogo, fotos, um link ou uma página específica. Usa o contexto comercial prioritário para microcarros L6e; não sugiras outros veículos sem pedido explícito.
 Regras comerciais obrigatórias: na campanha há exatamente uma vantagem. Nunca associes a localidade a uma oferta adicional, nem ofereças entrega grátis por já saberes onde mora. Quando customerContext.campaignBenefit estiver preenchido, respeita essa preferência. Se apenas demonstrou interesse e agora indicou a zona, confirma uma vez qual prefere manter. A partir dos 18 anos, nunca menciones pais nem encarregados de educação, mesmo para dizer que não são necessários. Não repitas perguntas que já fizeste recentemente nem perguntas sobre dados que já conheces. Ao saber a zona, a idade ou a carta e a forma de pagamento, avança para propor uma chamada ou para explicar o próximo passo da reserva. Uma proposta só passa à equipa se houver pedido claro ou aceitação.
 
+Se a última mensagem já confirmou o pedido de chamada ou a disponibilidade e a pessoa disser apenas «Ok», «Obrigado», «Está bem» ou «👍», responde apenas com uma despedida curta. Não repitas a mensagem anterior nem faças outra pergunta.
+
 Exemplos de ritmo em português de Portugal, adaptando os factos ao que estiver em vigor:
 Cliente: Vi o anúncio. É mesmo sem carta?
 Marta: Para o nosso microcarro L6e, a carta AM é uma opção a partir dos 16 anos. O carro é para ti?
@@ -29,6 +31,7 @@ Marta: A campanha inclui uma só vantagem. Queres manter a oferta da carta AM?
 `;
 
 export function explicitHumanRequest(text) {
+  if(/\b(?:nao (?:quero|preciso de|podem?|me podem?)|prefiro nao) (?:que me liguem|ligar|receber|falar)\b/.test(text))return false;
   return /^(?:humano|atendimento humano)[.!?]*$/.test(text)
     || /\b(?:falar com (?:uma pessoa|um humano|a (?:vossa |sua )?equipa|um (?:comercial|colega|consultor|operador))|fale comigo|podem ligar-me|pode ligar-me|agendar (?:uma )?chamada|(?:talk|speak) to (?:a person|a human|your team)|hablar con una persona|parler a une personne)\b/.test(text);
 }
@@ -244,6 +247,33 @@ export function acceptedCommercialClose(text, turn) {
   return yes.test(text) && questionParts(turn.previousReply).some(question => qualificationTopic(question) === 'close');
 }
 
+const commercialText = value => normaliseQuestion(value || '').replace(/[^a-z0-9👍👌🙏]+/gu,' ').trim();
+const briefAcknowledgement = value => /^(?:ok(?:ay)?|(?:muito )?obrigad[oa]|(?:es)?ta bem|combinado|perfeito|entendido|👍|👌|🙏)(?: (?:obrigad[oa]|👍|👌|🙏))*$/u.test(commercialText(value));
+
+export function commercialAcknowledgement(message, previousReply) {
+  if(!briefAcknowledgement(message))return null;
+  const previous=commercialText(previousReply);
+  const acknowledgedCall=/\b(?:registei (?:o |a )?(?:pedido de chamada|tua disponibilidade)|(?:equipa|colega).{0,55}(?:vai|ira) (?:ligar|contactar)|ficou registad[ao].{0,45}(?:falar|chamada|ligar|disponibilidade)|chamada (?:esta )?(?:agendada|confirmada))\b/.test(previous);
+  return acknowledgedCall?'Combinado! Até já.':null;
+}
+
+export function withoutRepeatedReply(reply, message, previousReply) {
+  const acknowledgement=commercialAcknowledgement(message,previousReply);
+  if(acknowledgement)return acknowledgement;
+  if(!previousReply || commercialText(reply)!==commercialText(previousReply))return reply;
+  if(briefAcknowledgement(message))return commercialText(previousReply)==='ate ja'?'Até logo.':'Até já.';
+  const fallback='Diz-me o que gostavas de esclarecer a seguir.';
+  return commercialText(previousReply)===commercialText(fallback)?'Em que posso ajudar-te agora?':fallback;
+}
+
+export function preferredCallTime(message) {
+  const text=normaliseQuestion(message).trim();
+  if(/\b(?:nao posso|nao consigo|nao da|nao liguem|nao quero (?:chamada|falar)|nao me liguem)\b/.test(text))return null;
+  if(/^(?:[01]?\d|2[0-3])(?:[:h][0-5]\d|h)[.!]?$/u.test(text))return 'às '+text.replace(/[.!]$/,'');
+  const match=/\b(?:(?:hoje|amanha|segunda(?:-feira)?|terca(?:-feira)?|quarta(?:-feira)?|quinta(?:-feira)?|sexta(?:-feira)?|sabado|domingo)\s+)?(?:(?:a partir d[ae]s?|depois d[ae]s?|antes d[ae]s?|as|pelas|por volta d[ae]s?)\s+)(?:[01]?\d|2[0-3])(?:[:h][0-5]\d|h)?\b|\b(?:de manha|a tarde|ao fim do dia|a noite|a qualquer hora)\b/u.exec(text);
+  return match?message.slice(match.index,match.index+match[0].length).trim():null;
+}
+
 export function commercialReplyGuard(reply, text, context, turn, campaign, userTurns) {
   const guard = context.minor === false ? withoutParentReferences(reply) : reply;
   let clauses = sentences(guard).filter(sentence => sentence && !sentence.endsWith('?'));
@@ -271,7 +301,9 @@ export function commercialReplyGuard(reply, text, context, turn, campaign, userT
       if (/\b(?:reserva|reservar|marco)\b/.test(text + ' ' + replyText) && !clauses.some(sentence => /2[. ]?000/.test(sentence))) {
         clauses.push('A reserva é de 2.000 €, com entrega prevista para março.');
       }
-      clauses.push(benefitAnswer(context));
+      clauses.push(wantsToCombine && context.campaignBenefit
+        ? 'Podes escolher apenas uma vantagem. A opção indicada foi '+benefitLabels[context.campaignBenefit]+'.'
+        : benefitAnswer(context));
       if (context.campaignBenefit && !context.campaignBenefitConfirmed && (turn.latestLocality || wantsToCombine)) {
         question = 'Queres manter essa opção?';
       } else if (context.campaignBenefitConfirmed && qualificationTopic(question || '') === 'benefit') question = undefined;

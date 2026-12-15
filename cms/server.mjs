@@ -15,6 +15,8 @@ import { referralCode, referralHandlers, referralIdentity, referralVisit, safeRe
 import { createSupportAssistant, supportChatHandler, webChatSessionKey } from './support-chat.mjs';
 import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
 import { whatsappWebhook } from './whatsapp.mjs';
+import { preferredCallTime } from './support-chat-commercial.mjs';
+import { createMetaTransport,createSalesDispatch,salesId } from './sales-dispatch.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -107,20 +109,20 @@ const supportChat = supportChatHandler({
     return acceptAttempt(bucket, supportChatRate, 8, 60000) && acceptAttempt('all', supportChatRate, 90, 60000);
   }
 });
-const whatsapp = whatsappWebhook({
-  service, assistant, send, publicOrigin: publicBusiness.domain,
-  settings: {
-    verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
-    appSecret: process.env.WHATSAPP_APP_SECRET,
-    accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
-    testDriveFlowId: process.env.WHATSAPP_TEST_DRIVE_FLOW_ID,
-    commercialPhone: process.env.WHATSAPP_COMMERCIAL_PHONE,
-    commercialTemplateName: process.env.WHATSAPP_COMMERCIAL_TEMPLATE_NAME,
-    commercialTemplateLanguage: process.env.WHATSAPP_COMMERCIAL_TEMPLATE_LANGUAGE || 'pt_PT',
-    graphVersion: process.env.WHATSAPP_GRAPH_VERSION || undefined
-  }
-});
+const whatsappSettings = {
+  verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
+  appSecret: process.env.WHATSAPP_APP_SECRET,
+  accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  testDriveFlowId: process.env.WHATSAPP_TEST_DRIVE_FLOW_ID,
+  salesLeadTemplateName: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_NAME,
+  salesLeadTemplateLanguage: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_LANGUAGE,
+  graphVersion: process.env.WHATSAPP_GRAPH_VERSION || undefined
+};
+const whatsappTransport=createMetaTransport(whatsappSettings);
+const salesDispatch=createSalesDispatch({service,transport:whatsappTransport,publicOrigin:publicBusiness.domain,settings:whatsappSettings});
+const whatsapp=whatsappWebhook({service,assistant,send,publicOrigin:publicBusiness.domain,settings:whatsappSettings,
+  transport:whatsappTransport,sales:salesDispatch});
 const referrals=referralHandlers({db,service,send,origin:PUBLIC_ORIGIN,fromSite,
   allow:req=>{
     const ip=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
@@ -147,6 +149,12 @@ async function submit(req,res) {
   const name = get('nome'), email = get('email'), message = get('mensagem'), phone = get('telefone'), company = get('empresa');
   const sandrine = get('origem') === 'sandrine';
   const chatKey = sandrine ? webChatSessionKey(get('chat_session_id')) : null;
+  const notifyTeam = async id => {
+    if (!chatKey || preview) return;
+    try {
+      if (await salesDispatch.prepare(id,null,preferredCallTime(message))) await salesDispatch.flush({leadId:id});
+    } catch (error) { console.warn('Marta website sales contact failed',{code:error.code || 'unavailable'}); }
+  };
   const preference = get('preferencia_contacto');
   const emailValid = email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   const chatContact = ['telefone', 'email'].includes(preference) && (preference === 'telefone' ? validEnquiryPhone(phone) : emailValid)
@@ -198,12 +206,16 @@ async function submit(req,res) {
       : await service.rpc('cms_referral_enquiry',params);
     error=result.error;
     if(error?.code==='P0001') return json(res,400,{success:false,message:error.message});
-    if(!error && result.data===false) return json(res,200,{success:true,leadId:id});
+    if(!error && result.data===false) {
+      await notifyTeam(id);
+      return json(res,200,{success:true,leadId:id});
+    }
   } else {
     ({error}=await service.from('cms_enquiries').insert(enquiryRow));
   }
   if(error?.code==='23505' && visitId.test(requestId)) return json(res,200,{success:true,leadId:id});
   if (error) throw error;
+  await notifyTeam(id);
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
     for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent','chat_session_id']) form.delete(field);
@@ -269,6 +281,87 @@ async function readAdminMember(req) {
   if(error || !identity.user) return {status:401};
   const {data:member}=await authenticated.from('cms_users').select('role').eq('user_id',identity.user.id).eq('enabled',true).maybeSingle();
   return {status:member?200:403,authenticated,role:member?.role,user:identity.user.id};
+}
+
+async function salesAdmin(req,res,path) {
+  const identity=await readAdminMember(req);
+  if(identity.status!==200)return json(res,identity.status,{message:'Acesso recusado.'});
+  const manager=['super','admin'].includes(identity.role);
+  if(!service)return json(res,503,{message:'Gestão da equipa indisponível.'});
+  if(req.method!=='GET' && !fromSite(req))return json(res,403,{message:'Origem inválida.'});
+
+  const leadRoute=/^\/admin\/sales-leads\/([^/]+)\/(claim|retry)$/.exec(path);
+  if(leadRoute) {
+    const [,id,action]=leadRoute;
+    if(req.method!=='POST' || !salesId.test(id))return json(res,404,{message:'Pedido não encontrado.'});
+    if(action==='retry') {
+      if(!manager)return json(res,403,{message:'Acesso recusado.'});
+      const {data,error}=await service.from('cms_enquiries').select('id').eq('id',id)
+        .not('sales_contact_requested_at','is',null).maybeSingle();
+      if(error)throw error;
+      if(!data)return json(res,404,{message:'Não há pedido de contacto nesta ficha.'});
+      const {data:conversations,error:readError}=await service.from('luzion_whatsapp_leads').select('phone_number')
+        .eq('crm_enquiry_id',id).order('updated_at',{ascending:false}).limit(1);
+      if(readError)throw readError;
+      await salesDispatch.prepare(id,conversations?.[0]?.phone_number || null,null);
+      return json(res,200,await salesDispatch.flush({leadId:id,retry:true}));
+    }
+    const result=await salesDispatch.claim(id,{user:identity.user});
+    if(result.status==='forbidden')return json(res,403,{message:'Este alerta não está disponível para a tua conta comercial.'});
+    if(result.status==='taken')return json(res,409,{message:salesDispatch.claimReply(result)});
+    return json(res,200,{leadId:result.leadId,message:'A lead ficou atribuída a ti.'});
+  }
+
+  if(!manager)return json(res,403,{message:'Acesso recusado.'});
+  const agents=service.from('luzion_sales_agents');
+  const fields='id,name,phone,crm_user_id,active,sort_order';
+  const id=path.startsWith('/admin/sales-agents/')?path.slice('/admin/sales-agents/'.length):null;
+  if(req.method==='GET' && !id) {
+    const {data,error}=await agents.select(fields).is('archived_at',null).order('sort_order').order('name');
+    if(error)throw error;
+    return json(res,200,{agents:data,templateConfigured:salesDispatch.hasTemplate});
+  }
+  if(id && !salesId.test(id))return json(res,404,{message:'Comercial não encontrado.'});
+  const now=new Date().toISOString();
+  if(req.method==='DELETE' && id) {
+    const {data,error}=await agents.update({active:false,archived_at:now,updated_at:now}).eq('id',id)
+      .is('archived_at',null).select('id').maybeSingle();
+    if(error)throw error;
+    return json(res,data?200:404,data?{removed:true}:{message:'Comercial não encontrado.'});
+  }
+  if(!((req.method==='POST' && !id) || (req.method==='PATCH' && id)))return json(res,405,{message:'Método indisponível.'});
+  const chunks=[];
+  let size=0;
+  for await(const chunk of req) {
+    size+=chunk.length;
+    if(size>4096)return json(res,413,{message:'Dados demasiado extensos.'});
+    chunks.push(chunk);
+  }
+  let body;
+  try {body=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return json(res,400,{message:'Formato inválido.'});}
+  const name=typeof body?.name==='string'?body.name.trim():'';
+  const phone=typeof body?.phone==='string'?body.phone.trim():'';
+  const crmUser=body?.crm_user_id || null;
+  if(name.length<2 || name.length>100 || !/^\+[1-9]\d{6,14}$/.test(phone) || (crmUser && !salesId.test(crmUser))
+      || typeof body.active!=='boolean')return json(res,400,{message:'Indica um nome e um número internacional válido, como +351 seguido do número.'});
+  if(crmUser) {
+    const {data,error}=await service.from('cms_users').select('user_id').eq('user_id',crmUser).eq('enabled',true)
+      .in('role',['super','admin','commercial']).maybeSingle();
+    if(error)throw error;
+    if(!data)return json(res,400,{message:'Seleciona uma conta comercial ou administrativa ativa.'});
+  }
+  const values={name,phone,crm_user_id:crmUser,active:body.active,updated_at:now};
+  if(id) {
+    const {data:previous,error:readError}=await service.from('luzion_sales_agents').select('phone').eq('id',id).is('archived_at',null).maybeSingle();
+    if(readError)throw readError;
+    if(!previous)return json(res,404,{message:'Comercial não encontrado.'});
+    if(previous.phone!==phone)values.last_whatsapp_inbound_at=null;
+  }
+  const operation=id?agents.update(values).eq('id',id).is('archived_at',null):agents.insert(values);
+  const {data,error}=await operation.select(fields).maybeSingle();
+  if(error?.code==='23505')return json(res,409,{message:'O número ou a conta CRM já estão associados a outro comercial.'});
+  if(error)throw error;
+  return json(res,data?(id?200:201):404,data || {message:'Comercial não encontrado.'});
 }
 
 async function productPreview(req,res) {
@@ -337,6 +430,8 @@ export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
     if (path === '/api/support-chat') return await supportChat(req, res);
+    if (path==='/admin/sales-agents' || path.startsWith('/admin/sales-agents/') || path.startsWith('/admin/sales-leads/'))
+      return await salesAdmin(req,res,path);
     if (path === '/api/whatsapp') return await whatsapp(req, res);
     if(req.method==='POST' && /^\/api\/referrals\/(validate|visit|clear|bind|contact)$/.test(path)) {
       return service ? await referrals.post(req,res,path) : json(res,503,{message:'Referências indisponíveis.'});

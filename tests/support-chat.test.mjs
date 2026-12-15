@@ -9,6 +9,7 @@ import { campaignReference, currentCampaignReference } from '../cms/support-chat
 import { commercialFollowUp } from '../cms/support-chat-commercial.mjs';
 import { classifyCommercialConsent, recentConversation, sendCommercialReferralNotification, whatsappReplyDelay } from '../cms/whatsapp.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
+import { createSalesDispatch,salesClaimFromMessage } from '../cms/sales-dispatch.mjs';
 
 const origin = 'https://luzion.pt';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
@@ -507,6 +508,52 @@ test('qualified buyers get a proposed call once and an accepted call uses the ex
     const later = await say('E quanto à autonomia?');
     assert.equal(later.reply, 'A autonomia anunciada é de até 100 km.');
   }
+});
+
+
+test('short acknowledgements after a callback confirmation do not call the model or repeat the appointment', async () => {
+  const assistant=createSupportAssistant({apiKey:'test-only',loadSite:async()=>site,
+    fetchImpl:async()=>{throw new Error('Gemini must not be called for a final acknowledgement');}});
+  for(const channel of ['web','whatsapp'])for(const message of ['Ok','Obrigado','Tá bem','👍']) {
+    const result=await assistant.answer({headers:{}},{message,history:[
+      {role:'user',text:'Podem ligar-me depois das 12h?'},
+      {role:'model',text:'A equipa da Luzion vai ligar-te a partir das 12h.'}
+    ]},channel);
+    assert.equal(result.reply,'Combinado! Até já.');
+    assert.equal(result.salesContact,undefined);
+  }
+});
+
+test('commercial alerts use a direct button, fall back on the Meta window error and record uncertainty', async () => {
+  const leadId='d5d9dfee-636d-4c48-b81b-53276eb37b78';
+  const agents=['d5d9dfee-636d-4c48-b81b-53276eb37b79','d5d9dfee-636d-4c48-b81b-53276eb37b80'];
+  let pending=agents.map((agentId,index)=>({lead_id:leadId,agent_id:agentId,to:'+35190000000'+index,direct:true,
+    zone:'Braga',availability:'depois das 12h',age:18,licence:'am',payment:'finance',benefit:'insurance'}));
+  const attempts=[],finished=[];
+  const dispatcher=createSalesDispatch({publicOrigin:'https://luzion.pt',
+    service:{rpc:async(name,params)=>{
+      if(name==='luzion_sales_take_alerts'){
+        const data=pending;pending=[];return {data};
+      }
+      finished.push(params);return {data:null};
+    }},
+    settings:{salesLeadTemplateName:'luzion_lead_equipa'},
+    transport:{available:true,sendPayload:async(phone,payload)=>{
+      attempts.push({phone,payload});
+      if(phone.endsWith('1'))throw new TypeError('timeout');
+      if(payload.type==='interactive')throw Object.assign(new Error('outside window',{cause:400}),{metaCode:131047});
+      return 'wamid.sent';
+    }}});
+  assert.deepEqual(await dispatcher.flush({leadId}),{sent:1,failed:1});
+  assert.deepEqual(await dispatcher.flush({leadId}),{sent:0,failed:0});
+  assert.equal(attempts.length,3);
+  const template=attempts.find(attempt=>attempt.payload.type==='template').payload.template;
+  assert.equal(template.components[0].parameters.length,8);
+  assert.equal(template.components[0].parameters[6].text,'depois das 12h');
+  const payload=template.components[1].parameters[0].payload;
+  assert.deepEqual(salesClaimFromMessage({type:'button',button:{payload}}),{leadId,agentId:agents[0]});
+  assert.equal(finished.find(row=>row.p_agent===agents[0]).p_external,'wamid.sent');
+  assert.equal(finished.find(row=>row.p_agent===agents[1]).p_uncertain,true);
 });
 
 test('the production gateway sends public facts and scrubbed turns, then validates returned links', async () => {

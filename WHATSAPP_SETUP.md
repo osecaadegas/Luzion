@@ -40,3 +40,22 @@ A migração `supabase/migrations/20261215200000_luzion_marta_conversations.sql`
 4. Num pedido de test drive, confirme que o Flow abre e que a submissão mantém a mesma ficha CRM.
 
 Para instalações antigas cujo callback ainda seja a Edge Function `luzion-whatsapp`, configure `LUZION_WHATSAPP_WEBHOOK_URL` com o endpoint HTTPS `/api/whatsapp` da Vercel antes de publicar a função. Mantenha `META_APP_SECRET` e `META_VERIFY_TOKEN` no Supabase. A função valida e reencaminha os eventos assinados para o mesmo serviço.
+
+## Alertas da equipa comercial
+
+Em **Definições → Equipa comercial**, ativa os números que devem receber alertas. Liga a conta CRM de cada comercial para permitir a atribuição pelo painel e o acesso à ficha. A atribuição pelo botão WhatsApp valida o número que recebeu o alerta. Para abrir a ficha no painel, o comercial precisa da conta ligada ou de acesso administrativo.
+
+Depois de o comercial enviar uma mensagem ao número da Marta, o bot pode enviar-lhe um alerta interativo durante a janela de atendimento. Fora dessa janela, configura no Vercel a variável `WHATSAPP_SALES_LEAD_TEMPLATE_NAME` com o nome de um template aprovado na Meta e, se diferente de `pt_PT`, `WHATSAPP_SALES_LEAD_TEMPLATE_LANGUAGE`. Este template é separado dos modelos de referência usados pela integração anterior.
+
+O template usa um único corpo com **oito parâmetros posicionais**, nesta ordem. Acrescenta um botão de **resposta rápida** com o texto «Assumir lead» no índice 0.
+
+1. Nome do cliente
+2. Telefone
+3. Zona
+4. Idade e carta
+5. Modalidade de pagamento
+6. Vantagem de campanha
+7. Melhor hora para ligar
+8. Resumo da qualificação
+
+Sem template, o alerta fica pendente até o comercial abrir uma janela de atendimento por WhatsApp. O botão **Tentar alertas pendentes** na ficha volta a tentar os alertas elegíveis e as rejeições confirmadas pela Meta. Um envio cujo resultado ficou incerto não é repetido automaticamente.

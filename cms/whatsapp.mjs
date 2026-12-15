@@ -3,6 +3,8 @@ import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyM
 import { publicProductSlug } from '../assets/site/support-chat-links.mjs';
 import { chatErrorDetails, MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY, redact } from './support-chat.mjs';
 import { validatedContext } from './support-chat-policy.mjs';
+import { withoutRepeatedReply } from './support-chat-commercial.mjs';
+import { createMetaTransport,createSalesDispatch,salesClaimFromMessage } from './sales-dispatch.mjs';
 import { testDriveFlowMessage, testDriveSubmission, testDriveSummary, wantsTestDriveForm } from './whatsapp-test-drive.mjs';
 
 const MAX_WEBHOOK_BYTES = 1_000_000;
@@ -137,35 +139,21 @@ export async function sendCommercialReferralNotification({ service, settings = {
   }
 }
 
-export function whatsappWebhook({ service, assistant, send, publicOrigin, settings = {}, fetchImpl = fetch }) {
-  const { verifyToken, appSecret, accessToken, phoneNumberId, testDriveFlowId, graphVersion = 'v27.0' } = settings;
-  const configured = Boolean(service && verifyToken && appSecret && accessToken && /^\d+$/.test(phoneNumberId || '') && /^v\d{1,3}\.0$/.test(graphVersion));
+export function whatsappWebhook({ service, assistant, send, publicOrigin, settings = {}, fetchImpl = fetch,
+  transport = createMetaTransport(settings,fetchImpl), sales = createSalesDispatch({ service,transport,publicOrigin,settings }) }) {
+  const { verifyToken, appSecret, phoneNumberId, testDriveFlowId } = settings;
+  const configured = Boolean(service && verifyToken && appSecret && transport.available);
   const digest = value => createHash('sha256').update(value).digest();
   const headers = { 'Cache-Control': 'no-store' };
-
-  const graphRequest = (payload, timeout) => fetchImpl(`https://graph.facebook.com/${graphVersion}/${phoneNumberId}/messages`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeout)
-  });
-
-  async function sendPayload(phone, payload) {
-    const response = await graphRequest({ ...payload, to: phone }, 6000);
-    if (!response.ok) throw new Error('WhatsApp delivery failed', { cause: response.status });
-    const id = (await response.json()).messages?.[0]?.id;
-    if (typeof id !== 'string' || !id) throw new Error('WhatsApp delivery missing ID');
-    return id;
-  }
-
+  const { graphRequest,sendPayload } = transport;
   const sendMessage = (phone, reply) => sendPayload(phone, {
     messaging_product: 'whatsapp', type: 'text', text: { body: reply, preview_url: false }
   });
-  const sendCommercialTemplate = (phone, template) => sendPayload(phone, {
-    messaging_product: 'whatsapp', type: 'template',
-    template: { name: template.name, language: { code: template.language }, components: [{ type: 'body', parameters:
-      template.parameters.map(text => ({ type: 'text', text: String(text).slice(0, 900) })) }] }
-  });
+
+  async function flushSales(input) {
+    try { await sales.flush(input); }
+    catch(error) { console.warn('Marta sales alert queue failed',chatErrorDetails(error)); }
+  }
 
   async function handleMessage(req, message, contacts) {
     const arrivedAt = new Date().toISOString();
@@ -182,6 +170,17 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
     const question = (submission ? testDriveSummary(submission) : extractCustomerText(message)).slice(0, MAX_QUESTION);
     const timestamp = new Date(Number(message.timestamp) * 1000);
     const occurredAt = Number.isFinite(timestamp.getTime()) ? timestamp.toISOString() : new Date().toISOString();
+    const salesClaim = salesClaimFromMessage(message);
+    const agentId = await sales.registerAgentMessage(phone,occurredAt);
+    if (salesClaim || agentId) {
+      if (agentId && salesClaim?.leadId && salesClaim.agentId === agentId) {
+        const result = await sales.claim(salesClaim.leadId,{agentId,phone,click:id});
+        const reply = sales.claimReply(result);
+        if (reply) await sendMessage(phone,reply);
+      }
+      if (agentId) await flushSales({agentId});
+      return;
+    }
     valueOf(await service.from('luzion_whatsapp_leads').upsert({ phone_number: phone }, { onConflict: 'phone_number', ignoreDuplicates: true }));
     valueOf(await service.from('luzion_whatsapp_messages').upsert({
       message_id: id, phone_number: phone, direction: 'inbound', body: question, received_at: occurredAt
@@ -194,6 +193,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       p_email: submittedContact.email, p_message: question
     }));
     const customerName = typeof sync?.contact_name === 'string' ? sync.contact_name : null;
+    let contactId = sync?.contact_id;
 
     const claim = valueOf(await service.rpc('luzion_whatsapp_claim_reply', { p_phone: phone, p_message: id }));
     if (claim === 'busy') throw new Error('Another WhatsApp reply is in progress');
@@ -214,6 +214,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       let pendingReferral = lead.commercial_contact_pending && typeof lead.commercial_contact_pending === 'object'
         && !Array.isArray(lead.commercial_contact_pending) ? lead.commercial_contact_pending : null;
       let answer = { reply: 'Podes escrever aqui o que queres saber?' };
+      let previousReply = '';
       if (flowReply && !submission) {
         answer = { reply: 'Não consegui ler o formulário. Envia novamente o pedido ou escreve «test drive» para receber um novo formulário.' };
       } else if (submission) {
@@ -221,7 +222,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         answer = submission.date < today
           ? { reply: 'A data que escolheste já passou. Escreve «test drive» para receber um novo formulário.' }
           : { reply: 'Recebemos o seu pedido de test drive. A equipa Luzion vai confirmar contigo a data e o horário por WhatsApp.',
-            handoff: { type: 'test-drive' } };
+            handoff: { type: 'test-drive' }, salesContact: { availability: submission.date+' · '+submission.period } };
       } else if (question) {
         let rows;
         try {
@@ -233,22 +234,16 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           console.warn('Marta history read failed', { channel: 'whatsapp', ...chatErrorDetails(error) });
         }
         const { history, pending: previousQuestions } = recentConversation(rows);
+        previousReply = history.at(-1)?.role === 'model' ? history.at(-1).text : '';
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
           && typeof pendingReferral.interest === 'string' ? pendingReferral : null;
         const consent = pending ? classifyCommercialConsent(question) : null;
         if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
           answer = { reply: 'Obrigado pela autorização. Ainda estou a confirmar se o pedido chegou à equipa. Podemos continuar por aqui.' };
         } else if (pending && consent === 'yes') {
-          const notification = await sendCommercialReferralNotification({ service, sendTemplate: sendCommercialTemplate,
-            settings, inboundId: id, phone, name: customerName || lead.customer_name, referral: pending });
-          if (notification.sent) {
-            answer = { reply: 'Obrigado! Já passei o teu contacto à equipa comercial da Luzion. Um colega vai enviar-te uma mensagem por WhatsApp a partir de outro número.' };
-            pendingReferral = null;
-          } else if (notification.state === 'sending') {
-            answer = { reply: 'Já registei a tua autorização e estou a confirmar o envio à equipa. Ainda não consigo confirmar que a notificação foi entregue.' };
-          } else {
-            answer = { reply: 'Não consegui encaminhar o teu contacto neste momento, por isso ainda não o partilhei com a equipa comercial. Podemos continuar por aqui.' };
-          }
+          answer = { reply: 'Registei a tua autorização. Um colega da Luzion poderá escrever-te por WhatsApp a partir de outro número.',
+            salesContact: {} };
+          pendingReferral = null;
         } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria)\b/i.test(question)) {
           pendingReferral = null;
           answer = { reply: 'Está bem, não vou partilhar o teu contacto. Se tiveres alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
@@ -271,7 +266,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       const sendFlow = Boolean(testDriveFlowId && wantsTestDriveForm(answer) && !submission);
       const flagFollowUp = Boolean(answer.handoff && !sendFlow && (!lead.handoff_at || submission));
       if (flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
-        && settings.commercialPhone && settings.commercialTemplateName && !pendingReferral) {
+        && !pendingReferral && !answer.salesContact) {
         const model = /\bsx[ -]?sq4\b/i.test(question) ? 'SX-SQ4' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
@@ -290,10 +285,18 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           p_type: enquiryType, p_qualified: qualifiedRequests.has(enquiryType)
         }));
         if (!saved) throw new Error('WhatsApp enquiry was not saved');
+        contactId = saved;
       }
       const memory = validatedContext(answer.context ?? context);
       if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
-      const reply = sendFlow ? 'Formulário de pedido de test drive enviado.' : outgoingText(answer, publicOrigin);
+      let salesRequested = false;
+      if (answer.salesContact) {
+        try { salesRequested = Boolean(contactId && await sales.prepare(contactId,phone,answer.salesContact.availability)); }
+        catch(error) { console.warn('Marta sales contact save failed',chatErrorDetails(error)); }
+        if (!salesRequested && !submission) answer.reply = 'Ainda não consegui registar o pedido de contacto. Posso continuar a ajudar-te por aqui.';
+      }
+      const reply = sendFlow ? 'Formulário de pedido de test drive enviado.'
+        : withoutRepeatedReply(outgoingText(answer,publicOrigin),question,previousReply);
       const delay = whatsappReplyDelay(reply, Date.now() - startedAt);
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
       await typing;
@@ -312,6 +315,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           handoff: flagFollowUp, chat_context: memory,
           commercial_contact_pending: pendingReferral }
       }));
+      if (salesRequested) await flushSales({leadId:contactId});
     } catch (error) {
       await service.from('luzion_whatsapp_messages').update({ processing_started_at: null }).eq('message_id', id).is('replied_at', null);
       throw error;

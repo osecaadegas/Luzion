@@ -29,7 +29,7 @@ const memorySchema = {
   recipient: { type: 'string', enum: ['self', 'family'] },
   licence: { type: 'string', enum: ['am', 'other', 'held', 'none'] },
   payment: { type: 'string', enum: ['cash', 'finance'] },
-  blocked: { type: 'boolean' }, followUpOffered: { type: 'boolean' },
+  blocked: { type: 'boolean' }, callbackPending: { type: 'boolean' }, followUpOffered: { type: 'boolean' },
   campaignBenefit: { type: 'string', enum: ['licence', 'delivery', 'insurance'] }, campaignBenefitConfirmed: { type: 'boolean' }
 };
 
@@ -51,7 +51,7 @@ export function validatedContext(raw, publishedLinks) {
   if (Number.isInteger(raw.ageYears) && raw.ageYears >= 1 && raw.ageYears <= 125) context.ageYears = raw.ageYears;
   if (typeof raw.minor === 'boolean') context.minor = raw.minor;
   if (typeof raw.parentParticipating === 'boolean') context.parentParticipating = raw.parentParticipating;
-  for (const key of ['contactNameMissing', 'blocked', 'followUpOffered', 'campaignBenefitConfirmed']) {
+  for (const key of ['contactNameMissing', 'blocked', 'callbackPending', 'followUpOffered', 'campaignBenefitConfirmed']) {
     if (typeof raw[key] === 'boolean') context[key] = raw[key];
   }
   return context;

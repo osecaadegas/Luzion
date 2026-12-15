@@ -118,6 +118,12 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       });
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
+      if (answer.paused) {
+        pending.remove();
+        pendingTurn = null;
+        status.textContent = 'A equipa Luzion está a acompanhar o teu pedido. A Marta responderá aqui quando a conversa for retomada.';
+        return;
+      }
       if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
       const delay = remainingReplyDelay(answer.reply, performance.now() - startedAt);
       pendingTurn = null;

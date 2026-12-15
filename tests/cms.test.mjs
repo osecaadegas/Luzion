@@ -185,7 +185,12 @@ async function isolatedCmsHttp(t,db) {
     ['luzion_whatsapp_complete_reply',['p_phone','p_inbound','p_outbound','p_reply','p_name','p_customer_time','p_result']],
     ['luzion_whatsapp_sync_contact',['p_phone','p_message_id','p_profile_name','p_explicit_name','p_email','p_message']],
     ['luzion_save_web_chat_turn',['p_key','p_revision','p_turn','p_history','p_answer']],
-    ['luzion_submit_web_chat_enquiry',['p_row','p_code','p_visit','p_customer','p_chat_key']]
+    ['luzion_submit_web_chat_enquiry',['p_row','p_code','p_visit','p_customer','p_chat_key']],
+    ['luzion_sales_agent_inbound',['p_phone','p_at']],
+    ['luzion_sales_request',['p_lead','p_phone','p_availability']],
+    ['luzion_sales_take_alerts',['p_lead','p_agent','p_template','p_retry']],
+    ['luzion_sales_finish_alert',['p_lead','p_agent','p_external','p_error','p_uncertain']],
+    ['luzion_sales_claim',['p_lead','p_agent','p_phone','p_user','p_click']]
   ]);
   const whatsappReplies=[];
   const typingEvents=[];
@@ -228,12 +233,40 @@ async function isolatedCmsHttp(t,db) {
     const table=target.pathname.split('/').at(-1);
     const credential=request.headers.get('authorization');
     const service=credential==='Bearer isolated-service';
+    const testIdentity={'Bearer qa-admin':'00000000-0000-0000-0000-000000000001',
+      'Bearer qa-agent':'00000000-0000-0000-0000-000000000004'}[credential];
+    if(target.pathname==='/auth/v1/user')return testIdentity?reply({id:testIdentity}):reply({message:'Invalid token'},401);
     const run=fn=>db.transaction(async tx=>{
       await tx.exec(service?'set local role service_role':'set local role anon');
       return fn(tx);
     });
     const eq=key=>target.searchParams.get(key)?.slice(3);
     try {
+      if(table==='cms_users' && (testIdentity || service)) {
+        const rows=(await db.query('select user_id,role from public.cms_users where user_id=$1 and enabled',[eq('user_id')])).rows;
+        return reply(rows);
+      }
+      if(service && table==='luzion_sales_agents') {
+        if(request.method==='GET') {
+          const rows=(await run(tx=>tx.query('select * from public.luzion_sales_agents where archived_at is null'+
+            (eq('id')?' and id=$1':''),eq('id')?[eq('id')]:[]))).rows;
+          return reply(rows);
+        }
+        if(request.method==='POST') {
+          const values=await request.json();
+          const rows=(await run(tx=>tx.query('insert into public.luzion_sales_agents(name,phone,crm_user_id,active) values($1,$2,$3,$4) returning *',
+            [values.name,values.phone,values.crm_user_id,values.active]))).rows;
+          return reply(rows[0],201);
+        }
+        if(request.method==='PATCH') {
+          const values=await request.json();
+          const rows=values.archived_at
+            ? (await run(tx=>tx.query('update public.luzion_sales_agents set active=false,archived_at=$2 where id=$1 returning *',[eq('id'),values.archived_at]))).rows
+            : (await run(tx=>tx.query('update public.luzion_sales_agents set name=$2,phone=$3,crm_user_id=$4,active=$5 where id=$1 returning *',
+              [eq('id'),values.name,values.phone,values.crm_user_id,values.active]))).rows;
+          return reply(rows[0]);
+        }
+      }
       if(table==='cms_products' && target.searchParams.has('slug')) {
         return reply((await run(tx=>tx.query('select id from public.cms_products where slug=$1'+(service?" and status='published'":''),[eq('slug')]))).rows);
       }
@@ -357,6 +390,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await db.exec(await readFile(new URL('../supabase/migrations/20261215190000_luzion_whatsapp_crm_contacts.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261215200000_luzion_marta_conversations.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261215211918_luzion_marta_lead_qualification.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261215221504_luzion_sales_lead_dispatch.sql',import.meta.url),'utf8'));
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
@@ -858,6 +892,63 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal((await searchContacts('Santarém')).total,0);
     await assert.rejects(db.exec("select public.luzion_submit_web_chat_enquiry('{}',null,null,null,null)"),/permission denied/);
     await db.exec('reset role; set role service_role');
+
+    const agentSettings=(method,values,token='qa-admin')=>({method,
+      headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:values?JSON.stringify(values):undefined});
+    assert.equal((await http('/admin/sales-agents')).status,401);
+    assert.equal((await http('/admin/sales-agents',agentSettings('GET',null,'qa-agent'))).status,403);
+    const roster=JSON.parse((await http('/admin/sales-agents',agentSettings('GET'))).body).agents;
+    assert.deepEqual(roster.map(entry=>entry.phone),['+351924698832','+351936626909']);
+    const agentDraft={name:'Comercial teste',phone:'+351910000055',active:true,crm_user_id:null};
+    const third=await http('/admin/sales-agents',agentSettings('POST',agentDraft));
+    assert.equal(third.status,201,third.body);
+    const thirdPath='/admin/sales-agents/'+JSON.parse(third.body).id;
+    const edited=await http(thirdPath,agentSettings('PATCH',{...agentDraft,name:'Comercial revisto',active:false}));
+    assert.equal(edited.status,200,edited.body);
+    assert.equal(JSON.parse(edited.body).active,false);
+    assert.equal((await http(thirdPath,agentSettings('DELETE'))).status,200);
+    assert.equal((await http('/admin/sales-agents',agentSettings('POST',{...agentDraft,phone:'919000000'}))).status,400);
+    assert.equal((await http('/admin/sales-agents/'+roster[0].id,agentSettings('PATCH',{...roster[0],crm_user_id:agent}))).status,200);
+
+    await db.exec('update public.luzion_sales_agents set last_whatsapp_inbound_at=now() where active');
+    const dispatchStart=whatsappReplies.length;
+    const acceptedCall=await incoming('wa-sales-call','Podem ligar-me depois das 12h.',{phone});
+    assert.equal(acceptedCall.status,200,acceptedCall.body);
+    const alerts=whatsappReplies.slice(dispatchStart).filter(payload=>payload.interactive?.type==='button');
+    assert.deepEqual(alerts.map(payload=>payload.to).sort(),roster.map(entry=>entry.phone.slice(1)).sort());
+    for(const alert of alerts) {
+      assert.match(alert.interactive.body.text,/Santarém[\s\S]*Pronto pagamento[\s\S]*depois das 12h/);
+    }
+    const latest=await db.query('select lead_notified_at is not null as notified from public.cms_enquiries where id=$1',[whatsappContact]);
+    assert.equal(latest.rows[0].notified,true);
+    const beforeAck=whatsappReplies.length;
+    assert.equal((await incoming('wa-sales-call','Podem ligar-me depois das 12h.',{phone})).status,200);
+    assert.equal(whatsappReplies.length,beforeAck);
+    assert.equal((await incoming('wa-sales-ok','Ok',{phone})).status,200);
+    assert.equal(whatsappReplies.at(-1).text.body,'Combinado! Até já.');
+
+    const click=(alert,index)=>incoming('agent-claim-'+index,{type:'interactive',interactive:{type:'button_reply',
+      button_reply:{id:alert.interactive.action.buttons[0].reply.id}}},{phone:alert.to});
+    const startClaims=whatsappReplies.length;
+    const simultaneous=await Promise.all(alerts.map(click));
+    assert.ok(simultaneous.every(response=>response.status===200));
+    const claimReplies=whatsappReplies.slice(startClaims).filter(payload=>payload.type==='text');
+    assert.equal(claimReplies.filter(payload=>payload.text.body.includes('atribuída a ti')).length,1);
+    assert.equal(claimReplies.filter(payload=>payload.text.body.includes('já foi assumida por')).length,1);
+    const assigned=(await db.query('select e.assigned_agent_id,e.assigned_agent_name,w.operator_taken_over_at is not null as paused '+
+      'from public.cms_enquiries e join public.luzion_whatsapp_leads w on w.crm_enquiry_id=e.id where e.id=$1',[whatsappContact])).rows[0];
+    assert.equal(assigned.paused,true);
+    assert.ok(roster.some(entry=>entry.id===assigned.assigned_agent_id && entry.name===assigned.assigned_agent_name));
+    const beforeRepeatedClick=whatsappReplies.length;
+    assert.equal((await click(alerts[0],0)).status,200);
+    assert.equal(whatsappReplies.length,beforeRepeatedClick);
+    assert.equal((await incoming('wa-sales-while-paused','Posso escolher outra cor?',{phone})).status,200);
+    assert.equal(whatsappReplies.length,beforeRepeatedClick);
+    const claimWeb=await http('/admin/sales-leads/'+webContact+'/claim',agentSettings('POST',null,'qa-agent'));
+    assert.equal(claimWeb.status,200,claimWeb.body);
+    assert.equal((await db.query('select assigned_to from public.cms_enquiries where id=$1',[webContact])).rows[0].assigned_to,agent);
+    const pausedWebsite=await webTurn(randomUUID(),'Mais uma pergunta.');
+    assert.deepEqual(JSON.parse(pausedWebsite.body),{paused:true});
 
     await db.exec(`reset role; update public.cms_users set enabled=false where user_id='${admin}'; set role authenticated; set request.jwt.claim.sub='${admin}'`);
     await assert.rejects(db.exec('select public.cms_traffic_report(7,0,null)'),/Permission denied/);
