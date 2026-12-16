@@ -1939,7 +1939,10 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       db.rpc('cms_whatsapp_conversation_status',{p_enquiry:id})
     ]);
     heading(item.name);
-    const overview=panel(null);overview.classList.add('lead-overview');
+    const workspace=element('div',null,main);workspace.className='lead-detail';
+    const columns=element('div',null,workspace);columns.className='lead-detail-columns';
+    const overview=panel(null,columns);overview.classList.add('lead-overview');
+    const commercial=element('section',null,columns);commercial.className='lead-commercial';
     const shortcuts=toolbar(overview);
     button('Voltar aos contactos',shortcuts,()=>requireClean() && enquiriesPage());
     const phone=String(item.phone || '').replace(/[\s().-]/g,'');
@@ -1997,15 +2000,16 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
         });
       }
     }
-    if(canManage()) button('Registar venda deste contacto',toolbar(),async()=>{
+    const commercialActions=toolbar(commercial);commercialActions.classList.add('lead-commercial-actions');
+    if(canManage()) button('Registar venda deste contacto',commercialActions,async()=>{
       if(!requireClean()) return;
       await openArea({...areas.get('Vendas'),action:()=>commerce.sales(item)});
     });
-    button('Criar proposta comercial',toolbar(),async()=>{
+    button('Criar proposta comercial',commercialActions,async()=>{
       if(!requireClean())return;
       done('');await leadProposal(item,products,()=>edit(id));
     },true);
-    const form=panel('Pedido comercial');
+    const form=panel('Pedido comercial',commercial);form.classList.add('lead-request');
     const contact=element('dl',null,form);contact.className='details-list';
     for(const [label,value] of [['Email',item.email],['Telefone',item.phone],['Empresa',item.company]]) {
       if(!value) continue;
@@ -2034,13 +2038,15 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       const displayed=key==='preferencia_contacto'?({email:'Email',telefone:'Telefone'}[value] || value):value;
       element('p',(detailLabels[key] || key)+': '+displayed,form);
     }
-    const state=field(form,'Estado',item.status,'text',stage);
-    const notes=field(form,'Notas internas',item.notes,'textarea');
-    const follow=field(form,'Próximo contacto',item.follow_up,'date');
-    const assigned=canManage()?field(form,'Colaborador',item.assigned_to || '','text',{'':'Sem atribuição',...Object.fromEntries(users.filter(user=>user.enabled || user.user_id===item.assigned_to).map(user=>[user.user_id,user.display_name || roles[user.role]+' · '+user.user_id.slice(0,8)]))}):null;
-    const campaign=canManage()?field(form,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(
+    const requestFields=element('div',null,form);requestFields.className='lead-request-fields';
+    const state=field(requestFields,'Estado',item.status,'text',stage);
+    const notes=field(requestFields,'Notas internas',item.notes,'textarea');
+    notes.closest('label').classList.add('lead-request-notes');
+    const follow=field(requestFields,'Próximo contacto',item.follow_up,'date');
+    const assigned=canManage()?field(requestFields,'Colaborador',item.assigned_to || '','text',{'':'Sem atribuição',...Object.fromEntries(users.filter(user=>user.enabled || user.user_id===item.assigned_to).map(user=>[user.user_id,user.display_name || roles[user.role]+' · '+user.user_id.slice(0,8)]))}):null;
+    const campaign=canManage()?field(requestFields,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(
       campaigns.filter(entry=>!entry.archived || entry.id===item.campaign_id).map(entry=>[entry.id,entry.name]))}):null;
-    const estimate=canManage()?field(form,'Valor estimado (€)',item.estimated_value,'number'):null;
+    const estimate=canManage()?field(requestFields,'Valor estimado (€)',item.estimated_value,'number'):null;
     if(estimate){estimate.min='0';estimate.step='.01';}
     submitButton(form,'Guardar contacto',async()=>{
       const updates={status:state.value,notes:text(notes),follow_up:follow.value || null};
