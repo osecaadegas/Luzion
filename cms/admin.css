@@ -751,3 +751,63 @@ section.campaign-documents {margin-bottom:1.25rem;padding:clamp(1.1rem,2.4vw,1.8
   .lead-detail :is(.lead-conversation-actions,.lead-commercial-actions) {row-gap:.3rem}
   .lead-detail .contact-chat-history {height:clamp(10rem,40dvh,28rem)}
 }
+
+/* Shared commercial workspace */
+[data-theme="dark"] {
+  --paper: #101923;
+  --white: #142230;
+  --soft: #1b2c3d;
+  --line: #33475b;
+  --active: #143b56;
+  --primary: #17668f;
+  --primary-hover: #1e78a4;
+}
+.crm-segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  padding: .25rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: .65rem;
+  align-self: end;
+}
+.crm-segmented button { min-height: 36px; border-color: transparent; background: transparent; }
+.crm-segmented button[aria-pressed="true"] { border-color: var(--line); background: var(--active); color: var(--ink); }
+.dashboard-metrics article { min-width: 0; font-variant-numeric: tabular-nums; }
+.dashboard-metrics article > span { display: block; color: var(--muted); font-size: .85rem; }
+.crm-stock-metrics { margin-block: 0 1rem; }
+.crm-pipeline > button { margin-block: 0 .75rem; }
+#main :is(.panel,.table-scroll) { min-width: 0; }
+#main :is(td, dd) { overflow-wrap: anywhere; }
+#main label[hidden] { display: none; }
+@media (max-width: 767px) {
+  .crm-segmented button { min-height: 44px; }
+  .crm-stock-metrics { grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); }
+}
+
+.crm-pipeline-stages { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap: .55rem; }
+.crm-pipeline-stages article { display: grid; gap: .4rem; align-content: start; padding: .7rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--paper); }
+.crm-pipeline-stages strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; }
+.crm-pipeline-stages button { justify-self: start; }
+
+.crm-funnel { display: grid; gap: .55rem; }
+.crm-funnel > div { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.3fr); gap: .75rem; align-items: center; }
+.crm-funnel dd { display: flex; align-items: center; gap: .65rem; margin: 0; }
+.crm-funnel meter { flex: 1; min-width: 0; accent-color: var(--primary); }
+.crm-funnel strong { min-width: 2ch; text-align: end; font-variant-numeric: tabular-nums; }
+
+#admin-dialog[data-kind="side"] {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 28rem);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border-radius: 0;
+}
+@media print {
+  #sidebar, #topbar, #mobile-navigation, #navigation-drawer, .dashboard-filters, #main button { display: none !important; }
+  #main { margin: 0 !important; padding: 0 !important; color: #141414; }
+  .dashboard-layout .panel, .dashboard-metrics article { break-inside: avoid; background: white; color: #141414; }
+}

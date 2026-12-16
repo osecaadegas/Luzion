@@ -2,7 +2,7 @@ import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
-import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
+import { viewSwitcher,icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
 
 const main = document.querySelector('#main');
 const shell = document.querySelector('#admin-shell');
@@ -403,6 +403,15 @@ async function loadWorkspaces(version) {
     showLeads:code=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage(code)})});
   uploadCommercialPdf=affiliate.uploadCommercialPdf;
   procurement=purchasing.createProcurement({db,query,main,heading,element,button,panel,field,submitButton,toolbar,makeTable,row,done,requireClean,
+    orderPreview:(order,state,open,receive)=>{
+      dialogTitle(order.number,'side');
+      element('p',order.supplier_snapshot.name,dialogContent);
+      element('p',[state,formatDay(order.order_date)].filter(Boolean).join(' · '),dialogContent);
+      const units=order.cms_purchase_order_items.reduce((total,item)=>total+item.quantity,0);
+      element('p',units+' unidades na encomenda',dialogContent);
+      button('Abrir documentos e custos',dialogContent,()=>{dialog.close();return open();},true);
+      if(receive)button('Abrir receção',dialogContent,()=>{dialog.close();return receive();});
+    },
     onOrderFilters:params=>routeDetail('Encomendas',params,true),
     onRoute:(key,params={})=>{
       const labels={orders:'Encomendas',new:'Encomendas',shipments:'Encomendas',parts:'Peças',suppliers:'Fornecedores',overview:'Gestão de compras'};
@@ -851,6 +860,9 @@ async function dashboard(version = sessionVersion, detailed = false) {
       compact:!detailed,openReports:()=>openArea(areas.get('Desempenho')),
       go:key=>openArea(areas.get(key)),
       openLead:openContact,
+      canViewLeads,
+      goalKey:'sales-goals:'+member.user_id,
+      openStage:estado=>{const area=areas.get('Contactos comerciais');if(area)return openArea({...area,route:{estado,modo:'board'},action:()=>enquiriesPage('',null,false,{estado,modo:'board'})});},
       openPendingOrders:orders=>openArea({...areas.get('Encomendas'),action:()=>procurement.pendingOrders(orders)}),
       openOrder:id=>openArea({...areas.get('Encomendas'),route:{encomenda:id},action:()=>procurement.openOrder(id)}),
       openDue:()=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)}),
@@ -1128,9 +1140,8 @@ async function productsPage() {
   const edit=(product,duplicate=false)=>productEditor(product,categories,definitions,duplicate);
   const actions=toolbar();
   let view=preference('luzion-products-view') || 'cards';
-  const layout=button(view==='cards'?'Vista em tabela':'Vista em cartões',actions,()=>{
-    view=view==='cards'?'table':'cards';preference('luzion-products-view',view);
-    layout.textContent=view==='cards'?'Vista em tabela':'Vista em cartões'; return paint();
+  viewSwitcher(actions,'Vista do catálogo',{cards:'Grelha',table:'Lista'},view,key=>{
+    view=key;preference('luzion-products-view',view);void paint().catch(error=>announce(error.message,'error'));
   });
   const controls=element('div',null,main);controls.className='list-controls';
   const search=field(controls,'Pesquisar',productFilters.search,'search');search.placeholder='Nome, modelo ou referência';
@@ -1172,6 +1183,14 @@ async function productsPage() {
     parent.classList.add('table-actions');
     if(canManage()) {
       button('Editar',parent,()=>edit(product),true);
+      button('Vista rápida',parent,()=>{
+        dialogTitle(product.name,'side');
+        element('p',categoryNames[product.category_id] || 'Produto',dialogContent);
+        element('p',status[product.status] || product.status,dialogContent);
+        const price=productGrossPrice(product);
+        element('p',price==null?'Preço sob consulta':new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(price)+' com IVA',dialogContent);
+        button('Editar ficha',dialogContent,()=>{dialog.close();return edit(product);},true);
+      });
       button('Pré-visualizar',parent,()=>showProductPreview(product));
       const menu=element('details',null,parent);menu.className='card-menu';
       element('summary','Mais ações',menu);
@@ -2156,7 +2175,12 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   if(['table','board'].includes(savedView))display.value=savedView;
   const due=field(controls,'Seguimento até hoje',initialDue,'checkbox');
   const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros',advanced);
-  for(const input of [filter,display,due])advanced.append(input.closest('label'));
+  for(const input of [filter,due])advanced.append(input.closest('label'));
+  display.closest('label').hidden=true;
+  const switcher=viewSwitcher(controls,'Vista dos contactos',{table:'Lista',board:'Kanban'},display.value,key=>{
+    display.value=key;display.dispatchEvent(new Event('change'));
+  });
+  display.addEventListener('change',()=>switcher.select(display.value));
   const filters=element('div',null,advanced);filters.className='list-controls';
   const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users','user_id'):[],list('cms_products','name'),
     list('cms_categories','name'),list('cms_campaigns','name')]);
@@ -2189,6 +2213,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(control.type==='checkbox')control.checked=route[key]==='1';
     else if(control.tagName!=='SELECT' || Array.from(control.options).some(option=>option.value===route[key]))control.value=route[key];
   }
+  switcher.select(display.value);
   if(Object.keys(route).some(key=>key in listControls && !['q','modo'].includes(key)))advanced.open=true;
   const saveListRoute=page=>{
     const filters=Object.fromEntries(Object.entries(listControls).map(([key,control])=>[key,
@@ -2271,7 +2296,16 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
             tr.cells[2].replaceChildren();
             element('a',item.phone,tr.cells[2]).href='tel:'+phone;
           }
-          button('Abrir contacto',element('td',null,tr),()=>edit(item.id));
+          const actions=element('td',null,tr);
+          button('Abrir contacto',actions,()=>edit(item.id));
+          button('Vista rápida',actions,()=>{
+            dialogTitle(item.name,'side');
+            element('p',stage[item.status] || 'Contacto',dialogContent);
+            if(item.qualification_summary)element('p',item.qualification_summary,dialogContent);
+            if(item.follow_up)element('p','Seguimento · '+formatDay(item.follow_up),dialogContent);
+            if(/^\+?\d{7,15}$/.test(phone))element('a','Ligar',dialogContent).href='tel:'+phone;
+            button('Abrir ficha e conversa',dialogContent,()=>{dialog.close();return edit(item.id);},true);
+          });
         }
       }
       const pages=toolbar(content);
@@ -2975,11 +3009,20 @@ async function claimSalesLead(id) {
 async function settingsPage() {
   heading('Definições');
   const setting=await query(db.from('cms_settings').select().eq('id','business').single());
-  const form=panel('Identidade e contactos');
+  const searchBar=toolbar();
+  const settingsSearch=field(searchBar,'Pesquisar definições','','search');
+  const form=panel('Empresa e website');
   const labels={name:'Empresa',brand:'Marca',strapline:'Assinatura da marca',streetAddress:'Morada',postalArea:'Código postal e localidade',hours:'Horário',phone:'Telefone',phoneHref:'Telefone para ligações',email:'Email',mapCoordinates:'Coordenadas',
     whatsapp:'WhatsApp público com indicativo internacional',chatbotWhatsapp:'WhatsApp da Marta com indicativo internacional',
     instagram:'Ligação Instagram',facebook:'Ligação Facebook',tiktok:'Ligação TikTok',footerNote:'Texto adicional do rodapé'};
-  const inputs=Object.fromEntries(Object.entries(labels).map(([key,label])=>[key,field(form,label,setting.data[key],key==='tiktok'?'url':'text')]));
+  const identity=group(form,'Identidade da empresa');
+  const contact=group(form,'Morada, contactos e redes sociais');
+  const hours=group(form,'Horário');
+  const accountFields=new Set(['name','brand','strapline','footerNote']);
+  const inputs=Object.fromEntries(Object.entries(labels).map(([key,label])=>{
+    const section=key==='hours'?hours:accountFields.has(key)?identity:contact;
+    return [key,field(section,label,setting.data[key],key==='tiktok'?'url':'text')];
+  }));
   inputs.tiktok.placeholder='https://www.tiktok.com/@utilizador';
   inputs.tiktok.pattern='https://(?:www\\.)?tiktok\\.com(?:/.*)?';
   inputs.tiktok.title='Introduza a ligação HTTPS do perfil TikTok.';
@@ -2992,6 +3035,22 @@ async function settingsPage() {
   const menus=group(form,'Menu principal');
   const menu=(setting.data.mainRoutes || []).map(([path,label])=>[field(menus,'Endereço',path),field(menus,'Etiqueta',label)]);
   button('Adicionar ligação',menus,()=>{menu.push([field(menus,'Endereço','/'),field(menus,'Etiqueta')]);dirty=true;});
+  const searchStatus=element('p',null,searchBar);searchStatus.setAttribute('role','status');
+  settingsSearch.addEventListener('input',()=>{
+    const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-PT');
+    const term=normalize(settingsSearch.value.trim());
+    let visible=0;
+    for(const input of [...Object.values(inputs),...Object.values(tags),...menu.flat()]) {
+      const label=input.closest('label');
+      if(!label)continue;
+      label.hidden=!!term&&!normalize(label.textContent).includes(term);
+      if(!label.hidden)visible++;
+    }
+    for(const section of [identity,contact,hours,providers]) {
+      section.hidden=!!term&&![...section.querySelectorAll('label')].some(label=>!label.hidden);
+    }
+    searchStatus.textContent=term&&!visible?'Nenhuma definição encontrada.':'';
+  });
   submitButton(form,'Guardar definições',async()=>{
     const data={...setting.data,...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,text(input)])),
       integrations:vendorConfig(Object.fromEntries(Object.entries(tags).map(([key,input])=>[key,text(input)]))),

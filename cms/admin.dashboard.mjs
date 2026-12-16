@@ -1,5 +1,5 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
-import { formatDay,readPreference,writePreference } from './admin.ui.mjs';
+import { downloadFile,formatDay,loadLibrary,readPreference,writePreference } from './admin.ui.mjs';
 
 const eur=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
 const integer=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
@@ -104,6 +104,25 @@ export async function renderBusinessDashboard(ui) {
   note.className='section-note';
   const output=element('div',null,main);
   let request=0;
+  let report=null;
+  const exportActions=element('div',null,filters);exportActions.className='actions';
+  if(!ui.compact) {
+    button('Exportar Excel',exportActions,async()=>{
+      if(!report)throw Error('Carregue um relatório antes de exportar.');
+      const {metrics,selection,data}=report;
+      const Excel=await loadLibrary('procurement-excel.js','ExcelJS');
+      const book=new Excel.Workbook();
+      const summary=book.addWorksheet('Resumo');
+      summary.addRows([['De',selection.from],['Até',selection.until],[],['Indicador','Valor'],...metrics]);
+      const models=book.addWorksheet('Modelos');
+      models.addRows([['Modelo','Unidades'],...data.models.map(item=>[item.label,item.units])]);
+      downloadFile(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Luzion_Relatorio_'+selection.until+'.xlsx');
+    });
+    button('Imprimir ou guardar PDF',exportActions,()=>{
+      if(!report)throw Error('Carregue um relatório antes de exportar.');
+      window.print();
+    });
+  }
   const section=(parent,title)=>{
     const card=element('section',null,parent);card.className='panel';element('h2',title,card);return card;
   };
@@ -121,6 +140,7 @@ export async function renderBusinessDashboard(ui) {
   }
   async function load() {
     const version=++request;
+    report=null;
     const selection={from:from.value,until:until.value,category:category.value,channel:channel.value,
       supplier:supplier?.value || '',affiliate:affiliate?.value || ''};
     if(!selection.from || !selection.until || selection.until<selection.from || selection.until>dates.end ||
@@ -138,8 +158,11 @@ export async function renderBusinessDashboard(ui) {
       if(version!==request || !output.isConnected)return;
       output.replaceChildren();
       const metrics=element('div',null,output);metrics.className='dashboard-metrics';
+      const exportMetrics=[];
       const card=(label,value,context)=>{
-        const metric=element('article',label,metrics);
+        exportMetrics.push([label,value]);
+        const metric=element('article',null,metrics);
+        element('span',label,metric);
         element('strong',value,metric);
         if(context)element('small',context,metric);
       };
@@ -156,12 +179,52 @@ export async function renderBusinessDashboard(ui) {
         card('Vendas de afiliados',count(data.affiliateSales),'Vendas concluídas');
         card('Comissões em aberto',money(data.commissions),'Das vendas no período');
       }
+      report={metrics:exportMetrics,selection,data};
       const boards=element('div',null,output);boards.className='dashboard-layout';
+      if(ui.compact && ui.canViewLeads?.()) {
+        const agenda=section(boards,'Agenda de test drives');
+        agenda.classList.add('crm-agenda');
+        const status=element('p','A carregar agenda…',agenda);status.setAttribute('role','status');
+        void Promise.resolve().then(()=>query(db.from('cms_enquiries').select('id,name,details').eq('status','test_drive')
+          .gte('details->>data_preferida',dates.end).order('details->>data_preferida').limit(20)))
+          .then(items=>{
+            if(!agenda.isConnected)return;
+            status.remove();
+            list(agenda,items,{primary:item=>item.name,secondary:item=>[formatDay(item.details.data_preferida),item.details.horario_preferido].filter(Boolean).join(' · '),
+              action:item=>openLead(item.id),empty:'Sem test drives com data marcada.'});
+          }).catch(()=>{if(status.isConnected)status.textContent='Agenda indisponível.';});
+      }
+      if(!ui.compact && ui.goalKey) {
+        const goals=section(boards,'Meta de vendas');
+        const form=element('form',null,goals);
+        const key=selection.until.slice(0,7);
+        const savedGoals=readPreference(ui.goalKey) || {};
+        const input=field(form,'Meta de unidades para '+key,savedGoals[key] || '', 'number');
+        input.min='1';input.max='100000';input.step='1';input.required=true;
+        const feedback=element('p',null,form);feedback.setAttribute('role','status');
+        const matchedMonth=selection.from===key+'-01' && (!selection.channel&&!selection.category&&!selection.supplier&&!selection.affiliate);
+        function showGoal(){
+          const target=savedGoals[key];
+          feedback.textContent=target && matchedMonth
+            ? count(data.units)+' / '+count(target)+' unidades até '+formatDay(selection.until)
+            : target?'Meta guardada. Selecione o mês desde o dia 1, sem outros filtros, para ver o progresso.':'Sem meta definida neste navegador.';
+        }
+        showGoal();
+        submitButton(form,'Guardar meta',()=>{savedGoals[key]=Number(input.value);writePreference(ui.goalKey,savedGoals);showGoal();});
+      }
       const chart=section(boards,'Desempenho de vendas');chart.classList.add('dashboard-chart');
       performance(chart,data.daily,selection.from,selection.until,ui);
       const pipeline=section(boards,'Carteira comercial');
-      list(pipeline,Object.entries(stage).filter(([key])=>key!=='lost').map(([key,label])=>({label,value:data.pipeline[key] || 0})),{
-        primary:item=>item.label,value:item=>count(item.value)});
+      pipeline.classList.add('crm-pipeline');
+      button('Abrir contactos',pipeline,()=>go('Contactos comerciais'));
+      const lanes=element('div',null,pipeline);lanes.className='crm-pipeline-stages';
+      for(const [key,label] of Object.entries(stage)) {
+        if(key==='lost')continue;
+        const lane=element('article',null,lanes);
+        element('span',label,lane);
+        element('strong',count(data.pipeline[key] || 0),lane);
+        if(ui.openStage)button('Ver contactos',lane,()=>ui.openStage(key)).setAttribute('aria-label','Ver contactos: '+label);
+      }
       list(section(boards,'Vendas por modelo'),data.models,{primary:item=>item.label,value:item=>count(item.units)});
       list(section(boards,'Origem dos contactos'),data.sources,{primary:item=>names[item.label] || item.label || 'Origem indisponível',value:item=>count(item.value)});
       list(section(boards,'Vendas recentes'),data.activity,{primary:item=>item.name,secondary:item=>formatDay(item.sold_on),value:item=>count(item.quantity)});

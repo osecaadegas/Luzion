@@ -154,10 +154,20 @@ export function createReferralAdmin(ui) {
         const products=makeTable(['Produto','Parceiro','Unidades vendidas'],rankings);
         for(const item of data.productPerformance)row(products,[item.product,item.affiliate,item.units]);
       }
-      element('h3','Etapas no período',rankings);
-      const funnel=makeTable(['Indicador','Total'],rankings);
-      for(const [label,value] of [['Visitantes únicos',data.visitors],['Contas associadas',data.registrations],
-        ['Contactos confirmados',data.leads],['Contactos qualificados',data.qualified],['Vendas concluídas',data.sales]])row(funnel,[label,value]);
+      element('h3','Conversão de referências',rankings);
+      const funnel=element('dl',null,rankings);funnel.className='crm-funnel';
+      const steps=[['Visitantes únicos',data.visitors],['Contas associadas',data.registrations],
+        ['Contactos confirmados',data.leads],['Contactos qualificados',data.qualified],
+        ['Pedidos de financiamento',data.finance],['Vendas concluídas',data.sales]];
+      const max=Math.max(1,...steps.map(([,value])=>Number(value)||0));
+      for(const [label,value] of steps) {
+        const step=element('div',null,funnel);
+        element('dt',label,step);
+        const description=element('dd',null,step);
+        const bar=element('meter',null,description);
+        bar.max=max;bar.value=Number(value)||0;bar.setAttribute('aria-hidden','true');
+        element('strong',value ?? '—',description);
+      }
       element('p','Cada indicador usa a data do respetivo evento. A venda pode ocorrer num período posterior ao primeiro acesso.',rankings);
 
       const people=element('section',null,panels.partners);people.className='panel';element('h2','Parceiros',people);

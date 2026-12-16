@@ -88,3 +88,29 @@ export function downloadFile(blob,name) {
   link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
+
+export function viewSwitcher(parent, label, options, selected, onChange) {
+  const group = document.createElement('div');
+  group.className = 'crm-segmented';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  parent.append(group);
+  const controls = new Map();
+  function select(key) {
+    for (const [value, control] of controls) control.setAttribute('aria-pressed', String(value === key));
+  }
+  for (const [key, caption] of Object.entries(options)) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = caption;
+    control.addEventListener('click', () => {
+      if (control.getAttribute('aria-pressed') === 'true') return;
+      select(key);
+      onChange(key);
+    });
+    controls.set(key, control);
+    group.append(control);
+  }
+  select(selected);
+  return { select };
+}

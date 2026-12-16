@@ -82,6 +82,16 @@ export function createCommerce(ui) {
       if(entry.configuration_id) byCombination.set(entry.configuration_id,(byCombination.get(entry.configuration_id) || 0)+entry.quantity);
     }
     if(initialProduct && productsById.has(initialProduct))return editStock(productsById.get(initialProduct));
+    const metrics=element('div',null,main);metrics.className='dashboard-metrics crm-stock-metrics';
+    const availableUnits=products.reduce((sum,product)=>sum+Math.max(0,(product.stock_quantity ?? 0)-(reserved.get(product.id) ?? 0)),0);
+    const heldUnits=[...reserved.values()].reduce((sum,value)=>sum+value,0);
+    const lowProducts=products.filter(product=>product.stock_quantity!=null &&
+      product.stock_quantity-(reserved.get(product.id) ?? 0)<=(metadata.get(product.id)?.low_stock ?? 0) &&
+      (product.status==='published'||product.stock_quantity>0||reserved.has(product.id))).length;
+    for(const [label,value] of [['Unidades disponíveis',availableUnits],['Unidades reservadas',heldUnits],['Produtos com stock baixo',lowProducts]]) {
+      const card=element('article',null,metrics);
+      element('span',label,card);element('strong',numeric(value),card);
+    }
     const filters=toolbar();
     const search=field(filters,'Pesquisar modelo','','search');
     const onlyLow=field(filters,'Apenas stock baixo',initialLow,'checkbox');

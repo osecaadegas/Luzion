@@ -47,6 +47,8 @@ function authFixture() {
     getUser:()=>ok({user}),
     signInWithPassword:async ({email,password})=>{
       if(password!=='correct-demo-password')return {data:null,error:{message:'Credenciais inválidas'}};
+      const role=email.match(/^role-([a-z_]+)@/)?.[1];
+      if(role)items.cms_users=[{role,user_id:'staff',enabled:true,display_name:'Sessão '+role}];
       user={id:email.startsWith('pending')?'pending':'staff',email};
       return ok({user});
     },
@@ -65,7 +67,7 @@ function authFixture() {
           if(Array.isArray(records) && records.some(record=>key in record))records=records.filter(record=>record[key]===value);
           return this;
         },
-        order(column){if(table==='cms_users' && column==='id')error={message:'column cms_users.id does not exist'};return this;},lte(){return this;},
+        order(column){if(table==='cms_users' && column==='id')error={message:'column cms_users.id does not exist'};return this;},lte(){return this;},gte(){return this;},
         update(values){if(table==='cms_products'){window.updatedPrice=values;Object.assign(product,values);}return this;},
         is(key,value){if(table==='cms_purchase_orders' && value===null)records=records.filter(record=>record[key]==null);return this;},
         not(key,operation,value){if(table==='cms_purchase_orders' && operation==='is' && value===null)records=records.filter(record=>record[key]!=null);return this;},
@@ -98,7 +100,7 @@ function authFixture() {
   })};
 }
 
-test('admin shell, login, search and order steps work on desktop and a narrow mobile viewport', {skip:!chrome,timeout:35000}, async()=>{
+test('admin shell, login, search and order steps work on desktop and a narrow mobile viewport', {skip:!chrome,timeout:60000}, async()=>{
   const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.css':'text/css','.avif':'image/avif','.svg':'image/svg+xml'};
   const server=createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
@@ -341,6 +343,19 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await run('window.confirm=()=>true');
     await click('#logout');
     await waitFor('document.querySelector("#admin-shell").hidden');
+    for(const role of ['super','manager','commercial','editor','analyst','affiliate_manager','finance_manager']) {
+      await waitFor('Boolean(document.querySelector("#auth-content input[type=password]"))');
+      await value('#auth-content input[type=email]','role-'+role+'@example.invalid');
+      await value('#auth-content input[type=password]','correct-demo-password');
+      await click('#auth-content button[type=submit]');
+      await waitFor('!document.querySelector("#admin-shell").hidden');
+      assert.ok((await run('document.querySelector("#account-role").getAttribute("aria-label")')).endsWith('Sessão '+role));
+      const hasOrders=await run(`Boolean(document.querySelector('#navigation [data-area="Encomendas"]'))`);
+      assert.equal(hasOrders,role==='super',role);
+      await click('#account-role');
+      await click('#logout');
+      await waitFor('document.querySelector("#admin-shell").hidden');
+    }
     assert.deepEqual(errors,[]);
   } finally {
     socket?.close();

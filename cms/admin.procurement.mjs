@@ -849,6 +849,21 @@ export function createProcurement(ui) {
   }
   async function orders(historyOnly=false) {
     layout(historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
+    const metrics=element('div',null,main);metrics.className='dashboard-metrics crm-order-metrics';
+    const counters=[
+      ['Em processo',['pending_approval','ready','sent','quotation','confirmed','deposit','production','ready_shipping','shipped','customs']],
+      ['Em trânsito ou alfândega',['shipped','customs']],
+      ['Concluídas',['received','completed']]
+    ];
+    for(const [label,statuses] of counters) {
+      const tile=element('article',null,metrics);
+      element('span',label,tile);
+      const value=element('strong','…',tile);
+      void Promise.resolve().then(()=>db.from('cms_purchase_orders').select('id',{count:'exact',head:true})
+        .is('deleted_at',null).in('status',statuses)).then(({count,error})=>{
+          if(value.isConnected)value.textContent=error||count==null?'—':String(count);
+        }).catch(()=>{if(value.isConnected)value.textContent='—';});
+    }
     const people=await suppliers();
     const controls=toolbar();
     button('Criar encomenda',controls,()=>navigate('new'),true);
@@ -857,6 +872,15 @@ export function createProcurement(ui) {
     const term=field(controls,'Número da encomenda','','search');
     const results=element('div',null,main);
     let page=0,request=0,showDeleted=false;
+    const steps=toolbar(results.parentElement);
+    steps.classList.add('crm-segmented');
+    results.before(steps);
+    steps.setAttribute('role','group');
+    steps.setAttribute('aria-label','Estados rápidos de encomendas');
+    const shortcuts=new Map();
+    for(const [value,label] of [['','Todas'],...Object.entries(states).filter(([key])=>['processing','shipped','customs','received'].includes(key))]) {
+      shortcuts.set(value,button(label,steps,()=>{state.value=value;page=0;return refresh();}));
+    }
     const removed=button('Eliminadas',controls,()=>{
       showDeleted=!showDeleted;
       removed.setAttribute('aria-pressed',String(showDeleted));
@@ -867,6 +891,7 @@ export function createProcurement(ui) {
     removed.setAttribute('aria-pressed','false');
     async function refresh() {
       const current=++request;
+      for(const [value,control] of shortcuts)control.setAttribute('aria-pressed',String(value===state.value&&!showDeleted));
       results.textContent='A carregar…';
       let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity)',{count:'exact'})
         .order('created_at',{ascending:false}).order('id').range(page*30,page*30+29);
@@ -888,6 +913,8 @@ export function createProcurement(ui) {
         const cell=element('td',null,line);
         const order=data[index];
         button('Abrir',cell,()=>orderDetails(order.id));
+        if(ui.orderPreview)button('Vista rápida',cell,()=>ui.orderPreview(order,states[order.status],
+          ()=>orderDetails(order.id),['shipped','customs'].includes(order.status)?()=>orderDetails(order.id,true):null));
         if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
         orderRemovalAction(order,cell,refresh);
       });
