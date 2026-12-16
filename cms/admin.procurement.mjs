@@ -79,10 +79,11 @@ export function createProcurement(ui) {
   const signedPhotos=new Map();
   let activeSection='overview';
 
-  async function navigate(id,action) {
+  async function navigate(id,action,track=false) {
     if(!requireClean())return;
     done('');
     activeSection=id;
+    if(track)ui.onRoute?.(id);
     await (action || actions.get(id))();
   }
   function layout(title,description) {
@@ -90,7 +91,7 @@ export function createProcurement(ui) {
     heading(title,description);
     const nav=element('nav',null,main);nav.className='proc-tabs';nav.setAttribute('aria-label','Compras');
     for(const [id,label] of presets) {
-      const link=button(label,nav,()=>navigate(id));
+      const link=button(label,nav,()=>navigate(id,null,true));
       if(id===activeSection) link.setAttribute('aria-current','page');
     }
   }
@@ -257,6 +258,7 @@ export function createProcurement(ui) {
     }
   }
   function supplierEditor(item) {
+    if(item)ui.onRoute?.('suppliers',{fornecedor:item.id});
     layout(item?'Editar fornecedor':'Adicionar fornecedor');
     const form=panel('Ficha privada do fornecedor');
     const current=item?.private_data || {};
@@ -847,18 +849,22 @@ export function createProcurement(ui) {
       await refresh();
     });
   }
-  async function orders(historyOnly=false,pending=null) {
+  async function orders(historyOnly=false,pending=null,route={}) {
     layout(pending?'Encomendas pendentes':historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
     const header=main.querySelector('.page-header') || main;
     if(pending)button('Ver todas as encomendas',header,()=>navigate('orders'));
     const people=await suppliers();
     const controls=toolbar();controls.classList.add('proc-order-filters');
-    button('Criar encomenda',controls,()=>navigate('new'),true);
+    button('+ Nova encomenda',header,()=>navigate('new',null,true),true);
+    button('Gestão de compras',controls,()=>navigate('overview',null,true)).className='quiet';
     const supplier=field(controls,'Fornecedor','','text',choices(people,supplierLabel,'Todos'));
     const state=field(controls,'Estado','','text',{'':'Todos os estados',...states});
     const term=field(controls,'Número da encomenda','','search');
+    const from=field(controls,'Desde','','date'); const until=field(controls,'Até','','date');
     const results=element('div',null,main);
-    let page=0,request=0,showDeleted=false;
+    for(const [input,value] of [[term,route.q],[state,route.estado],[supplier,route.fornecedor],[from,route.desde],[until,route.ate]])
+      if(value!==undefined)input.value=value;
+    let page=/^\d{1,5}$/.test(route.pagina || '')?Number(route.pagina):0,request=0,showDeleted=route.eliminadas==='1';
     const removed=button('Eliminadas',controls,()=>{
       showDeleted=!showDeleted;
       removed.setAttribute('aria-pressed',String(showDeleted));
@@ -866,15 +872,20 @@ export function createProcurement(ui) {
       page=0;
       return refresh();
     });
-    removed.setAttribute('aria-pressed','false');
+    removed.setAttribute('aria-pressed',String(showDeleted));
     removed.hidden=Boolean(pending);
     async function refresh() {
+      if(!results.isConnected)return;
+      if(!pending)ui.onOrderFilters?.({q:term.value,estado:state.value,fornecedor:supplier.value,desde:from.value,ate:until.value,
+        eliminadas:showDeleted?'1':'',pagina:page || ''});
       const current=++request;
       results.textContent='A carregar…';
       let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity)',{count:'exact'})
         .order('created_at',{ascending:false}).order('id').range(page*30,page*30+29);
       operation=showDeleted?operation.not('deleted_at','is',null):operation.is('deleted_at',null);
       if(supplier.value)operation=operation.eq('supplier_id',supplier.value);
+      if(from.value)operation=operation.gte('order_date',from.value);
+      if(until.value)operation=operation.lte('order_date',until.value);
       if(state.value)operation=operation.eq('status',state.value);
       else if(historyOnly && !showDeleted)operation=operation.neq('status','draft');
       const search=term.value.trim();
@@ -884,6 +895,8 @@ export function createProcurement(ui) {
         const matches=pending.filter(item=>
           (!state.value || item.status===state.value) &&
           (!supplier.value || item.supplier_id===supplier.value) &&
+          (!from.value || item.order_date>=from.value) &&
+          (!until.value || item.order_date<=until.value) &&
           (!needle || [item.number,item.supplier].some(value=>String(value || '').toLocaleLowerCase('pt-PT').includes(needle))));
         pendingCount=matches.length;
         const ids=matches.slice(page*30,page*30+30).map(item=>item.id);
@@ -1588,6 +1601,7 @@ export function createProcurement(ui) {
       query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle())
     ]);
     const deleted=Boolean(order.deleted_at);
+    ui.onRoute?.('orders',{encomenda:id,rececao:focusReceiving?'1':''});
     layout(order.number,[order.supplier_snapshot.name,states[order.status],deleted?'Eliminada':null,order.order_date].filter(Boolean).join(' · '));
     const commands=toolbar();
     if(order.status==='draft' && !deleted)button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
@@ -1961,10 +1975,11 @@ export function createProcurement(ui) {
   actions.set('options',configurationLibrary);actions.set('parts',spareParts);actions.set('cost',costAnalysis);
   actions.set('shipments',shipmentList);actions.set('imports',importExport);actions.set('settings',settings);
   return {
-    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:()=>navigate('orders'),
+    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:(route={})=>navigate('orders',()=>orders(false,null,route)),
     pendingOrders:items=>navigate('orders',()=>orders(false,items)),
     options:()=>navigate('options'),parts:()=>navigate('parts'),
     newOrder:()=>navigate('new'),newSupplier:()=>navigate('suppliers',()=>supplierEditor()),
+    openView:key=>actions.has(key)?navigate(key):navigate('overview'),
     openSupplier:async id=>navigate('suppliers',async()=>supplierEditor(await one('cms_partners',id))),
     openOrder:(id,focusReceiving=false)=>navigate('orders',()=>orderDetails(id,focusReceiving))
   };
