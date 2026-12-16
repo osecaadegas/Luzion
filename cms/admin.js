@@ -2,7 +2,7 @@ import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import { catalogueCard } from '/assets/site/product-card.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
-import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
+import { icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
 
 const main = document.querySelector('#main');
 const shell = document.querySelector('#admin-shell');
@@ -60,7 +60,7 @@ const {db,publicOrigin,supportAssistantName}=await (async()=>{
 })();
 const loginUrl = location.origin + '/admin/login/';
 let member, signedInUser, dirty = false, recovering = false, sessionVersion = 0;
-let activeArea = null, openingArea = false;
+let activeArea = null, openingArea = false, activeListPage = 0;
 let commerce,referrals,procurement,uploadCommercialPdf;
 const productFilters = {search:'',category:'',status:'',stock:'',sort:'name',...readPreference('products'),page:0};
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT');
@@ -70,6 +70,7 @@ const status = {draft:'Rascunho',published:'Publicado',archived:'Arquivado'};
 const priceModes = {request:'Sob consulta',fixed:'Preço fixo',from:'Desde',promotion:'Promoção',unavailable:'Indisponível'};
 const roles = {super:'Super administrador',admin:'Administrador',manager:'Gestor',commercial:'Colaborador comercial',editor:'Editor de conteúdo',analyst:'Analista',
   affiliate_manager:'Gestor de parceiros',finance_manager:'Gestor financeiro'};
+const canManageSales = () => ['super','admin'].includes(member?.role);
 const canManage = () => ['super','admin','manager'].includes(member?.role);
 const canReviewWhatsAppContacts = () => ['super','admin'].includes(member?.role);
 const canProcure = () => ['super','admin'].includes(member?.role);
@@ -158,7 +159,7 @@ function heading(title, description = areaDescriptions[title]) {
     document.title=currentTitle+' | Luzion';
   }
   if(member && activeArea && currentTitle!==activeArea.title) {
-    const back=button('← Voltar',header,()=>openArea(areas.get(activeArea.label)));
+    const back=button('← Voltar',header,()=>backToArea(activeArea.label));
     back.className='quiet back-button';
   }
   element('h1',currentTitle,header);
@@ -189,7 +190,7 @@ function resetNavigation() {
   closeDrawer();
   if(dialog.open) dialog.close();
   shell.hidden=true;authScreen.hidden=false;
-  main.replaceChildren();nav.replaceChildren();account.open=false;
+  main.replaceChildren();nav.replaceChildren();mobileNav.replaceChildren();account.open=false;
   feedback.textContent='';notificationCount.hidden=true;
   areas.clear();
   activeArea=null;
@@ -206,14 +207,106 @@ navToggle.onclick=()=>{
   navToggle.setAttribute('aria-expanded','true');
   document.querySelector('#drawer-close').focus();
 };
-drawer.addEventListener('close',closeDrawer);
+drawer.addEventListener('close',()=>{if(!drawer.open)closeDrawer();});
 drawer.addEventListener('click',event=>{if(event.target===drawer) closeDrawer();});
 matchMedia('(min-width: 821px)').addEventListener('change',event=>{if(event.matches) closeDrawer();});
 document.querySelector('#drawer-close').onclick=closeDrawer;
-async function openArea(area) {
-  if(!area || openingArea || !requireClean()) return;
+const crmId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+let renderedRoute = '';
+let renderedPosition = 0;
+let pendingHistory = false;
+let ignoringPop = false;
+const areaRoute=label=>({vista:slugify(label)});
+function routeURL(values) {
+  const params=new URLSearchParams();
+  for(const [key,value] of Object.entries(values))if(value)params.set(key,String(value));
+  return '/admin/'+(params.size?'?'+params:'');
+}
+function routeDetail(label,params,replace=false) {
+  if(pendingHistory)return;
+  const url=routeURL({...areaRoute(label),...params});
+  const current=location.pathname+location.search+location.hash;
+  const previous=history.state?.luzion;
+  if(url!==current || !previous) {
+    const position=replace?(previous?.position || 0):(previous?.position ?? -1)+1;
+    const state={luzion:{position}};
+    if(replace)history.replaceState(state,'',url);
+    else history.pushState(state,'',url);
+  }
+  renderedRoute=url;renderedPosition=history.state?.luzion?.position || 0;
+}
+function backToArea(label) {
+  if(!requireClean())return;
+  dirty=false;
+  if(history.state?.luzion?.position>0)history.back();
+  else return openArea(areas.get(label),{replace:true});
+}
+async function restoreRoute(replace=true) {
+  if(!member || shell.hidden)return;
+  const params=new URLSearchParams(location.search);
+  const values=Object.fromEntries(params);
+  const fallback=['affiliate_manager','finance_manager'].includes(member.role)?areas.get('Parceiros'):areas.get('Início');
+  const area=[...areas.values()].find(item=>slugify(item.label)===values.vista) || fallback;
+  if(!area)return;
+  let action=area.action;
+  if(['Clientes e vendas','Contactos comerciais'].includes(area.label)) {
+    const contact=crmId.test(values.contacto || '')?values.contacto:null;
+    action=()=>enquiriesPage('',contact,false,values);
+  } else if(area.label==='Stock' && crmId.test(values.produto || '')) {
+    action=()=>commerce.inventory(false,values.produto);
+  } else if(area.label==='Vendas' && crmId.test(values.venda || '')) {
+    action=()=>commerce.sales(null,false,values.venda);
+  } else if(area.label==='Vendas' && values.venda==='nova') {
+    action=async()=>commerce.sales(crmId.test(values.contacto || '')?await query(db.from('cms_enquiries').select('id,name,product_id').eq('id',values.contacto).single()):null,true);
+  } else if(area.label==='Encomendas' && crmId.test(values.encomenda || '')) {
+    action=()=>procurement.openOrder(values.encomenda,values.rececao==='1');
+  } else if(area.label==='Encomendas' && !values.compras) {
+    action=()=>procurement.orders(values);
+  } else if(area.label==='Produtos' && crmId.test(values.produto || '')) {
+    action=async()=>{
+      const [product,categories,definitions]=await Promise.all([
+        query(db.from('cms_products').select().eq('id',values.produto).single()),
+        list('cms_categories','name'),list('cms_specifications','label')
+      ]);
+      await productEditor(product,categories,definitions,false);
+    };
+  } else if(area.label==='Produtos') {
+    Object.assign(productFilters,{search:values.q || '',category:values.categoria || '',status:values.estado || '',stock:values.stock || '',
+      sort:['name','price','updated_at'].includes(values.ordem)?values.ordem:'name',page:/^\d{1,5}$/.test(values.pagina || '')?Number(values.pagina):0});
+  } else if(area.label==='Fornecedores' && crmId.test(values.fornecedor || '')) {
+    action=()=>procurement.openSupplier(values.fornecedor);
+  } else if(values.compras && canProcure() && ['Encomendas','Peças','Gestão de compras'].includes(area.label)) {
+    action=()=>procurement.openView(values.compras);
+  }
+  if(action!==area.action && area.decorate) {
+    const load=action;
+    action=async()=>{await load();area.decorate();};
+  }
+  return openArea({...area,route:values.vista===slugify(area.label)?values:areaRoute(area.label),action},{replace,restoring:true});
+}
+window.addEventListener('popstate',()=>{
+  if(ignoringPop){ignoringPop=false;return;}
+  if(!member || shell.hidden)return;
+  if(!requireClean()) {
+    const delta=renderedPosition-(history.state?.luzion?.position || 0);
+    if(delta){ignoringPop=true;history.go(delta);}
+    else if(renderedRoute)history.replaceState({luzion:{position:renderedPosition}},'',renderedRoute);
+    return;
+  }
+  dirty=false;
+  if(openingArea){pendingHistory=true;return;}
+  void restoreRoute();
+});
+function openContact(id) {
+  const area=areas.get('Contactos comerciais');
+  if(area)return openArea({...area,route:{...areaRoute(area.label),contacto:id},action:()=>enquiriesPage('',id)});
+}
+async function openArea(area,{replace=false,restoring=false}={}) {
+  if(!area || openingArea || (!restoring && !requireClean())) return;
   openingArea=true;
   selectArea(area);
+  const {vista,...state}=area.route || {};
+  routeDetail(area.label,state,replace);
   dirty=false;
   announce('');
   closeDrawer();
@@ -239,10 +332,13 @@ async function openArea(area) {
 }
 function selectArea(area) {
   activeArea=area;
+  for(const control of mobileNav.querySelectorAll("[data-area]")) {
+    if([area?.label,area?.control?.dataset.area].includes(control.dataset.area))control.setAttribute("aria-current","page");
+    else control.removeAttribute("aria-current");
+  }
   for(const control of nav.querySelectorAll('button[aria-current]'))control.removeAttribute('aria-current');
   if(area?.control) {
     area.control.setAttribute('aria-current','page');
-    area.control.closest('details').open=true;
   }
 }
 function skeleton(parent) {
@@ -276,7 +372,8 @@ function productPriceFields(parent,product) {
     const priceWithVat=()=>number(control)===origin && product.vat_included!==false?stored:withVat(number(control));
     const update=()=>{
       const final=priceWithVat();
-      output.textContent=final==null?'Com IVA ('+VAT_RATE+'%): —':'Com IVA ('+VAT_RATE+'%): '+euro.format(final);
+      output.textContent=final==null?'IVA ('+VAT_RATE+'%): — · Com IVA: —':
+        'IVA ('+VAT_RATE+'%): '+euro.format(Math.round((final-number(control))*100)/100)+' · Com IVA: '+euro.format(final);
     };
     control.addEventListener('input',update);update();
     return {control,priceWithVat,changed:()=>number(control)!==origin,stored};
@@ -297,15 +394,24 @@ async function loadWorkspaces(version) {
   if(version!==sessionVersion)return false;
   commerce=commercial.createCommerce({db,main,heading,element,button,field,panel,submitButton,query,makeTable,row,done,
     text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage,
-    openOrder:(id,focusReceiving)=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id,focusReceiving)})});
+    onSaleRoute:(params,replace)=>routeDetail('Vendas',params,replace),
+    onStockRoute:params=>routeDetail('Stock',params),
+    backToArea,
+    openOrder:(id,focusReceiving)=>openArea({...areas.get('Encomendas'),route:{encomenda:id,rececao:focusReceiving?'1':''},action:()=>procurement.openOrder(id,focusReceiving)})});
   referrals=affiliate.createReferralAdmin({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,downloadCsv,
     role:()=>member?.role,publicOrigin:publicOrigin || location.origin,
     showLeads:code=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage(code)})});
   uploadCommercialPdf=affiliate.uploadCommercialPdf;
   procurement=purchasing.createProcurement({db,query,main,heading,element,button,panel,field,submitButton,toolbar,makeTable,row,done,requireClean,
+    onOrderFilters:params=>routeDetail('Encomendas',params,true),
+    onRoute:(key,params={})=>{
+      const labels={orders:'Encomendas',new:'Encomendas',shipments:'Encomendas',parts:'Peças',suppliers:'Fornecedores',overview:'Gestão de compras'};
+      const label=labels[key] || 'Gestão de compras';
+      if(areas.has(label))routeDetail(label,['orders','overview','parts','suppliers'].includes(key)?params:{compras:key,...params});
+    },
     onSection:key=>{
-      const owner={overview:'Gestão de compras',suppliers:'Fornecedores',models:'Fornecedores',colours:'Configurações de fornecedores',
-        options:'Configurações de fornecedores',parts:'Peças',orders:'Encomendas',new:'Encomendas',shipments:'Encomendas',
+      const owner={overview:'Gestão de compras',suppliers:'Gestão de compras',models:'Gestão de compras',colours:'Gestão de compras',
+        options:'Gestão de compras',parts:'Peças',orders:'Encomendas',new:'Encomendas',shipments:'Encomendas',
         cost:'Gestão de compras',imports:'Gestão de compras',settings:'Gestão de compras'}[key];
       if(areas.has(owner) && activeArea?.label!==owner)selectArea(areas.get(owner));
     }
@@ -355,7 +461,7 @@ globalSearch.onclick=()=>{
   const input=field(dialogContent,'Pesquisa','','search');input.placeholder='Área, produto, fornecedor, contacto ou encomenda';input.focus();
   const notice=element('p',null,dialogContent);notice.setAttribute('role','status');notice.className='section-note';
   const results=element('div',null,dialogContent);results.className='command-results';
-  let version=0,timer;
+  let version=0,timer,activeListPage=0;
   const pick=(label,type,action)=>{
     const item=button(label,results,()=>{dialog.close();return action();});
     element('small',type,item);
@@ -379,14 +485,14 @@ globalSearch.onclick=()=>{
     });
     if(canViewLeads()) lookups.push(query(db.rpc('cms_search_referral_leads',{p_search:text(input).slice(0,100),p_stage:null,p_page:0,p_due:false,p_filters:{}}))
       .then(result=>result.items.slice(0,6).map(item=>({label:item.name,type:'Contacto',run:()=>openArea({
-        ...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',item.id)
+        ...areas.get('Contactos comerciais'),route:{contacto:item.id},action:()=>enquiriesPage('',item.id)
       })}))));
     if(canManage()) {
       add('cms_partners','id,name','name','Fornecedor',item=>()=>openArea({
-        ...areas.get('Fornecedores'),action:()=>procurement.openSupplier(item.id)
+        ...areas.get('Fornecedores'),route:{fornecedor:item.id},action:()=>procurement.openSupplier(item.id)
       }),operation=>operation.eq('kind','supplier'));
       add('cms_purchase_orders','id,number','number','Encomenda',item=>()=>openArea({
-        ...areas.get('Encomendas'),action:()=>procurement.openOrder(item.id)
+        ...areas.get('Encomendas'),route:{encomenda:item.id},action:()=>procurement.openOrder(item.id)
       }),operation=>operation.is('deleted_at',null));
     }
     if(!lookups.length)return;
@@ -416,9 +522,11 @@ document.addEventListener('keydown',event=>{
 });
 function quickActions() {
   const actions=[];
-  if(canManage()) actions.push(['Novo produto','Produtos',newProduct],['Nova encomenda','Encomendas',procurement.newOrder],
-    ['Novo fornecedor','Fornecedores',procurement.newSupplier],['Registar venda','Vendas',()=>commerce.sales(undefined,true)]);
+  if(canManage()) actions.push(['Novo produto','Produtos',newProduct],['Registar venda','Vendas',()=>commerce.sales(undefined,true)]);
+  if(canProcure()) actions.push(['Nova encomenda','Encomendas',procurement.newOrder],['Novo fornecedor','Fornecedores',procurement.newSupplier]);
   if(canViewLeads()) actions.push(['Novo contacto','Contactos comerciais',commerce.manualLead]);
+  if(['admin','super','affiliate_manager'].includes(member?.role))
+    actions.push(['Criar link de parceiro','Parceiros',referrals.createLink]);
   return actions;
 }
 quickCreate.onclick=()=>{
@@ -441,18 +549,24 @@ document.querySelector('#account-settings').onclick=()=>{
 document.addEventListener('click',event=>{if(!account.contains(event.target))account.open=false;});
 const todayInLisbon=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 async function reminderCounts() {
-  const [leads,stock]=await Promise.all([
+  const [leads,stock,replies]=await Promise.all([
     db.from('cms_enquiries').select('id',{head:true,count:'exact'}).lte('follow_up',todayInLisbon()).not('status','in','(won,lost)'),
-    canManage()?db.rpc('cms_low_stock_count'):{data:null}
+    canManage()?db.rpc('cms_low_stock_count'):{data:null},
+    canViewLeads()?db.rpc('cms_customer_reply_notifications'):{data:null}
   ]);
-  return {leads:leads.error?null:leads.count,stock:stock.error?null:stock.data};
+  return {leads:leads.error?null:leads.count,stock:stock.error?null:stock.data,
+    unreadCount:replies.error?null:replies.data?.total,unreadMartaCount:replies.error?null:replies.data?.martaTotal,
+    unreadTeamCount:replies.error?null:replies.data?.teamTotal,unreadItems:replies.error?[]:replies.data?.items || []};
 }
-function setNotificationBadge({leads,stock}) {
-  const count=(leads || 0)+(stock || 0);
+let cachedNotificationCounts={};
+function setNotificationBadge(next) {
+  cachedNotificationCounts={...cachedNotificationCounts,...next};
+  const {leads,stock,unreadCount}=cachedNotificationCounts;
+  const count=(leads || 0)+(stock || 0)+(unreadCount || 0);
   notificationCount.hidden=!count;
   notificationCount.textContent=count>99?'99+':count;
   notifications.setAttribute('aria-label',count?'Notificações ('+count+')':'Notificações');
-  for(const [key,value] of [['Contactos comerciais',leads],['Inventário',stock]]) {
+  for(const [key,value] of [['Contactos comerciais',(leads || 0)+(unreadCount || 0)],['Inventário',stock]]) {
     const area=areas.get(key);
     if(!area)continue;
     area.control.querySelector('.nav-count')?.remove();
@@ -469,10 +583,22 @@ notifications.onclick=async()=>{
     const counts=await reminderCounts();
     if(!result.isConnected || shell.hidden)return;
     setNotificationBadge(counts);
-    result.textContent=counts.leads==null?'Lembretes de contactos indisponíveis.':counts.leads?counts.leads+' contacto(s) com seguimento previsto até hoje.':'Sem contactos a acompanhar até hoje.';
-    if(counts.leads) button('Abrir contactos',dialogContent,()=>{dialog.close();return openArea({
-      ...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)
-    });});
+    result.textContent=counts.unreadCount==null?'Novas mensagens indisponíveis.':counts.unreadCount
+      ?`${counts.unreadMartaCount || 0} resposta(s) à Marta · ${counts.unreadTeamCount || 0} resposta(s) em conversa assumida.`
+      :'Sem respostas novas à Marta ou à equipa.';
+    for(const item of counts.unreadItems || []) {
+      const target=button(null,dialogContent,()=>{dialog.close();return openContact(item.id);});
+      target.className='notification-lead '+(item.reply_kind==='team'?'notification-reply-team':'notification-reply-marta');
+      element('strong',item.name || item.phone || 'Contacto',target);
+      element('span',`${item.reply_kind==='team'?'Resposta em conversa assumida':'Resposta à Marta'}${[item.phone,item.location_zone].filter(Boolean).length?' · '+[item.phone,item.location_zone].filter(Boolean).join(' · '):''}`,target);
+      element('small',item.reply_at?lisbonDateTime.format(new Date(item.reply_at)):'Nova mensagem',target);
+    }
+    if(counts.leads) {
+      element('p',counts.leads+' contacto(s) com seguimento previsto até hoje.',dialogContent);
+      button('Abrir seguimentos',dialogContent,()=>{dialog.close();return openArea({
+        ...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)
+      });});
+    }
     if(counts.stock>0) {
       element('p',counts.stock+' produto(s) com stock baixo.',dialogContent);
       button('Abrir inventário',dialogContent,()=>{dialog.close();return openArea(areas.get('Inventário'));});
@@ -678,16 +804,62 @@ async function newProduct() {
   if(member && canManage()) await productEditor(null,categories,definitions);
 }
 
-async function dashboard(version = sessionVersion) {
+async function downloadCampaignDocument(id,filename) {
+  const {data,error}=await db.auth.getSession();
+  if(error || !data?.session) throw new Error('Inicie sessão para descarregar este documento.');
+  const response=await fetch('/admin/documents/'+id+'.pdf',{
+    headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store'
+  });
+  if(!response.ok) throw new Error(response.status===403?'Sem acesso a este documento.':'Não foi possível descarregar o documento.');
+  if(!response.headers.get('Content-Type')?.includes('application/pdf')) throw new Error('O documento recebido não é um PDF.');
+  const url=URL.createObjectURL(await response.blob());
+  const link=element('a',null,document.body);
+  link.href=url;link.download=filename;link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  announce('Transferência iniciada: '+filename);
+}
+
+function renderCampaignDocuments() {
+  const documents=[
+    {id:'termos-natal-2026',title:'Termos da Campanha de Natal 2026',state:'Minuta para validação',
+      description:'Condições da campanha para consulta da equipa.',filename:'Luzion_Termos_Campanha_Natal_2026.pdf'},
+    {id:'inscricao-antecipada-am',title:'Pedido de inscrição antecipada na carta AM',state:'Formulário do cliente',
+      description:'Para o cliente preencher e assinar antes de iniciar a inscrição enquanto aguarda a viatura.',
+      filename:'Luzion_Autorizacao_Inscricao_Antecipada_AM.pdf'}
+  ];
+  const section=element('section',null,main);section.className='panel campaign-documents';
+  element('span','CAMPANHA DE NATAL 2026',section).className='campaign-documents-eyebrow';
+  element('h2','Documentos da campanha',section);
+  const grid=element('div',null,section);grid.className='campaign-documents-grid';
+  for(const document of documents) {
+    const card=element('article',null,grid);
+    element('span',document.state,card).className='campaign-document-state';
+    element('h3',document.title,card);
+    element('p',document.description,card);
+    const action=button('Descarregar PDF',card,()=>downloadCampaignDocument(document.id,document.filename));
+    action.setAttribute('aria-label','Descarregar '+document.title+' em PDF');
+  }
+}
+
+async function dashboard(version = sessionVersion, detailed = false) {
   if(canViewReports()) {
     const {renderBusinessDashboard}=await import('./admin.dashboard.mjs');
     if(version!==sessionVersion)return;
     return renderBusinessDashboard({
-      db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,stage,
+      db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,canProcure,stage,
+      renderCampaignDocuments,
+      compact:!detailed,openReports:()=>openArea(areas.get('Desempenho')),
       go:key=>openArea(areas.get(key)),
-      openLead:id=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',id)}),
-      openOrder:id=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id)}),
-      openDue:()=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)})
+      openLead:openContact,
+      openPendingOrders:orders=>openArea({...areas.get('Encomendas'),action:()=>procurement.pendingOrders(orders)}),
+      openOrder:id=>openArea({...areas.get('Encomendas'),route:{encomenda:id},action:()=>procurement.openOrder(id)}),
+      openDue:()=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)}),
+      openLowStock:()=>openArea({...areas.get('Stock'),action:()=>commerce.inventory(true)}),
+      newProduct:()=>openArea({...areas.get('Produtos'),action:newProduct}),
+      newOrder:canProcure()?()=>openArea({...areas.get('Encomendas'),route:{compras:'new'},action:procurement.newOrder}):null,
+      newLead:()=>openArea({...areas.get('Clientes e vendas'),action:commerce.manualLead}),
+      newPartnerLink:()=>openArea({...areas.get('Parceiros'),action:referrals.createLink}),
+      canCreatePartnerLink:()=>['admin','super','affiliate_manager'].includes(member?.role)
     });
   }
   heading('Visão geral');
@@ -996,18 +1168,6 @@ async function productsPage() {
     await query(db.from('cms_products').update(changes).eq('id',product.id).eq('updated_at',product.updated_at).select('id').single());
     done(message);await paint();
   }
-  function quick(product) {
-    dialogTitle('Preço e stock — '+product.name,'drawer');
-    const form=panel('Edição rápida',dialogContent);
-    form.oninput=null;
-    const mode=field(form,'Apresentação do preço',product.price_mode,'text',priceModes);
-    const pricing=productPriceFields(form,product);
-    const quantity=field(form,'Stock físico',product.stock_quantity,'number');quantity.min='0';quantity.step='1';
-    submitButton(form,'Guardar',async()=>{
-      await change(product,{price_mode:mode.value,...pricing.values(),stock_quantity:number(quantity)},'Preço e stock atualizados.');
-      dialog.close();
-    });
-  }
   function itemActions(product,parent) {
     parent.classList.add('table-actions');
     if(canManage()) {
@@ -1017,15 +1177,8 @@ async function productsPage() {
       element('summary','Mais ações',menu);
       const actions=toolbar(menu);
       button('Duplicar',actions,()=>edit(product,true));
-      button('Preço e stock',actions,()=>quick(product));
+      button('Gerir stock',actions,()=>selectArea('Stock'));
       button(product.featured?'Retirar destaque':'Destacar',actions,()=>change(product,{featured:!product.featured},'Destaque atualizado.'));
-      const publish=product.status!=='published';
-      button(publish?'Publicar':'Retirar do site',actions,()=>{
-        if(confirm(publish?'Publicar este produto?':'Retirar este produto do site?')) return change(product,{status:publish?'published':'draft'},'Publicação atualizada.');
-      });
-      if(product.status!=='archived') button('Arquivar',actions,()=>{
-        if(confirm('Arquivar este produto?')) return change(product,{status:'archived'},'Produto arquivado.');
-      });
       if(['draft','archived'].includes(product.status)) button('Eliminar produto',actions,async()=>{
         if(!confirm(`Eliminar definitivamente «${product.name}»? Só é possível eliminar produtos sem stock nem histórico comercial ou de publicação.`)) return;
         await query(db.rpc('cms_remove_draft',{p_id:product.id,p_updated_at:product.updated_at}));
@@ -1045,7 +1198,7 @@ async function productsPage() {
     const checkbox=field(parent,'Selecionar '+product.name,selected.has(product.id),'checkbox');
     checkbox.onchange=()=>{if(checkbox.checked) selected.add(product.id);else selected.delete(product.id);};
   }
-  function card(product,metrics,grid,supplierNames) {
+  function card(product,grid) {
     const block=element('article',null,grid);block.className='stock-card';
     const cover=studioCover(product,product.data.images?.[0]);
     const initial=cover || product.data.images?.[0];
@@ -1063,13 +1216,54 @@ async function productsPage() {
     const content=element('div',null,block);content.className='stock-card-body';
     element('small',model.category || 'Categoria indisponível',content);
     element('h2',model.name,content);
-    element('span',status[product.status],content).className='status-tag status-'+product.status;
+    if(!canManage()) element('span',status[product.status],content).className='status-tag status-'+product.status;
     if(product.featured) element('span','Em destaque',content).className='status-tag';
-    const facts=element('dl',null,content);facts.className='analytics-breakdown';
-    for(const [label,value] of [['Preço',model.price],['Fornecedor',supplierNames],['Preço normal',product.price_mode==='promotion' && product.price!=null?euro.format(product.price):null],
-      ['Referência',product.sku || 'Por definir'],['Stock físico',product.stock_quantity ?? 'Por confirmar'],['Disponibilidade',product.availability],
-      ['Vistas (30 dias)',metrics?.views],['Contactos (30 dias)',metrics?.leads]]) {
-      if(value!=null) {element('dt',label,facts);element('dd',value,facts);}
+    element('strong',priceLabel(product),content).className='catalog-price';
+    if(canManage()) {
+      const edits=element('div',null,content);edits.className='catalog-quick-edits';
+      const state=field(edits,'Estado',product.status,'text',status);
+      state.onchange=async()=>{
+        const next=state.value;
+        if(next==='published' && !String(product.data?.shortDescription || '').trim()) {
+          state.value=product.status;
+          announce('Adicione uma descrição breve em Editar antes de publicar este produto.','error');
+          return;
+        }
+        if(next==='archived' && !confirm('Arquivar este produto?')) {state.value=product.status;return;}
+        try {state.disabled=true;await change(product,{status:next},'Estado do produto atualizado.');}
+        catch(error) {state.value=product.status;announce(error.message,'error');}
+        finally {state.disabled=false;}
+      };
+      const priceForm=element('form',null,edits);priceForm.className='catalog-price-form';
+      const mode=field(priceForm,'Mostrar preço como',product.price_mode,'text',priceModes);
+      const current=product.price==null?'':product.vat_included===false?product.price:withoutVat(product.price);
+      const amount=field(priceForm,'Preço sem IVA (€)',current,'number');amount.min='0';amount.step='.01';
+      const currentPromotion=product.promotional_price==null?'':product.vat_included===false?product.promotional_price:withoutVat(product.promotional_price);
+      const promotion=field(priceForm,'Promoção sem IVA (€)',currentPromotion,'number');promotion.min='0';promotion.step='.01';
+      const pricePreview=element('output',null,priceForm);pricePreview.className='vat-preview';pricePreview.setAttribute('role','status');
+      const updatePricePreview=()=>{
+        promotion.parentElement.hidden=mode.value!=='promotion';
+        const net=number(mode.value==='promotion'?promotion:amount);
+        pricePreview.textContent=!['fixed','from','promotion'].includes(mode.value)?'Preço sob consulta.':
+          net==null || !Number.isFinite(net)?'IVA ('+VAT_RATE+'%): — · Com IVA: —':
+          'IVA ('+VAT_RATE+'%): '+euro.format(vatAmount(net))+' · Com IVA: '+euro.format(withVat(net));
+      };
+      for(const control of [mode,amount,promotion])control.addEventListener('input',updatePricePreview);
+      mode.addEventListener('change',updatePricePreview);updatePricePreview();
+      submitButton(priceForm,'Guardar preço',async()=>{
+        const value=number(amount);
+        if(['fixed','from','promotion'].includes(mode.value) && value==null) throw new Error('Introduza um preço para este modo.');
+        const sale=number(promotion);
+        if(mode.value==='promotion' && sale==null) throw new Error('Introduza o preço promocional.');
+        const priceUnchanged=value===(current===''?null:Number(current)) && sale===(currentPromotion===''?null:Number(currentPromotion));
+        await change(product,{price_mode:mode.value,price:priceUnchanged?product.price:value==null?null:withVat(value),
+          promotional_price:priceUnchanged?product.promotional_price:sale==null?null:withVat(sale),
+          vat_included:priceUnchanged?product.vat_included ?? null:value==null && sale==null?null:true},'Preço atualizado.');
+      });
+    }
+    const facts=element('dl',null,content);facts.className='analytics-breakdown catalog-secondary';
+    for(const [label,value] of [['Referência',product.sku || 'Por definir'],['Stock',product.stock_quantity ?? 'Por confirmar']]) {
+      element('dt',label,facts);element('dd',value,facts);
     }
     pick(product,content);
     itemActions(product,element('div',null,content));
@@ -1085,20 +1279,16 @@ async function productsPage() {
       if(request!==version || !body.isConnected) return;
       if(productFilters.page>0 && !items.length) {productFilters.page--;return paint();}
       const ids=items.map(item=>item.id);
-      const [stats,relations]=canManage() && items.length?await Promise.all([
-        db.rpc('cms_catalogue_metrics',{p_products:ids}),
-        db.from('cms_supplier_models').select('product_id,cms_partners(name)').in('product_id',ids).eq('active',true)
-      ]):[{data:null},{data:[]}];
+      const relations=canManage() && view==='table' && items.length?
+        await db.from('cms_supplier_models').select('product_id,cms_partners(name)').in('product_id',ids).eq('active',true):{data:[]};
       if(request!==version || !body.isConnected) return;
-      const metrics=new Map((stats.data?.products || []).map(item=>[item.id,item]));
       const suppliersByProduct=Map.groupBy(relations.data || [],item=>item.product_id);
       const supplierName=id=>[...new Set((suppliersByProduct.get(id) || []).map(item=>item.cms_partners?.name).filter(Boolean))].join(', ');
       notice.textContent=total===1?'1 produto encontrado':total+' produtos encontrados';
       body.replaceChildren();
       if(view==='cards') {
         const grid=element('div',null,body);grid.className='stock-grid';
-        if(canManage()) addCard(grid,'Adicionar produto',()=>edit(null));
-        for(const product of items) card(product,metrics.get(product.id),grid,supplierName(product.id));
+        for(const product of items) card(product,grid);
       } else {
         const table=makeTable(['Produto','Categoria',...(canManage()?['Fornecedor']:[]),'Preço','Publicação','Stock','Ações'],body,
           canManage()?'products-staff':'products-read');
@@ -1328,9 +1518,16 @@ async function productEditor(source,categories,definitions,duplicate) {
   const priceFields=productPriceFields(pricing,initial);
   const {price,promotion}=priceFields;
   const inventory=group(form,'Inventário');inventory.classList.add('editor-field-grid');
-  const stock=field(inventory,'Quantidade em stock',duplicate?'':initial.stock_quantity,'number');stock.min='0';
+  element('p','Registe entradas e ajustes de quantidade na área Stock. A ficha de produto não altera o stock físico.',inventory);
   const operation=source&&!duplicate?await query(db.from('cms_product_operations').select('unit_cost').eq('product_id',source.id).maybeSingle()):null;
   const purchaseCost=field(pricing,'Custo de compra unitário sem IVA (€)',operation?.unit_cost,'number');purchaseCost.step='.01';purchaseCost.min='0';
+  const costPreview=element('output',null,pricing);costPreview.className='vat-preview';costPreview.setAttribute('role','status');
+  const updateCostPreview=()=>{
+    const net=number(purchaseCost);
+    costPreview.textContent=net==null || !Number.isFinite(net)?'IVA ('+VAT_RATE+'%): — · Custo com IVA: —':
+      'IVA ('+VAT_RATE+'%): '+euro.format(vatAmount(net))+' · Custo com IVA: '+euro.format(withVat(net));
+  };
+  purchaseCost.addEventListener('input',updateCostPreview);updateCostPreview();
   const availability=field(inventory,'Disponibilidade',initial.availability);
   const margin=element('output',null,pricing);
   const updateMargin=()=>{
@@ -1378,7 +1575,7 @@ async function productEditor(source,categories,definitions,duplicate) {
   const featured=field(seo,'Produto em destaque',initial.featured,'checkbox');
   const order=field(seo,'Ordem',initial.display_order || 0,'number');
   element('p','Os produtos publicados aparecem no catálogo. Os rascunhos e produtos arquivados ficam disponíveis no painel.',seo);
-  const showSection=formSections(form,[general,media,tech,configurations,pricing,inventory,extras,seo]);
+  const showSection=formSections(form,[general,pricing,media,tech,configurations,inventory,extras,seo]);
   function collect(validatePublication=false) {
     const currentSlug=validatedSlug(text(slug) || slugify(text(name)));
     const specs=collectSpecs();
@@ -1395,7 +1592,7 @@ async function productEditor(source,categories,definitions,duplicate) {
     }
     return {id:source&&!duplicate?source.id:currentSlug,slug:currentSlug,name:text(name),category_id:category.value,model:text(model)||null,
       sku:text(sku)||null,status:publication.value,price_mode:mode.value,...priceFields.values(),
-      stock_quantity:number(stock),availability:text(availability)||null,
+      stock_quantity:duplicate?null:(initial.stock_quantity ?? null),availability:text(availability)||null,
       featured:featured.checked,display_order:number(order)||0,data:{...data,brand:text(brand),manufacturer:text(manufacturer),
         shortDescription:text(summary),description:text(description),specs,variants:variants(),colours:text(colours).split(',').map(colour=>colour.trim()).filter(Boolean),images:images(),videoUrl:text(video),warranty:text(warranty),
         financing:text(finance),deliveryInfo:text(deliveryInfo),keyFeatures:text(benefits).split('\n').map(line=>line.trim()).filter(Boolean),
@@ -1936,7 +2133,14 @@ function downloadCsv(filename,headers,rows) {
   const blob=URL.createObjectURL(new Blob(['\ufeff',content],{type:'text/csv;charset=utf-8'}));
   const link=document.createElement('a');link.href=blob;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(blob),1000);
 }
-async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
+const martaQualification = {
+  licence:{am:'Carta AM',other:'Outra carta',held:'Carta indicada, categoria por confirmar',none:'Sem carta'},
+  payment:{cash:'Pronto pagamento',finance:'Financiamento'},
+  benefit:{licence:'Oferta da licença AM',delivery:'Entrega gratuita',insurance:'Seguro automóvel'},
+  intent:{finance:'Pedido de financiamento',reserve:'Interesse em reserva',call:'Pedido de chamada','test-drive':'Pedido de test drive'}
+};
+
+async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,route={}) {
   heading('Contactos comerciais');
   const commands=toolbar();
   button('+ Novo contacto',commands,commerce.manualLead,true);
@@ -1951,12 +2155,15 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   const savedView=readPreference('lead-view');
   if(['table','board'].includes(savedView))display.value=savedView;
   const due=field(controls,'Seguimento até hoje',initialDue,'checkbox');
-  const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros de referência',advanced);
+  const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros',advanced);
+  for(const input of [filter,display,due])advanced.append(input.closest('label'));
   const filters=element('div',null,advanced);filters.className='list-controls';
   const [people,products,categories,campaigns]=await Promise.all([canManage()?list('cms_users','user_id'):[],list('cms_products','name'),
     list('cms_categories','name'),list('cms_campaigns','name')]);
   const selections=items=>({'':'Todos',...Object.fromEntries(items.map(item=>[item.id,item.name]))});
   const refCode=field(filters,'Código de referência',typeof initialCode==='string'?initialCode:'');
+  const zone=field(filters,'Localização ou zona');
+  const payment=field(filters,'Modalidade de pagamento','','text',{'':'Todas',...martaQualification.payment});
   const affiliate=field(filters,'Nome do parceiro');
   const product=field(filters,'Produto','','text',selections(products));
   const category=field(filters,'Categoria','','text',selections(categories));
@@ -1966,9 +2173,36 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
   const result=element('p',null,main);result.setAttribute('role','status');
   const content=element('div',null,main);
   const params=page=>({p_search:text(search),p_stage:filter.value||null,p_page:page,p_due:due.checked,p_filters:{
-    code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
-    campaign:campaign.value||null,employee:employee.value||null,from:from.value||null,until:until.value||null
+    zone:text(zone)||null,payment:payment.value||null,code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
+    campaign:campaign.value||null,employee:employee.value||null,from:from.value||null,until:until.value||null,unread:route.naoLidas||''
   }});
+  const quickFilters=toolbar(controls);quickFilters.classList.add('lead-quick-filters');
+  const choices=[['Todos','',''],['Por contactar','new',''],['Em negociação','negotiation','']];
+  if(people.some(person=>person.user_id===signedInUser?.id))choices.push(['Meus','',signedInUser.id]);
+  const pills=choices.map(([label,status,owner])=>({
+    status,owner,control:button(label,quickFilters,()=>{route.naoLidas='';filter.value=status;employee.value=owner;return paint();})
+  }));
+  const listControls={q:search,estado:filter,modo:display,seguimento:due,referencia:refCode,zona:zone,
+    pagamento:payment,parceiro:affiliate,produto:product,categoria:category,campanha:campaign,
+    colaborador:employee,desde:from,ate:until};
+  for(const [key,control] of Object.entries(listControls))if(route[key]!==undefined) {
+    if(control.type==='checkbox')control.checked=route[key]==='1';
+    else if(control.tagName!=='SELECT' || Array.from(control.options).some(option=>option.value===route[key]))control.value=route[key];
+  }
+  if(Object.keys(route).some(key=>key in listControls && !['q','modo'].includes(key)))advanced.open=true;
+  const saveListRoute=page=>{
+    const filters=Object.fromEntries(Object.entries(listControls).map(([key,control])=>[key,
+      control.type==='checkbox'?(control.checked?'1':''):control.value]));
+    if(route.naoLidas)filters.naoLidas=route.naoLidas;
+    if(filters.modo==='table')delete filters.modo;
+    routeDetail(activeArea?.label==='Clientes e vendas'?'Clientes e vendas':'Contactos comerciais',
+      {...filters,pagina:page>0?page:''},true);
+  };
+  const unreadFilters=[['marta','Respondeu à Marta'],['team','Conversa assumida']].map(([kind,label])=>{
+    const control=button(label,quickFilters,()=>{route.naoLidas=route.naoLidas===kind?'':kind;return paint();});
+    control.classList.add(kind==='team'?'filter-reply-team':'filter-reply-marta');
+    return {kind,control};
+  });
   let version=0,timer;
   if(initialLead) return edit(initialLead);
   async function paint(page=0) {
@@ -1997,7 +2231,11 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
             const card=element('article',null,lane);
             card.dataset.leadId=item.id;
             button(item.name,card,()=>edit(item.id));
+            if(item.has_unread_marta_reply)element('span','Respondeu à Marta',card).className='status-tag status-unread status-reply-marta';
+            if(item.has_unread_team_reply)element('span','Resposta à equipa',card).className='status-tag status-unread status-reply-team';
             if(item.code)element('p',item.affiliate+' · '+item.code,card);
+            if(item.location_zone) element('p',item.location_zone,card);
+            if(item.assigned_agent_name) element('p','Comercial · '+item.assigned_agent_name,card);
             if(item.follow_up) element('p','Seguimento · '+formatDay(item.follow_up),card);
             const move=field(card,'Mover para',item.status,'text',stage);
             move.setAttribute('aria-label','Mover '+item.name+' para outro estado');
@@ -2017,10 +2255,22 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
           if(!matches.length) element('p','Sem contactos nesta página.',lane);
         }
       } else {
-        const table=makeTable(['Nome','Email','Telefone','Estado','Referência','Seguimento','Ações'],content,'leads');
+        const table=makeTable(['Nome','Email','Telefone','Estado','Mensagem','Referência','Seguimento','Localização','Qualificação','Comercial','Ações'],content,'leads');
+        table.closest('.table-scroll').classList.add('lead-table');
         for(const item of items) {
-          const tr=row(table,[item.name,item.email,item.phone,null,item.code?item.affiliate+' · '+item.code:'—',formatDay(item.follow_up)]);
+          const shortQualification=[martaQualification.licence[item.license_status],martaQualification.payment[item.payment_preference],
+            martaQualification.benefit[item.campaign_choice]].filter(Boolean).join(' · ');
+          const tr=row(table,[item.name,item.email,item.phone,null,null,item.code?item.affiliate+' · '+item.code:'—',formatDay(item.follow_up),
+            item.location_zone,shortQualification || (item.qualification_summary?'Ver ficha':null),item.assigned_agent_name]);
+          tr.dataset.leadId=item.id;
           element('span',stage[item.status],tr.cells[3]).className='status-tag '+(item.status==='won'?'status-published':'');
+          if(item.has_unread_marta_reply)element('span','Respondeu à Marta',tr.cells[4]).className='status-tag status-unread status-reply-marta';
+          if(item.has_unread_team_reply)element('span','Resposta à equipa',tr.cells[4]).className='status-tag status-unread status-reply-team';
+          const phone=String(item.phone || '').replace(/[\s().-]/g,'');
+          if(/^\+?\d{7,15}$/.test(phone)) {
+            tr.cells[2].replaceChildren();
+            element('a',item.phone,tr.cells[2]).href='tel:'+phone;
+          }
           button('Abrir contacto',element('td',null,tr),()=>edit(item.id));
         }
       }
@@ -2035,37 +2285,94 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
     }
   }
   async function edit(id) {
-    const [item,users,activity,campaigns,attribution]=await Promise.all([
+    if(!requireClean())return;
+    clearTimeout(timer);
+    const entryURL=location.href;
+    const [item,users,activity,campaigns,attribution,whatsapp]=await Promise.all([
       query(db.from('cms_enquiries').select().eq('id',id).single()),
       canManage()?list('cms_users','user_id'):[],
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
       canManage()?query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500)):[],
-      db.rpc('cms_lead_referral',{p_id:id})
+      db.rpc('cms_lead_referral',{p_id:id}),
+      db.rpc('cms_whatsapp_conversation_status',{p_enquiry:id})
     ]);
     if(entryURL!==location.href || pendingHistory)return;
     routeDetail('Contactos comerciais',{contacto:id,...(route.proposta==='1' && {proposta:'1'})});
     if(route.proposta==='1')return leadProposal(item,products,()=>backToArea('Contactos comerciais'));
     heading(item.name);
-    const whatsappNumber=String(item.phone || '').replace(/^\+/,'');
-    if(item.source==='whatsapp' && /^\d{7,15}$/.test(whatsappNumber)) {
-      const actions=toolbar();
-      const link=element('a','Abrir conversa no WhatsApp ↗',actions);
-      link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
-      if(item.details?.whatsapp_assistant===true) button('Retomar assistente',actions,async()=>{
-        if(!confirm('Reativar as respostas automáticas para futuras mensagens deste contacto?')) return;
-        await query(db.rpc('cms_resume_whatsapp_assistant',{p_enquiry:item.id}));
-        done('O assistente voltará a responder às próximas mensagens.');
-      });
+    const workspace=element('div',null,main);workspace.className='lead-detail';
+    const columns=element('div',null,workspace);columns.className='lead-detail-columns';
+    const overview=panel(null,columns);overview.classList.add('lead-overview');
+    const commercial=element('section',null,columns);commercial.className='lead-commercial';
+    const shortcuts=toolbar(overview);
+    button('Voltar aos contactos',shortcuts,()=>backToArea('Contactos comerciais'));
+    const phone=String(item.phone || '').replace(/[\s().-]/g,'');
+    if(/^\+?\d{7,15}$/.test(phone))element('a','Ligar · '+item.phone,shortcuts).href='tel:'+phone;
+    if(item.location_zone)element('span',item.location_zone,shortcuts).className='muted';
+    const whatsappNumber=whatsapp.data?.phone || (item.source==='whatsapp' ? String(item.phone || '').replace(/^\+/,'') : '');
+    if(/^\d{7,15}$/.test(whatsappNumber) || whatsapp.data?.channel==='web') {
+      const actions=shortcuts;actions.classList.add('lead-conversation-actions');
+      if(whatsappNumber) {
+        const link=element('a','Abrir conversa no WhatsApp ↗',actions);
+        link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
+      }
+      if(whatsapp.data) {
+        const {paused}=whatsapp.data;
+        element('strong',paused?(item.assigned_agent_name?'Assumida por '+item.assigned_agent_name:'Equipa em atendimento'):'Marta ativa',actions).className='status-tag';
+        button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
+          if(!requireClean()) return;
+          await query(db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
+          done(paused?'A Marta volta a responder às próximas mensagens.':'A equipa ficou responsável pelas próximas mensagens.');
+          await edit(id);
+        });
+      }
     }
-    if(canManage()) button('Registar venda deste contacto',toolbar(),async()=>{
+    if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
+    if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
+      const qualification=panel('Qualificação da Marta');
+      const fields=element('dl',null,qualification);fields.className='details-list';
+      const benefit=martaQualification.benefit[item.campaign_choice];
+      const conversation=whatsapp.data?.channel==='web'
+        ? whatsapp.data.paused?'Chat do site · Equipa em atendimento':'Chat do site · Acompanhamento pedido, Marta ativa'
+        : whatsapp.data
+        ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
+        : item.source==='sandrine'?'Chat do site · Pedido de contacto recebido':null;
+      for(const [label,value] of [
+        ['Localização',item.location_zone],['Carta de condução',martaQualification.licence[item.license_status]],
+        ['Idade indicada',item.age_info && item.age_info+' anos'],
+        ['Apoio dos pais ou encarregado de educação',item.age_info && item.age_info<18 && item.parental_support!==null && item.parental_support!==undefined
+          ? item.parental_support?'Confirmado':'Sem apoio indicado pelo cliente':null],
+        ['Modalidade de pagamento',martaQualification.payment[item.payment_preference]],
+        ['Campanha',benefit && (item.campaign_choice_confirmed?'Escolha confirmada · ':'Interesse indicado · ')+benefit],
+        ['Intenção',martaQualification.intent[item.qualification_intent]],['Conversa',conversation],
+        ['Melhor hora para ligar',item.sales_contact_availability],['Comercial que assumiu a lead',item.assigned_agent_name],
+        ['Alerta à equipa',item.sales_contact_requested_at && (item.lead_notified_at?'Primeiro alerta enviado':'A aguardar envio')]
+      ]) {
+        if(!value)continue;
+        element('dt',label,fields);element('dd',value,fields);
+      }
+      if(!item.qualification_summary) element('p','Ainda sem dados de qualificação.',qualification);
+      if(canManageSales() && item.sales_contact_requested_at && !item.assigned_agent_id) {
+        button('Tentar alertas pendentes',qualification,async()=>{
+          if(!requireClean())return;
+          const result=await salesRequest('/admin/sales-leads/'+id+'/retry','POST');
+          done(result.sent?result.sent+' alerta(s) aceite(s) pela Meta.':'Não foram enviados novos alertas.');
+          await edit(id);
+        });
+      }
+    }
+    const commercialActions=toolbar(commercial);commercialActions.classList.add('lead-commercial-actions');
+    if(canManage()) button('Registar venda deste contacto',commercialActions,async()=>{
       if(!requireClean()) return;
       await openArea({...areas.get('Vendas'),route:{venda:'nova',contacto:item.id},action:()=>commerce.sales(item)});
     });
-    button('Criar proposta comercial',toolbar(),async()=>{
+    button('Criar proposta comercial',commercialActions,async()=>{
       if(!requireClean())return;
-      done('');await leadProposal(item,products,()=>edit(id));
+      done('');
+      routeDetail('Contactos comerciais',{contacto:id,proposta:'1'});
+      await leadProposal(item,products,()=>backToArea('Contactos comerciais'));
     },true);
-    const form=panel('Pedido comercial');
+    const form=panel('Pedido comercial',commercial);form.classList.add('lead-request');
     const contact=element('dl',null,form);contact.className='details-list';
     for(const [label,value] of [['Email',item.email],['Telefone',item.phone],['Empresa',item.company]]) {
       if(!value) continue;
@@ -2094,13 +2401,15 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       const displayed=key==='preferencia_contacto'?({email:'Email',telefone:'Telefone'}[value] || value):value;
       element('p',(detailLabels[key] || key)+': '+displayed,form);
     }
-    const state=field(form,'Estado',item.status,'text',stage);
-    const notes=field(form,'Notas internas',item.notes,'textarea');
-    const follow=field(form,'Próximo contacto',item.follow_up,'date');
-    const assigned=canManage()?field(form,'Colaborador',item.assigned_to || '','text',{'':'Sem atribuição',...Object.fromEntries(users.filter(user=>user.enabled || user.user_id===item.assigned_to).map(user=>[user.user_id,user.display_name || roles[user.role]+' · '+user.user_id.slice(0,8)]))}):null;
-    const campaign=canManage()?field(form,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(
+    const requestFields=element('div',null,form);requestFields.className='lead-request-fields';
+    const state=field(requestFields,'Estado',item.status,'text',stage);
+    const notes=field(requestFields,'Notas internas',item.notes,'textarea');
+    notes.closest('label').classList.add('lead-request-notes');
+    const follow=field(requestFields,'Próximo contacto',item.follow_up,'date');
+    const assigned=canManage()?field(requestFields,'Colaborador',item.assigned_to || '','text',{'':'Sem atribuição',...Object.fromEntries(users.filter(user=>user.enabled || user.user_id===item.assigned_to).map(user=>[user.user_id,user.display_name || roles[user.role]+' · '+user.user_id.slice(0,8)]))}):null;
+    const campaign=canManage()?field(requestFields,'Campanha',item.campaign_id || '','text',{'':'Sem campanha',...Object.fromEntries(
       campaigns.filter(entry=>!entry.archived || entry.id===item.campaign_id).map(entry=>[entry.id,entry.name]))}):null;
-    const estimate=canManage()?field(form,'Valor estimado (€)',item.estimated_value,'number'):null;
+    const estimate=canManage()?field(requestFields,'Valor estimado (€)',item.estimated_value,'number'):null;
     if(estimate){estimate.min='0';estimate.step='.01';}
     submitButton(form,'Guardar contacto',async()=>{
       const updates={status:state.value,notes:text(notes),follow_up:follow.value || null};
@@ -2178,17 +2487,88 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       entries.push(...items);
       if(entries.length>=total || items.length<25) break;
     }
-    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento'],
-      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up]));
+    downloadCsv('contactos-luzion.csv',['Nome','Email','Telefone','Empresa','Origem','Estado','Parceiro','Código','Recebido','Seguimento','Localização','Qualificação'],
+      entries.map(item=>[item.name,item.email,item.phone,item.company,item.source,stage[item.status],item.affiliate,item.code,item.created_at,item.follow_up,item.location_zone,item.qualification_summary]));
   });
   if(canReviewWhatsAppContacts()) button('Pré-visualizar contactos do WhatsApp',secondaryActions,()=>whatsappContactRecoveryPreview());
   search.oninput=()=>{version++;clearTimeout(timer);timer=setTimeout(paint,220);};
-  for(const control of [filter,display,due,refCode,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{
+  for(const control of [filter,display,due,refCode,zone,payment,affiliate,product,category,campaign,employee,from,until]) control.onchange=()=>{
     clearTimeout(timer);
     if(control===display)writePreference('lead-view',display.value);
     void paint();
   };
-  void paint();
+  const initialPage=/^\d{1,5}$/.test(route.pagina || '')?Number(route.pagina):0;
+  void paint(initialPage);
+  let listPollBusy=false;
+  const listPoll=setInterval(async()=>{
+    if(!content.isConnected){clearInterval(listPoll);listObserver.disconnect();return;}
+    if(document.hidden || listPollBusy)return;
+    listPollBusy=true;
+    try {
+      const {items}=await query(db.rpc('cms_search_referral_leads',params(activeListPage)));
+      const visible=new Map(items.map(item=>[item.id,item]));
+      if(route.naoLidas && [...content.querySelectorAll('[data-lead-id]')].some(node=>!visible.has(node.dataset.leadId))) {
+        await paint(activeListPage);
+        return;
+      }
+      for(const node of content.querySelectorAll('[data-lead-id]')) {
+        const item=visible.get(node.dataset.leadId);
+        if(!item)continue;
+        if(node.tagName==='TR') {
+          node.cells[4].replaceChildren();
+          if(item.has_unread_marta_reply)element('span','Respondeu à Marta',node.cells[4]).className='status-tag status-unread status-reply-marta';
+          if(item.has_unread_team_reply)element('span','Resposta à equipa',node.cells[4]).className='status-tag status-unread status-reply-team';
+        } else {
+          node.querySelectorAll('.status-reply-marta,.status-reply-team').forEach(badge=>badge.remove());
+          if(item.has_unread_marta_reply)element('span','Respondeu à Marta',node).className='status-tag status-unread status-reply-marta';
+          if(item.has_unread_team_reply)element('span','Resposta à equipa',node).className='status-tag status-unread status-reply-team';
+        }
+      }
+    } catch {} finally {listPollBusy=false;}
+  },8000);
+  const listObserver=new MutationObserver(()=>{
+    if(!content.isConnected){clearInterval(listPoll);listObserver.disconnect();}
+  });
+  listObserver.observe(main,{childList:true});
+  async function whatsappContactRecoveryPreview() {
+    dialogTitle('Contactos recebidos pelo WhatsApp','whatsapp-recovery');
+    const result=element('p','A analisar o histórico guardado da Marta…',dialogContent);
+    const body=element('div',null,dialogContent);
+    async function refresh() {
+      body.replaceChildren();result.textContent='A analisar o histórico guardado da Marta…';
+      try {
+        const preview=await query(db.rpc('cms_whatsapp_contact_recovery_preview'));
+        const counts=preview.counts || {new:0,existing:0,ambiguous:0};
+        result.textContent=`${counts.new} novos · ${counts.existing} já existentes · ${counts.ambiguous} ambíguos. A pré-visualização não altera contactos.`;
+        const items=Array.isArray(preview.contacts)?preview.contacts:[];
+        if(!items.length) {element('p','Ainda não existem conversas guardadas para recuperar.',body);return;}
+        const table=makeTable(['Classificação','Nome','Email','Telefone','Fichas encontradas'],body,'whatsapp-recovery');
+        for(const item of items.slice(0,200)) {
+          const label={novo:'Novo contacto',existente:'Já existe',ambiguo:'Rever manualmente'}[item.classification] || 'Por classificar';
+          const tr=row(table,[label,item.name || 'Nome por indicar',item.email || '—',item.phone,
+            item.classification==='ambiguo'?`${item.matches?.length || item.enquiryIds?.length || 0} fichas`:'—']);
+          tr.cells[0].querySelector('span')?.classList.add(item.classification==='ambiguo'?'status-warning':'status-tag');
+          for(const match of Array.isArray(item.matches)?item.matches:[]) {
+            const action=button('Abrir ficha: '+(match.name || match.id.slice(0,8)),element('td',null,tr),()=>{
+              dialog.close();return openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',match.id)});
+            });
+            action.className='quiet';
+          }
+        }
+        if(items.length>200)element('p',`A pré-visualização mostra 200 de ${items.length} conversas.`,body);
+        if(counts.new>0) button(`Importar ${counts.new} contactos novos`,body,async()=>{
+          if(!confirm(`Importar ${counts.new} contactos sem ficha correspondente? As fichas existentes e os casos ambíguos serão preservados.`))return;
+          const imported=await query(db.rpc('cms_import_whatsapp_contacts'));
+          announce(`${imported.imported || 0} contactos importados; ${imported.ambiguous || 0} números ficaram para revisão.`);
+          await refresh();
+          await paint();
+        },true);
+      } catch(error) {
+        result.textContent=error.message || 'Não foi possível preparar a pré-visualização.';
+      }
+    }
+    await refresh();
+  }
 }
 async function leadProposal(lead,products,back) {
   heading('Criar proposta comercial',lead.name);
@@ -2313,33 +2693,271 @@ async function partnersPage(kind) {
 }
 async function usersPage() {
   heading('Utilizadores');
-  const access=toolbar();
-  button('Acesso de influenciadores',access,referrals.dashboard);
-  button('Acesso de fornecedores',access,()=>openArea(areas.get('Fornecedores')));
-  const users=await list('cms_users','user_id');
-  const form=panel('Permissões de colaboradores');
-  const id=field(form,'Email confirmado ou identificador da conta (UUID)');id.required=true;id.maxLength=254;
-  const name=field(form,'Nome a apresentar');name.maxLength=120;
-  const availableRoles=member.role==='super'?roles:Object.fromEntries(
-    ['commercial','editor','analyst'].map(key=>[key,roles[key]]));
-  const role=field(form,'Papel','editor','text',availableRoles);
-  const active=field(form,'Acesso ativo',true,'checkbox');
-  submitButton(form,'Guardar permissões',async()=>{
-    if(!confirm('Alterar permissões desta conta?')) return;
-    await query(db.rpc('cms_set_staff_access',{p_account:text(id),p_role:role.value,p_enabled:active.checked,p_name:text(name)}));
-    done();await usersPage();
+  const users=await query(db.rpc('cms_account_directory'));
+  const commands=toolbar();
+  button('Acesso de influenciadores',commands,referrals.dashboard);
+  button('Acesso de fornecedores',commands,()=>openArea(areas.get('Fornecedores')));
+  const availableRoles=member.role==='super'?roles:Object.fromEntries(['admin','commercial','editor','analyst'].map(key=>[key,roles[key]]));
+  const groups=[
+    ['','Todas as contas',()=>true],
+    ['active','Equipa ativa',user=>user.enabled],
+    ['pending','Por aprovar',user=>!user.role && user.requested],
+    ['none','Sem acesso ao CRM',user=>!user.role && !user.requested],
+    ['admins','Administradores',user=>['admin','super'].includes(user.role)]
+  ];
+  const stats=element('div',null,main);stats.className='metrics';
+  const surface=panel('Contas');
+  const controls=toolbar(surface);
+  const search=field(controls,'Pesquisar por nome ou email','','search');
+  const filters=toolbar(surface);
+  const status=element('p',null,surface);status.setAttribute('role','status');
+  const table=makeTable(['Utilizador','Cargo','Acesso ao CRM','Conta criada','Ações'],surface);
+  const normalize=value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+  let selected='';
+  const groupButtons=new Map();
+  const select=key=>{selected=key;paint();};
+  for(const [key,label,test] of groups) {
+    const card=element('article',null,stats);
+    const control=button(null,card,()=>select(key));
+    element('strong',String(users.filter(test).length),control);
+    element('div',label,control);
+    groupButtons.set(key,control);
+  }
+  const chips=new Map();
+  for(const [key,label] of [['','Todos'],['pending','Por aprovar'],['none','Sem acesso'],...Object.entries(roles)]) {
+    chips.set(key,button(label,filters,()=>select(key)));
+  }
+  const rows=users.map(user=>{
+    const account=user.display_name || user.email || 'Conta sem email';
+    const access=user.role?(user.enabled?'Ativo':'Inativo'):(user.requested?'Por aprovar':'Sem acesso');
+    const tr=row(table,[account,null,null,user.joined_at?new Intl.DateTimeFormat('pt-PT',{dateStyle:'medium',timeZone:'Europe/Lisbon'}).format(new Date(user.joined_at)):'—']);
+    if(user.email && user.display_name) element('div',user.email,tr.cells[0]).className='muted';
+    element('span',roles[user.role] || user.role || 'Sem cargo',tr.cells[1]).className='status-tag';
+    element('span',access,tr.cells[2]).className=user.enabled?'status-tag status-active':'status-tag';
+    button('Gerir',element('td',null,tr),()=>manage(user,account));
+    return {user,tr};
   });
-  const table=makeTable(['Conta','Nome','Papel','Ativa','Ações'],main);
-  for(const user of users) {
-    const tr=row(table,[user.user_id,user.display_name || '—',roles[user.role],user.enabled?'Sim':'Não']);
+  function paint() {
+    const matches=groups.find(([key])=>key===selected)?.[2] || (user=>user.role===selected);
+    const term=normalize(search.value);
+    let count=0;
+    for(const {user,tr} of rows) {
+      tr.hidden=!matches(user) || !normalize([user.display_name,user.email].join(' ')).includes(term);
+      if(!tr.hidden)count++;
+    }
+    for(const set of [chips,groupButtons]) for(const [key,control] of set) {
+      control.setAttribute('aria-pressed',String(key===selected));
+      control.classList.toggle('primary',key===selected);
+    }
+    status.textContent=count?count+(count===1?' conta':' contas'):'Sem contas para estes filtros.';
+  }
+  function manage(user,account) {
+    dialogTitle('Gerir utilizador');
+    element('p',account,dialogContent);
+    if(user.email && user.email!==account)element('p',user.email,dialogContent);
+    if((user.role && (member.role!=='super' && user.role==='admin' || !Object.hasOwn(availableRoles,user.role))) || !user.email_confirmed) {
+      element('p',user.email_confirmed?'As permissões deste cargo são geridas por um superadministrador.':'A conta precisa de confirmar o endereço de email.',dialogContent);
+    } else {
+      const role=field(dialogContent,'Cargo',user.role || '','text',{'':'Escolher cargo',...availableRoles});
+      const active=field(dialogContent,'Acesso ao CRM',user.enabled || !user.role,'checkbox');
+      if(user.user_id===member.user_id)active.disabled=true;
+      button(user.role?'Guardar acesso':'Atribuir cargo',dialogContent,async()=>{
+        if(!role.value)throw new Error('Escolhe um cargo.');
+        await query(db.rpc('cms_set_staff_access',{p_account:user.user_id,p_role:role.value,p_enabled:active.checked,p_name:user.display_name || ''}));
+        dialog.close();done('Acesso atualizado.');await usersPage();
+      },true);
+    }
+    button('Fechar',dialogContent,()=>dialog.close());
+  }
+  search.oninput=paint;paint();
+}
+function renderContactChat(overview,id,conversation) {
+  const section=element('section',null,overview);
+  section.className='contact-chat';
+  element('h2','Conversa · '+(conversation.channel==='web'?'Site':'WhatsApp'),section);
+  const history=element('div',null,section);history.className='contact-chat-history';
+  history.setAttribute('role','log');
+  const endpoint='/admin/sales-leads/'+id+'/conversation';
+  let revision,refreshing=false,retryTimer;
+  let markedRead=false;
+  const live=element('span','A carregar conversa…',section);live.className='contact-chat-live';
+  const markRead=async()=>{
+    await query(db.rpc('cms_mark_customer_reply_read',{p_enquiry:id}));
+    markedRead=true;
+    const {data,error}=await db.rpc('cms_customer_reply_notifications');
+    if(!error)setNotificationBadge({unreadCount:data?.total,unreadMartaCount:data?.martaTotal,unreadTeamCount:data?.teamTotal});
+  };
+  const refresh=async(manual=false)=>{
+    if(refreshing || !section.isConnected || (document.hidden && !manual))return;
+    refreshing=true;
+    try {
+      const result=await salesRequest(endpoint,'GET',null,revision?{'X-Chat-Revision':revision}:{});
+      if(!section.isConnected)return;
+      live.textContent='';
+      if(result.unchanged) {
+        if(!markedRead) {
+          await markRead();
+        }
+        return;
+      }
+      revision=result.revision;
+      const follow=!history.childElementCount || history.scrollHeight-history.scrollTop-history.clientHeight<48;
+      const scroll=history.scrollTop;
+      history.replaceChildren();
+      if(!result.messages.length)element('p','Ainda sem mensagens nesta conversa.',history);
+      for(const message of result.messages) {
+        const bubble=element('article',null,history);
+        bubble.dataset.author=message.author;
+        element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author],bubble);
+        if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
+        if(message.body)element('p',message.body,bubble);
+        if(message.media?.url)renderMedia(bubble,message.media.type,message.media.url);
+        else if(message.media)element('p','Anexo temporariamente indisponível.',bubble);
+      }
+      history.scrollTop=follow?history.scrollHeight:scroll;
+      await markRead();
+    } catch {
+      live.textContent='Ligação interrompida. A tentar novamente…';
+    } finally {refreshing=false;}
+  };
+  function renderMedia(parent,type,url) {
+    if(type==='video') {
+      const video=element('video',null,parent);video.src=url;video.controls=true;video.preload='metadata';video.playsInline=true;
+    } else {
+      const link=element('a',null,parent);link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+      const image=element('img',null,link);image.src=url;image.alt='Abrir fotografia';image.loading='lazy';
+    }
+  }
+  button('Atualizar conversa',section,()=>refresh(true)).className='quiet contact-chat-refresh';
+  async function poll() {
+    await refresh();
+    if(section.isConnected)retryTimer=setTimeout(poll,2500);
+  }
+  void poll();
+  const observer=new MutationObserver(()=>{
+    if(section.isConnected)return;
+    clearTimeout(retryTimer);observer.disconnect();
+    for(const entry of attachments)URL.revokeObjectURL(entry.preview);
+  });
+  const attachments=[];
+  observer.observe(main,{childList:true});
+
+  if(conversation.channel!=='whatsapp')return;
+  if(!conversation.paused) {element('p','Assume a conversa para poderes responder.',section);return;}
+  const composer=element('div',null,section);composer.className='contact-chat-composer';
+  const previews=element('div',null,composer);previews.className='contact-chat-previews';
+  const reply=field(composer,'Mensagem ou legenda','','textarea');reply.maxLength=2000;
+  const picker=field(composer,'Anexar fotos ou vídeos','','file');
+  picker.multiple=true;picker.accept='image/jpeg,image/png,video/mp4,video/3gpp';
+  let request=null,sending=false;
+  function paintPreviews() {
+    previews.replaceChildren();
+    for(const entry of attachments) {
+      const item=element('div',null,previews);
+      renderMedia(item,entry.file.type.startsWith('video/')?'video':'image',entry.preview);
+      button('Retirar',item,()=>{
+        if(sending)return;
+        attachments.splice(attachments.indexOf(entry),1);URL.revokeObjectURL(entry.preview);paintPreviews();
+      });
+    }
+  }
+  picker.onchange=()=>{
+    for(const file of picker.files) {
+      const limit=file.type.startsWith('image/')?5:16;
+      if(!picker.accept.split(',').includes(file.type) || !file.size || file.size>limit*1024*1024) {
+        announce('Formato ou tamanho inválido: '+file.name,'error');continue;
+      }
+      attachments.push({file,id:crypto.randomUUID(),preview:URL.createObjectURL(file)});
+    }
+    picker.value='';paintPreviews();
+  };
+  button('Enviar resposta',composer,async()=>{
+    const body=reply.value.trim();
+    if(!body && !attachments.length)throw Error('Escreve uma mensagem ou seleciona um ficheiro.');
+    if(body.length>1024 && attachments.length)throw Error('A legenda pode ter até 1024 caracteres.');
+    sending=true;picker.disabled=true;reply.readOnly=true;
+    try {
+      if(!attachments.length) {
+        if(request?.body!==body)request={body,id:crypto.randomUUID()};
+        await salesRequest(endpoint,'POST',request);
+      } else {
+        for(const entry of [...attachments]) {
+          const mime=entry.file.type;
+          if(!entry.uploaded) {
+            const upload=await salesRequest(endpoint,'POST',{action:'prepareMedia',id:entry.id,mime,size:entry.file.size});
+            await query(db.storage.from(upload.bucket).uploadToSignedUrl(upload.path,upload.token,entry.file,{contentType:mime}));
+            entry.uploaded=true;
+          }
+          entry.caption??=reply.value.trim();
+          await salesRequest(endpoint,'POST',{body:entry.caption,id:entry.id,mime});
+          attachments.splice(attachments.indexOf(entry),1);URL.revokeObjectURL(entry.preview);
+          reply.value='';paintPreviews();
+        }
+      }
+      reply.value='';request=null;
+      await refresh(true);
+    } finally {sending=false;picker.disabled=false;reply.readOnly=false;}
+  },true);
+}
+
+async function salesRequest(path,method='GET',body,extraHeaders={}) {
+  const {session}=await query(db.auth.getSession());
+  if(!session)throw new Error('Inicia sessão para continuar.');
+  const headers={Authorization:'Bearer '+session.access_token,...extraHeaders};
+  if(body)headers['Content-Type']='application/json';
+  const response=await fetch(path,{method,headers,...(body && {body:JSON.stringify(body)})});
+  const result=await response.json();
+  if(!response.ok)throw new Error(result.message || 'Não foi possível concluir o pedido.');
+  return result;
+}
+
+async function salesTeamPage(selectedId=null) {
+  heading('Equipa comercial');
+  const [{agents,templateConfigured},staff]=await Promise.all([salesRequest('/admin/sales-agents'),query(db.rpc('cms_account_directory'))]);
+  const accounts=new Map(staff.map(user=>[user.user_id,user]));
+  const accountLabel=user=>[user.email || 'Email indisponível',user.display_name || roles[user.role]].filter(Boolean).join(' · ');
+  element('p','Os comerciais ativos recebem os alertas de leads da Marta com o botão «Assumir lead». Associa uma conta CRM para permitir a atribuição no painel.');
+  if(!templateConfigured)element('p','O template de alertas da Meta ainda não está configurado. Só podem ser enviados alertas dentro da janela de atendimento.');
+  const functions=toolbar();
+  button('Adicionar comercial',functions,()=>editAgent(null),true);
+  const table=makeTable(['Nome','WhatsApp','Estado','Conta CRM','Ações'],main);
+  for(const agent of agents) {
+    const linkedAccount=accounts.get(agent.crm_user_id);
+    const tr=row(table,[agent.name,agent.phone,agent.active?'Ativo':'Inativo',linkedAccount?accountLabel(linkedAccount):agent.crm_user_id?'Conta indisponível':'Sem conta ligada']);
     const actions=element('td',null,tr);
-    if(!Object.hasOwn(availableRoles,user.role)) continue;
-    button('Editar',actions,()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
-    if(user.enabled && user.user_id!==member.user_id) button('Revogar acesso',actions,async()=>{
-      if(!confirm('Revogar o acesso de '+(user.display_name || user.user_id)+' ao painel?')) return;
-      await query(db.rpc('cms_revoke_staff_access',{p_user:user.user_id}));
-      done('Acesso revogado.');await usersPage();
+    button('Editar',actions,()=>editAgent(agent));
+    button(agent.active?'Desativar':'Ativar',actions,async()=>{
+      await salesRequest('/admin/sales-agents/'+agent.id,'PATCH',{...agent,active:!agent.active});
+      done(agent.active?'Comercial desativado.':'Comercial ativado.');await salesTeamPage();
     });
+    const extra=element('details',null,actions);element('summary','Mais ações',extra);
+    button('Remover comercial',extra,async()=>{
+      if(!confirm('Remover '+agent.name+' da equipa? As atribuições anteriores ficam no CRM.'))return;
+      await salesRequest('/admin/sales-agents/'+agent.id,'DELETE');
+      done('Comercial removido.');await salesTeamPage();
+    });
+  }
+  if(!agents.length)element('p','Ainda não existem comerciais na equipa.',main);
+  const editor=element('div',null,main);
+  if(selectedId)editAgent(agents.find(agent=>agent.id===selectedId) || null);
+  function editAgent(agent) {
+    if(!requireClean())return;
+    editor.replaceChildren();
+    const form=panel(agent?'Editar comercial':'Adicionar comercial',editor);
+    const name=field(form,'Nome',agent?.name || '');name.required=true;name.maxLength=100;
+    const phone=field(form,'Número WhatsApp internacional',agent?.phone || '','tel');
+    phone.required=true;phone.pattern='\\+[1-9][0-9]{6,14}';phone.placeholder='+351900000000';
+    const account=field(form,'Conta CRM',agent?.crm_user_id || '','text',{
+      '':'Sem conta ligada',...Object.fromEntries(staff.filter(user=>user.enabled && ['super','admin','commercial'].includes(user.role))
+        .map(user=>[user.user_id,accountLabel(user)]))
+    });
+    const active=field(form,'Receber alertas',agent?.active ?? true,'checkbox');
+    submitButton(form,'Guardar comercial',async()=>{
+      await salesRequest('/admin/sales-agents'+(agent?'/'+agent.id:''),agent?'PATCH':'POST',
+        {name:text(name),phone:text(phone),crm_user_id:account.value || null,active:active.checked});
+      done('Comercial guardado.');await salesTeamPage();
+    });
+    name.focus();
   }
 }
 
@@ -2359,7 +2977,8 @@ async function settingsPage() {
   const setting=await query(db.from('cms_settings').select().eq('id','business').single());
   const form=panel('Identidade e contactos');
   const labels={name:'Empresa',brand:'Marca',strapline:'Assinatura da marca',streetAddress:'Morada',postalArea:'Código postal e localidade',hours:'Horário',phone:'Telefone',phoneHref:'Telefone para ligações',email:'Email',mapCoordinates:'Coordenadas',
-    whatsapp:'WhatsApp com indicativo internacional',instagram:'Ligação Instagram',facebook:'Ligação Facebook',tiktok:'Ligação TikTok',footerNote:'Texto adicional do rodapé'};
+    whatsapp:'WhatsApp público com indicativo internacional',chatbotWhatsapp:'WhatsApp da Marta com indicativo internacional',
+    instagram:'Ligação Instagram',facebook:'Ligação Facebook',tiktok:'Ligação TikTok',footerNote:'Texto adicional do rodapé'};
   const inputs=Object.fromEntries(Object.entries(labels).map(([key,label])=>[key,field(form,label,setting.data[key],key==='tiktok'?'url':'text')]));
   inputs.tiktok.placeholder='https://www.tiktok.com/@utilizador';
   inputs.tiktok.pattern='https://(?:www\\.)?tiktok\\.com(?:/.*)?';
@@ -2409,43 +3028,49 @@ async function initialize() {
   const {data:{user},error}=await db.auth.getUser();
   if(version !== sessionVersion) return;
   if(error && error.name!=='AuthSessionMissingError') throw error;
-  if(!user) {history.replaceState(null,'','/admin/login/');return login();}
+  if(!user) {
+    if(loginRoute)try{sessionStorage.setItem('luzion-login-route',loginRoute);}catch{}
+    if(orderBookmark)try{sessionStorage.setItem('luzion-pending-order',orderBookmark);}catch{}
+    if(leadBookmark)try{sessionStorage.setItem('luzion-pending-lead',JSON.stringify(leadBookmark));}catch{}
+    history.replaceState(null,'','/admin/login/');return login();
+  }
   const staff=await query(db.from('cms_users').select().eq('user_id',user.id).eq('enabled',true).maybeSingle());
   if(version !== sessionVersion) return;
   if(!staff) {
+    const {error:requestError}=await db.rpc('cms_request_staff_access');
+    if(version!==sessionVersion)return;
     history.replaceState(null,'','/admin/login/');
-    authHeading('Acesso por aprovar','A Luzion precisa de autorizar a sua conta antes de poder abrir a administração.');
+    authHeading('Acesso por aprovar',requestError?'Ainda não foi possível registar o pedido. Volte a abrir o painel ou contacte a administração.':'A administração da Luzion pode aprovar o seu acesso em Utilizadores.');
     button('Entrar com outra conta',authContent,()=>query(db.auth.signOut()));
     return;
   }
   if(!await loadWorkspaces(version))return;
   member=staff;signedInUser=user;
   preference('luzion-traffic-admin-v1','true');
-  history.replaceState(null,'','/admin/');
-  const groups = [
-    ['overview','Visão geral',[
-      ['Visão geral',dashboard,'dashboard','Dashboard'],
-      ...(canViewReports()?[['Analytics',commerce.intelligence,'chart']]:[]),
-      ...(canManage()?[['Tráfego do site',trafficPage,'globe'],['Analytics comercial',analyticsPage,'chart']]:[])]],
-    ['trade','Gestão comercial',[
-      ...(canManage() || ['editor','commercial'].includes(member.role)?[['Produtos',productsPage,'box']]:[]),
-      ...(canManage()?[['Categorias',categoriesPage,'layers']]:[]),
-      ...(canViewLeads()?[['Contactos comerciais',enquiriesPage,'users','Clientes e leads']]:[]),
-      ...(canManage()?[['Vendas',commerce.sales,'receipt'],['Campanhas',commerce.campaigns,'chart'],['Financiamento',()=>partnersPage('finance'),'receipt']]:[]),
-      ...(canManage() || ['affiliate_manager','finance_manager'].includes(member.role)?
-        [['Referências e parceiros',referrals.dashboard,'link','Afiliados e parceiros']]:[])
-    ]],
-    ['operations','Operações',canManage()?[
-      ['Fornecedores',procurement.suppliers,'truck'],['Configurações de fornecedores',procurement.options,'sliders','Configurações de veículos'],
-      ['Encomendas',procurement.orders,'receipt'],['Inventário',commerce.inventory,'layers'],['Peças',procurement.parts,'box','Peças e acessórios'],
-      ['Gestão de compras',procurement.overview,'chart'],['Especificações',specificationsPage,'sliders']
-    ]:[]],
-    ['administration','Administração',[
-      ...(canEditContent()?[['Páginas',pagesPage,'globe','Website e conteúdos'],['Multimédia',mediaPage,'file']]:[]),
-      ...(canViewReports()?[['Integrações',integrationsPage,'link']]:[]),
-      ...(['super','admin'].includes(member.role)?[['Utilizadores',usersPage,'users','Utilizadores e permissões']]:[]),
-      ...(member.role==='super'?[['Histórico de alterações',auditPage,'file']]:[]),
-      ...(canManage()?[['Definições',settingsPage,'sliders']]:[])]]
+  const sections=[
+    ['Início',dashboard,'dashboard'],
+    ...(canManage() || ['editor','commercial'].includes(member.role)?[['Produtos',productsPage,'box']]:[]),
+    ...(canProcure()?[['Encomendas',procurement.orders,'receipt']]:[]),
+    ...(canManage()?[['Stock',commerce.inventory,'layers']]:[]),
+    ...(canViewLeads()?[['Clientes e vendas',enquiriesPage,'users']]:[]),
+    ...(['super','admin','affiliate_manager','finance_manager'].includes(member.role)?[['Parceiros',referrals.dashboard,'link']]:[]),
+    ...(canViewReports()?[['Relatórios',()=>dashboard(sessionVersion,true),'chart']]:[]),
+    ...(canManage() || canEditContent()?[['Definições',canManage()?settingsPage:pagesPage,'sliders']]:[])
+  ];
+  const secondary=[
+    ['Visão geral','Início',dashboard],
+    ['Categorias','Produtos',categoriesPage],['Especificações','Produtos',specificationsPage],
+    ['Inventário','Stock',commerce.inventory],['Peças','Stock',procurement.parts],
+    ['Fornecedores','Encomendas',procurement.suppliers],['Gestão de compras','Encomendas',procurement.overview],
+    ['Contactos comerciais','Clientes e vendas',enquiriesPage],
+    ['Vendas','Clientes e vendas',commerce.sales],['Financiamento','Clientes e vendas',()=>partnersPage('finance')],
+    ['Referências e parceiros','Parceiros',referrals.dashboard],['Campanhas','Parceiros',commerce.campaigns],
+    ['Desempenho','Relatórios',()=>dashboard(sessionVersion,true)],['Analytics','Relatórios',commerce.intelligence],
+    ['Indicadores','Relatórios',commerce.intelligence],
+    ['Tráfego do site','Relatórios',trafficPage],['Analytics comercial','Relatórios',analyticsPage],
+    ['Páginas','Definições',pagesPage],['Multimédia','Definições',mediaPage],
+    ['Integrações','Definições',integrationsPage],['Configurações de fornecedores','Definições',procurement.options],
+    ['Equipa comercial','Definições',salesTeamPage],['Utilizadores','Definições',usersPage],['Histórico de alterações','Definições',auditPage]
   ];
   notifications.hidden=!canViewLeads();
   quickCreate.hidden=!quickActions().length;
@@ -2455,30 +3080,92 @@ async function initialize() {
   const initials=name.trim().split(/\s+/).slice(0,2).map(word=>word[0]).join('').toLocaleUpperCase('pt-PT');
   element('span',initials,accountRole).className='account-initials';
   accountRole.setAttribute('aria-label','Menu da conta de '+name);
-  const opened=readPreference('groups') || {};
-  for(const [key,title,sections] of groups) {
-    if(!sections.length) continue;
-    const group=element('details',null,nav); group.className='nav-group';
-    group.open=opened[key] ?? true;
-    group.ontoggle=()=>{opened[key]=group.open;writePreference('groups',opened);};
-    element('summary',title,group).className='nav-title';
-    const groupItems=element('div',null,group);groupItems.className='nav-items';
-    for(const [label,action,glyph,title=label] of sections) {
-      const area={label,action,title};
-      areas.set(label,area);
-      area.control=button(null,groupItems,()=>openArea(area));
-      area.control.title=title;
-      area.control.append(icon(glyph));
-      element('span',title,area.control).className='nav-label';
-      area.control.dataset.area=label;
-      if(!activeArea) activeArea=area;
+  const tabs={
+    Produtos:['Produtos','Categorias','Especificações'],
+    Stock:['Stock','Peças'],
+    'Clientes e vendas':['Clientes e vendas','Vendas','Financiamento'],
+    Parceiros:['Parceiros','Campanhas'],
+    Relatórios:['Relatórios','Indicadores','Tráfego do site','Analytics comercial'],
+    Definições:['Definições','Páginas','Multimédia','Integrações','Configurações de fornecedores','Equipa comercial','Utilizadores','Histórico de alterações']
+  };
+  const visible=label=>{
+    if(['Categorias','Especificações','Stock','Peças','Vendas','Financiamento','Campanhas','Configurações de fornecedores'].includes(label))return canManage();
+    if(['Tráfego do site','Analytics comercial'].includes(label))return canManage();
+    if(['Páginas','Multimédia'].includes(label))return canEditContent();
+    if(label==='Equipa comercial')return canManageSales();
+    if(label==='Utilizadores')return ['super','admin'].includes(member.role);
+    if(label==='Histórico de alterações')return member.role==='super';
+    if(label==='Integrações')return canViewReports();
+    return true;
+  };
+  const showTabs=(section,current)=>{
+    const choices=(tabs[section] || []).filter(label=>label===section || visible(label));
+    if(choices.length<2)return;
+    const header=main.querySelector('.page-header');
+    if(!header)return;
+    const bar=element('nav');bar.className='workspace-tabs';bar.setAttribute('aria-label','Áreas de '+section);
+    for(const label of choices) {
+      const tab=button(label,bar,()=>openArea(areas.get(label)));
+      if(label===current)tab.setAttribute('aria-current','page');
     }
+    header.after(bar);
+  };
+  const within=(section,label,action)=>async()=>{await action();if(main.isConnected)showTabs(section,label);};
+  const groups=[
+    ['Visão geral',['Início']],
+    ['Vendas e contactos',['Clientes e vendas','Encomendas']],
+    ['Catálogo e stock',['Produtos','Stock']],
+    ['Gestão',['Parceiros','Relatórios','Definições']]
+  ];
+  const containers=new Map();
+  for(const [title,labels] of groups) {
+    if(!sections.some(([label])=>labels.includes(label)))continue;
+    const group=element('section',null,nav);group.className='crm-nav-group';
+    element('h2',title,group).className='nav-title';
+    for(const label of labels)containers.set(label,group);
   }
+  for(const [label,action,glyph] of sections) {
+    const area={label,title:label,action:within(label,label,action),decorate:()=>showTabs(label,label)};
+    areas.set(label,area);
+    area.control=button(null,containers.get(label),()=>openArea(area));
+    area.control.title=label;
+    area.control.append(icon(glyph));
+    element('span',label,area.control).className='nav-label';
+    area.control.dataset.area=label;
+    if(!activeArea)activeArea=area;
+  }
+  for(const [label,section,action] of secondary) {
+    const parent=areas.get(section);
+    if(parent && visible(label))areas.set(label,{label,title:label,control:parent.control,action:within(section,label,action),decorate:()=>showTabs(section,label)});
+  }
+  for(const [key,label,glyph] of [['Início','Início','dashboard'],['Clientes e vendas','Contactos','users'],
+    ['Vendas','Vendas','receipt'],['Stock','Stock','layers']]) {
+    if(!areas.has(key))continue;
+    const shortcut=button(null,mobileNav,()=>openArea(areas.get(key)));
+    shortcut.dataset.area=key;shortcut.append(icon(glyph));element('span',label,shortcut);
+  }
+  const more=button(null,mobileNav,()=>navToggle.click());
+  more.append(icon('sliders'));element('span','Mais',more);
+  more.setAttribute('aria-controls','navigation-drawer');
   authScreen.hidden=true;shell.hidden=false;
   if(!notifications.hidden) void reminderCounts().then(counts=>{
     if(version===sessionVersion) setNotificationBadge(counts);
   }).catch(()=>{});
-  await openArea(['affiliate_manager','finance_manager'].includes(member.role)?areas.get('Referências e parceiros'):activeArea);
+  try {
+    sessionStorage.removeItem('luzion-login-route');
+    sessionStorage.removeItem('luzion-pending-lead');
+    sessionStorage.removeItem('luzion-pending-order');
+  } catch {}
+  if(leadBookmark?.claim && areas.has('Contactos comerciais'))return openArea({...areas.get('Contactos comerciais'),
+    route:{contacto:leadBookmark.id},action:()=>claimSalesLead(leadBookmark.id)},{replace:true});
+  if(orderBookmark && areas.has('Encomendas')) {
+    history.replaceState(history.state,'',routeURL({vista:'encomendas',encomenda:orderBookmark}));
+  } else if(leadBookmark && areas.has('Contactos comerciais')) {
+    history.replaceState(history.state,'',routeURL({vista:'contactos-comerciais',contacto:leadBookmark.id}));
+  } else if(loginRoute && !location.search) {
+    history.replaceState(history.state,'','/admin/'+loginRoute);
+  }
+  await restoreRoute();
 }
 function showUnavailable(error) {
   resetNavigation(); member=null;
