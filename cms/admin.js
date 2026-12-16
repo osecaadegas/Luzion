@@ -679,6 +679,7 @@ async function dashboard(version = sessionVersion) {
       db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,stage,
       go:key=>openArea(areas.get(key)),
       openLead:id=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',id)}),
+      openPendingOrders:orders=>openArea({...areas.get('Encomendas'),action:()=>procurement.pendingOrders(orders)}),
       openOrder:id=>openArea({...areas.get('Encomendas'),action:()=>procurement.openOrder(id)}),
       openDue:()=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage('',null,true)})
     });

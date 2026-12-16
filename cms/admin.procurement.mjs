@@ -847,10 +847,12 @@ export function createProcurement(ui) {
       await refresh();
     });
   }
-  async function orders(historyOnly=false) {
-    layout(historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
+  async function orders(historyOnly=false,pending=null) {
+    layout(pending?'Encomendas pendentes':historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
+    const header=main.querySelector('.page-header') || main;
+    if(pending)button('Ver todas as encomendas',header,()=>navigate('orders'));
     const people=await suppliers();
-    const controls=toolbar();
+    const controls=toolbar();controls.classList.add('proc-order-filters');
     button('Criar encomenda',controls,()=>navigate('new'),true);
     const supplier=field(controls,'Fornecedor','','text',choices(people,supplierLabel,'Todos'));
     const state=field(controls,'Estado','','text',{'':'Todos os estados',...states});
@@ -865,6 +867,7 @@ export function createProcurement(ui) {
       return refresh();
     });
     removed.setAttribute('aria-pressed','false');
+    removed.hidden=Boolean(pending);
     async function refresh() {
       const current=++request;
       results.textContent='A carregar…';
@@ -874,7 +877,20 @@ export function createProcurement(ui) {
       if(supplier.value)operation=operation.eq('supplier_id',supplier.value);
       if(state.value)operation=operation.eq('status',state.value);
       else if(historyOnly && !showDeleted)operation=operation.neq('status','draft');
-      if(term.value.trim())operation=operation.ilike('number','%'+term.value.trim().replace(/[%_]/g,'')+'%');
+      const search=term.value.trim();
+      let pendingCount;
+      if(pending) {
+        const needle=search.toLocaleLowerCase('pt-PT');
+        const matches=pending.filter(item=>
+          (!state.value || item.status===state.value) &&
+          (!supplier.value || item.supplier_id===supplier.value) &&
+          (!needle || [item.number,item.supplier].some(value=>String(value || '').toLocaleLowerCase('pt-PT').includes(needle))));
+        pendingCount=matches.length;
+        const ids=matches.slice(page*30,page*30+30).map(item=>item.id);
+        if(!ids.length){results.textContent='Sem encomendas para os filtros atuais.';return;}
+        operation=operation.in('id',ids).range(0,29);
+      }
+      if(!pending && term.value.trim())operation=operation.ilike('number','%'+term.value.trim().replace(/[%_]/g,'')+'%');
       const {data,error,count}=await operation;
       if(current!==request || !results.isConnected)return;
       if(error){results.textContent='Não foi possível carregar as encomendas.';throw error;}
@@ -893,7 +909,7 @@ export function createProcurement(ui) {
       });
       const pages=toolbar(results);
       if(page>0)button('« Anterior',pages,()=>{page--;return refresh();});
-      if(count>(page+1)*30)button('Seguinte »',pages,()=>{page++;return refresh();});
+      if((pendingCount ?? count)>(page+1)*30)button('Seguinte »',pages,()=>{page++;return refresh();});
     }
     button('Aplicar filtros',controls,()=>{page=0;return refresh();});
     await refresh();
@@ -1946,6 +1962,7 @@ export function createProcurement(ui) {
   actions.set('shipments',shipmentList);actions.set('imports',importExport);actions.set('settings',settings);
   return {
     overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:()=>navigate('orders'),
+    pendingOrders:items=>navigate('orders',()=>orders(false,items)),
     options:()=>navigate('options'),parts:()=>navigate('parts'),
     newOrder:()=>navigate('new'),newSupplier:()=>navigate('suppliers',()=>supplierEditor()),
     openSupplier:async id=>navigate('suppliers',async()=>supplierEditor(await one('cms_partners',id))),

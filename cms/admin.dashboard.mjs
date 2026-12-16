@@ -7,7 +7,7 @@ const percent=new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigi
 const money=value=>value==null?'Indisponível':eur.format(value);
 const count=value=>value==null?'Indisponível':integer.format(value);
 const names={
-  draft:'Rascunho',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada',
+  draft:'Rascunho',processing:'Em processamento',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada',
   quotation:'A aguardar cotação',confirmed:'Confirmada',deposit:'Sinal pago',production:'Em produção',
   ready_shipping:'Pronta para expedir',shipped:'Em trânsito',customs:'Na alfândega',
   website:'Website',manual:'Registo manual',whatsapp:'WhatsApp',paid:'Publicidade paga',social:'Redes sociais',
@@ -138,8 +138,10 @@ export async function renderBusinessDashboard(ui) {
       if(version!==request || !output.isConnected)return;
       output.replaceChildren();
       const metrics=element('div',null,output);metrics.className='dashboard-metrics';
-      const card=(label,value,context)=>{
-        const metric=element('article',label,metrics);
+      const card=(label,value,context,action)=>{
+        const metric=element('article',null,metrics);
+        if(action)button(label,metric,action).className='quiet';
+        else metric.append(document.createTextNode(label));
         element('strong',value,metric);
         if(context)element('small',context,metric);
       };
@@ -152,7 +154,8 @@ export async function renderBusinessDashboard(ui) {
       card('Conversão de contactos',data.newLeads?percent.format(data.converted/data.newLeads):'Indisponível','Contactos e vendas no período');
       if(canManage()) {
         card('Stock disponível',count(data.stock),'Unidades com stock registado');
-        card('Encomendas pendentes',count(data.pendingOrders),'Inclui compras em trânsito');
+        card('Encomendas pendentes',count(data.pendingOrders),'Inclui encomendas em processamento e em trânsito',
+          Array.isArray(data.pendingOrderRows)?()=>ui.openPendingOrders(data.pendingOrderRows):null);
         card('Vendas de afiliados',count(data.affiliateSales),'Vendas concluídas');
         card('Comissões em aberto',money(data.commissions),'Das vendas no período');
       }
