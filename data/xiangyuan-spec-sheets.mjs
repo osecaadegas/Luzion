@@ -30,10 +30,18 @@ const productSheets = new Map([
   ['xiangyuan-sq4-cargo-box', ['AERA-SQ4-Cargo With Box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]]
 ]);
 
+// Configuração de 1.100 mm registada nas linhas SQ3 e SQ4 da encomenda LUZ-PO-2026-0001.
+const orderedVehicleSlugs = new Set(['luzion-tres-rodas', 'xiangyuan-sx-sq4']);
+const orderedPowertrain = {
+  motorPower: '3 000 W',
+  batteryCapacity: 'Chumbo-ácido, 60 V / 100 Ah'
+};
+
 export function withLuzionVehicleSpecs(product) {
   if (product.categoryId !== 'urban' || !productSheets.has(product.slug)) return product;
   const { motorPower, batteryCapacity, ...specs } = product.specs || {};
-  const performance = { range: 'Até 100 km', maxSpeed: '45 km/h' };
+  const performance = { range: 'Até 100 km', maxSpeed: '45 km/h',
+    ...(orderedVehicleSlugs.has(product.slug) ? orderedPowertrain : {}) };
   const cardSpecs = product.cardSpecs && Object.fromEntries(
     Object.entries(product.cardSpecs)
       .filter(([key]) => key !== 'motorPower' && key !== 'batteryCapacity')
@@ -48,7 +56,7 @@ export function xiangyuanSpecSheet(product) {
   const sheet = productSheets.get(product.slug);
   if (!sheet || product.categoryId !== 'urban') return null;
   const [reference, model] = sheet;
-  const { range, maxSpeed } = withLuzionVehicleSpecs(product).specs;
+  const { range, maxSpeed, motorPower, batteryCapacity } = withLuzionVehicleSpecs(product).specs;
 
   return {
     reference,
@@ -60,7 +68,9 @@ export function xiangyuanSpecSheet(product) {
         ['maxSpeed', 'Velocidade máxima', maxSpeed],
         ['range', 'Autonomia', range],
         ['seating', 'Lotação', '2 lugares'],
-        ['curbWeight', 'Peso em vazio', model.curbWeight]
+        ['curbWeight', 'Peso em vazio', model.curbWeight],
+        ...(motorPower ? [['motorPower', 'Potência do motor', motorPower]] : []),
+        ...(batteryCapacity ? [['batteryCapacity', 'Bateria', batteryCapacity]] : [])
       ]],
       ['Travagem', [
         ['brakes', 'Sistema de travagem', 'Hidráulico'],

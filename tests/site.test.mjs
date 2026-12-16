@@ -107,7 +107,13 @@ test('manufacturer sheets show the translated specifications of each model besid
       assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
       assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
       assert.match(sheet, /Ficha técnica Luzion[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
-      assert.doesNotMatch(sheet, /25 ou 45|Potência do motor|>Bateria</);
+      assert.doesNotMatch(sheet, /25 ou 45/);
+      if (['xiangyuan-sx-sq4', 'luzion-tres-rodas'].includes(slug)) {
+        assert.match(sheet, /Potência do motor<\/th><td>3 000 W/);
+        assert.match(sheet, /Bateria<\/th><td>Chumbo-ácido, 60 V \/ 100 Ah/);
+      } else {
+        assert.doesNotMatch(sheet, /Potência do motor|>Bateria</);
+      }
       for (const value of values) assert.ok(sheet.includes(value), `${value} missing for ${slug}`);
     }
   }
