@@ -318,6 +318,17 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
         }
         return withContext({ reply: 'De 15 de dezembro a 15 de janeiro, podes reservar um SQ4 ou SQ3 do próximo lote com 2.000 €, descontados ao preço ou ao montante financiado. O lote da campanha tem 12 SQ4 e 2 SQ3, sujeito a disponibilidade, e inclui uma oferta à escolha: carta AM até 400 € ou entrega gratuita em Portugal continental, Açores ou Madeira se tiveres título válido para o modelo. Qual preferes, SQ4 ou SQ3?', links: [] });
       }
+      const asksPowertrain = /\b(?:motor|potencia|bateria|chumbo|100 ah|3000 w)\b/.test(text);
+      const namesPickup = /\b(?:pick[ -]?up|caixa de carga)\b/.test(text);
+      const recentProduct = [...contents].reverse().find(turn => turn.role === 'user' && /\b(?:sq[34]|pick[ -]?up|caixa de carga)\b/.test(normaliseQuestion(turn.parts[0].text)));
+      const modelText = normaliseQuestion(recentProduct?.parts[0].text || context.product || '');
+      if (asksPowertrain && (namesPickup || /\b(?:pick[ -]?up|cargo|caixa de carga)\b/.test(modelText))) {
+        return withContext({ reply: 'A potência do motor e a bateria desta versão de carga ainda não estão confirmadas para a configuração Luzion. Queres que a equipa confirme a ficha da versão que procuras?', links: [] });
+      }
+      if (asksPowertrain && /\bsq[34]\b/.test(modelText)) {
+        const { specs } = withLuzionVehicleSpecs({ slug: /\bsq3\b/.test(modelText) ? 'luzion-tres-rodas' : 'xiangyuan-sx-sq4', categoryId: 'urban' });
+        return withContext({ reply: 'Na configuração Luzion de 1.100 mm, o motor é de ' + specs.motorPower + ' e a bateria é de ' + specs.batteryCapacity.toLowerCase().replace(/60 v \/ 100 ah/, '60 V / 100 Ah') + '.', links: [] });
+      }
       const legal = () => inWhatsApp ? enquiryReply(['informacao', 'legal'], language, undefined, channel) : legalHandoff(language);
       const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
         ?? await licenceReply(contents, language, verifyOfficial);
@@ -359,7 +370,7 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const instructions = inWhatsApp ? `${supportInstructions}\nEstás a responder no WhatsApp. Mantém a conversa neste canal e usa paths para produtos, documentação pública e a calculadora. A passagem à equipa neste canal é feita pelo servidor quando o cliente pede ajuda humana ou confirma intenção de compra, por isso espera pela confirmação do cliente sem anunciar um encaminhamento, contactar pessoas ou solicitar outro formulário.` : supportInstructions;
       const answer = await replyWithGemini(providers(req), {
         ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-        instructions: instructions + '\nUsa christmasCampaign como fonte prioritária. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
+        instructions: instructions + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
       }, contents, fetchImpl);
       if (campaign && answer?.reply && /\bseguro\b/.test(normaliseQuestion(answer.reply)) && /\b(?:natal|campanha)\b/.test(normaliseQuestion(answer.reply))) {
         answer.reply = commercialReplyGuard(answer.reply, text, {}, { campaignDiscussed: true }, campaign, []);

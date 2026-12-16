@@ -188,7 +188,6 @@ function home() {
   const mobility = entries.filter(([category]) => category.id === 'urban');
   const equipment = entries.filter(([category]) => equipmentCategories.has(category.id));
   const other = entries.filter(([category]) => category.id !== 'urban' && !equipmentCategories.has(category.id));
-  const featured = mobility.length ? publishedProducts.filter(product => product.categoryId === 'urban' && (product.featured || product.slug === 'xiangyuan-sx-sq4')) : [];
   const hero = content.home || {};
   const heroImage = typeof hero.heroImageStorage==='string' && /^[a-f0-9-]+\/display\.webp$/.test(hero.heroImageStorage)
     ? '/media/'+hero.heroImageStorage
@@ -203,12 +202,20 @@ function home() {
       <div class="category-grid">${categoryEntrances(mobility, false)}</div>
     </div>
   </section>` : ''}
-  ${featured.length ? `<section class="section featured-section home-featured" aria-labelledby="home-featured-title">
-    <div class="container">
-      <div class="section-heading split-heading"><h2 id="home-featured-title">Veículos em destaque</h2>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div>
-      <div class="products-grid">${featured.map(product => productCard(product)).join('')}</div>
+  <section class="section home-christmas" aria-labelledby="home-christmas-title">
+    <div class="container home-christmas-grid">
+      <div>
+        <span class="eyebrow">15 dezembro 2026 a 15 janeiro 2027</span>
+        <h2 id="home-christmas-title">Campanha de Natal Luzion</h2>
+        <p>Reserva um SQ3 ou SQ4 do próximo lote com <strong>2.000 €</strong>, deduzidos ao preço da viatura ou ao montante financiado.</p>
+        <p><strong>Uma oferta à escolha</strong></p>
+        <ul><li>Carta AM até 400 €, nas condições da ficha de reserva.</li><li>Entrega gratuita em Portugal continental, Açores ou Madeira para quem já tem título válido para o modelo.</li></ul>
+        <p class="small-note">Campanha sujeita à disponibilidade do lote. Ofertas não cumulativas.</p>
+        ${a('/contactos/?tipo=informacao', 'Pedir informações sobre a reserva', 'button button-primary')}
+      </div>
+      <img src="/assets/campaigns/natal-2026/microcarro-creme.png" alt="Microcarro Luzion creme numa rua com iluminação de Natal" loading="lazy" decoding="async">
     </div>
-  </section>` : ''}
+  </section>
   ${equipment.length ? `<section class="section home-secondary home-equipment" id="equipamentos" aria-labelledby="home-equipment-title">
     <div class="container">
       <div class="section-heading"><h2 id="home-equipment-title">Equipamentos para empresas e particulares</h2><p>Corta-relvas telecomandados para a manutenção de espaços verdes e maquinaria para obras, incluindo retroescavadoras.</p></div>

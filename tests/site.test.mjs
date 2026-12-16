@@ -228,14 +228,14 @@ test('the homepage keeps equipment out of urban mobility and featured vehicles',
   for (const html of [read('index.html'), cmsHome]) {
     const section = name => html.match(new RegExp(`<section [^>]+aria-labelledby="${name}"[^>]*>[\\s\\S]*?<\\/section>`))?.[0];
     const mobility = section('home-mobility-title');
-    const featured = section('home-featured-title');
+    const featured = section('home-christmas-title');
     const equipment = section('home-equipment-title');
     const other = section('home-other-title');
 
     assert.match(html, /href="#categorias"[^>]*>Explorar mobilidade urbana/);
     assert.match(mobility, /\/mobilidade-urbana\/microcarros\/[\s\S]*\/mobilidade-urbana\/scooters-eletricas\//);
     assert.doesNotMatch(mobility, /href="\/(?:jardinagem|maquinaria)\//);
-    assert.deepEqual(new Set([...featured.matchAll(/data-category="([^"]+)"/g)].map(([, category]) => category)), new Set(['urban']));
+    assert.match(featured, /Campanha de Natal Luzion[\s\S]*2.000 €[\s\S]*Carta AM até 400 €/);
     assert.match(equipment, /Equipamentos para empresas e particulares/);
     assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
     assert.match(equipment, /href="\/jardinagem\/"/);
