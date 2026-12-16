@@ -2504,4 +2504,9 @@ db.auth.onAuthStateChange(event=>{
     setTimeout(()=>initialize().catch(showUnavailable),0);
   }
 });
-try {await initialize();} catch(error) {showUnavailable(error);}
+try {await initialize();} catch(error) {
+  console.error('[Luzion CRM] Falha ao validar a sessão ou preparar a administração.',{
+    name:error?.name || 'Error',code:error?.code || null,message:error?.message || 'Erro desconhecido'
+  });
+  showUnavailable(error);
+}

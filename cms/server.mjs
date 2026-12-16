@@ -17,6 +17,7 @@ import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
 import { whatsappWebhook } from './whatsapp.mjs';
 import { createMetaTransport, createSalesDispatch, salesId } from './sales-dispatch.mjs';
 import { preferredCallTime } from './support-chat-commercial.mjs';
+import { crmConversation } from './crm-conversation.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
