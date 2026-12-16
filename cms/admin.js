@@ -2333,15 +2333,17 @@ async function salesRequest(path,method='GET',body) {
 
 async function salesTeamPage(selectedId=null) {
   heading('Equipa comercial');
-  const [{agents,templateConfigured},staff]=await Promise.all([salesRequest('/admin/sales-agents'),list('cms_users','display_name')]);
+  const [{agents,templateConfigured},staff]=await Promise.all([salesRequest('/admin/sales-agents'),query(db.rpc('cms_account_directory'))]);
+  const accounts=new Map(staff.map(user=>[user.user_id,user]));
+  const accountLabel=user=>[user.email || 'Email indisponível',user.display_name || roles[user.role]].filter(Boolean).join(' · ');
   element('p','Os comerciais ativos recebem os alertas de leads da Marta com o botão «Assumir lead». Associa uma conta CRM para permitir a atribuição no painel.');
   if(!templateConfigured)element('p','O template de alertas da Meta ainda não está configurado. Só podem ser enviados alertas dentro da janela de atendimento.');
   const functions=toolbar();
   button('Adicionar comercial',functions,()=>editAgent(null),true);
   const table=makeTable(['Nome','WhatsApp','Estado','Conta CRM','Ações'],main);
   for(const agent of agents) {
-    const member=staff.find(person=>person.user_id===agent.crm_user_id);
-    const tr=row(table,[agent.name,agent.phone,agent.active?'Ativo':'Inativo',member&&(member.display_name || roles[member.role])]);
+    const linkedAccount=accounts.get(agent.crm_user_id);
+    const tr=row(table,[agent.name,agent.phone,agent.active?'Ativo':'Inativo',linkedAccount?accountLabel(linkedAccount):agent.crm_user_id?'Conta indisponível':'Sem conta ligada']);
     const actions=element('td',null,tr);
     button('Editar',actions,()=>editAgent(agent));
     button(agent.active?'Desativar':'Ativar',actions,async()=>{
@@ -2367,7 +2369,7 @@ async function salesTeamPage(selectedId=null) {
     phone.required=true;phone.pattern='\\+[1-9][0-9]{6,14}';phone.placeholder='+351900000000';
     const account=field(form,'Conta CRM',agent?.crm_user_id || '','text',{
       '':'Sem conta ligada',...Object.fromEntries(staff.filter(user=>user.enabled && ['super','admin','commercial'].includes(user.role))
-        .map(user=>[user.user_id,user.display_name || (roles[user.role]+' · '+user.user_id.slice(0,8))]))
+        .map(user=>[user.user_id,accountLabel(user)]))
     });
     const active=field(form,'Receber alertas',agent?.active ?? true,'checkbox');
     submitButton(form,'Guardar comercial',async()=>{
