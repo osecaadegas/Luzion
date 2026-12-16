@@ -1,0 +1,15 @@
+{
+  "id": "/admin/",
+  "name": "Luzion CRM",
+  "short_name": "Luzion CRM",
+  "lang": "pt-PT",
+  "start_url": "/admin/",
+  "scope": "/admin/",
+  "display": "standalone",
+  "background_color": "#131c29",
+  "theme_color": "#131c29",
+  "icons": [
+    {"src": "/admin/crm-icon.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/admin/crm-icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

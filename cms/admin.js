@@ -12,6 +12,25 @@ document.querySelector('#admin-font').media='all';
 const drawer = document.querySelector('#navigation-drawer');
 const topCrumbs = document.querySelector('#admin-crumbs');
 const nav = document.querySelector('#navigation');
+const tableLabels=new MutationObserver(records=>{
+  const tables=new Set();
+  for(const record of records)for(const node of record.addedNodes) {
+    if(node.nodeType!==1)continue;
+    const table=node.closest('table');
+    if(table)tables.add(table);
+    for(const nested of node.querySelectorAll('table'))tables.add(nested);
+  }
+  for(const table of tables) {
+    if(!table.closest('.table-scroll') || table.closest('.lead-table'))continue;
+    const headings=table.tHead?.rows[0]?.cells;
+    if(!headings?.length)continue;
+    table.classList.add('crm-responsive-table');
+    for(const body of table.tBodies)for(const row of body.rows)
+      for(const cell of row.cells)
+        if(cell.colSpan===1 && headings[cell.cellIndex])cell.dataset.column=headings[cell.cellIndex].textContent;
+  }
+});
+tableLabels.observe(document.querySelector('#main'),{childList:true,subtree:true});
 const mobileNav=document.querySelector('#mobile-navigation');
 const sidebar = document.querySelector('#sidebar');
 const navToggle = document.querySelector('#navigation-toggle');
@@ -338,12 +357,6 @@ globalSearch.onclick=()=>{
   const input=field(dialogContent,'Pesquisa','','search');input.placeholder='Área, produto, fornecedor, contacto ou encomenda';input.focus();
   const notice=element('p',null,dialogContent);notice.setAttribute('role','status');notice.className='section-note';
   const results=element('div',null,dialogContent);results.className='command-results';
-  const quickFilters=toolbar(controls);quickFilters.classList.add('lead-quick-filters');
-  const choices=[['Todos','',''],['Por contactar','new',''],['Em negociação','negotiation','']];
-  if(people.some(person=>person.user_id===signedInUser?.id))choices.push(['Meus','',signedInUser.id]);
-  const pills=choices.map(([label,status,owner])=>({
-    status,owner,control:button(label,quickFilters,()=>{filter.value=status;employee.value=owner;return paint();})
-  }));
   let version=0,timer;
   const pick=(label,type,action)=>{
     const item=button(label,results,()=>{dialog.close();return action();});
@@ -1838,6 +1851,12 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
     zone:text(zone)||null,payment:payment.value||null,code:text(refCode)||null,affiliate:text(affiliate)||null,product:product.value||null,category:category.value||null,
     campaign:campaign.value||null,employee:employee.value||null,from:from.value||null,until:until.value||null
   }});
+  const quickFilters=toolbar(controls);quickFilters.classList.add('lead-quick-filters');
+  const choices=[['Todos','',''],['Por contactar','new',''],['Em negociação','negotiation','']];
+  if(people.some(person=>person.user_id===signedInUser?.id))choices.push(['Meus','',signedInUser.id]);
+  const pills=choices.map(([label,status,owner])=>({
+    status,owner,control:button(label,quickFilters,()=>{filter.value=status;employee.value=owner;return paint();})
+  }));
   let version=0,timer;
   if(initialLead) return edit(initialLead);
   async function paint(page=0) {
@@ -1943,6 +1962,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
         });
       }
     }
+    if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
     if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
       const qualification=panel('Qualificação da Marta');
       const fields=element('dl',null,qualification);fields.className='details-list';
@@ -2349,6 +2369,43 @@ async function usersPage() {
   }
   search.oninput=paint;paint();
 }
+function renderContactChat(overview,id,conversation) {
+  const section=element('section',null,overview);
+  section.className='contact-chat';
+  element('h2','Conversa · '+(conversation.channel==='web'?'Site':'WhatsApp'),section);
+  const history=element('div',null,section);history.className='contact-chat-history';
+  history.setAttribute('role','log');
+  const endpoint='/admin/sales-leads/'+id+'/conversation';
+  const refresh=async()=>{
+    const result=await salesRequest(endpoint);
+    history.replaceChildren();
+    if(!result.messages.length)element('p','Ainda sem mensagens nesta conversa.',history);
+    for(const message of result.messages) {
+      const bubble=element('article',null,history);
+      bubble.dataset.author=message.author;
+      element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author],bubble);
+      element('p',message.body,bubble);
+      if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
+    }
+    history.scrollTop=history.scrollHeight;
+  };
+  button('Atualizar conversa',section,refresh);
+  void refresh().catch(()=>{history.textContent='Não foi possível carregar a conversa.';});
+  if(conversation.channel!=='whatsapp')return;
+  if(!conversation.paused) {element('p','Assume a conversa para poderes responder.',section);return;}
+  const composer=element('div',null,section);composer.className='contact-chat-composer';
+  const reply=field(composer,'Mensagem','','textarea');reply.maxLength=2000;
+  let request=null;
+  button('Enviar resposta',composer,async()=>{
+    const body=reply.value.trim();
+    if(!body)throw Error('Escreve uma mensagem.');
+    if(request?.body!==body)request={body,id:crypto.randomUUID()};
+    await salesRequest(endpoint,'POST',request);
+    reply.value='';request=null;
+    await refresh();
+  },true);
+}
+
 async function salesRequest(path,method='GET',body) {
   const {session}=await query(db.auth.getSession());
   if(!session)throw new Error('Inicia sessão para continuar.');

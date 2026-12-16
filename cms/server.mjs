@@ -14,6 +14,7 @@ import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
 import { createSupportAssistant, supportChatHandler, webChatSessionKey } from './support-chat.mjs';
 import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
+import { crmConversation } from './crm-conversation.mjs';
 import { whatsappWebhook } from './whatsapp.mjs';
 import { preferredCallTime } from './support-chat-commercial.mjs';
 import { createMetaTransport,createSalesDispatch,salesId } from './sales-dispatch.mjs';
@@ -290,6 +291,9 @@ async function salesAdmin(req,res,path) {
   if(!service)return json(res,503,{message:'Gestão da equipa indisponível.'});
   if(req.method!=='GET' && !fromSite(req))return json(res,403,{message:'Origem inválida.'});
 
+  const conversationRoute=/^\/admin\/sales-leads\/([^/]+)\/conversation$/.exec(path);
+  if(conversationRoute)return crmConversation({req,res,id:conversationRoute[1],identity,service,transport:whatsappTransport,json});
+
   const leadRoute=/^\/admin\/sales-leads\/([^/]+)\/(claim|retry)$/.exec(path);
   if(leadRoute) {
     const [,id,action]=leadRoute;
@@ -455,6 +459,8 @@ export async function handleRequest(req,res,rewrittenPath) {
     const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);
     if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
+    if (path === '/admin/manifest.webmanifest')return send(res,200,await readFile(resolve(root,'cms/admin.webmanifest')),'application/manifest+json',adminHeaders);
+    if (path === '/admin/crm-icon.png' || path === '/admin/crm-icon-512.png')return serveFile(res,'cms/'+path.split('/').at(-1),adminHeaders);
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
     if (path === '/admin/admin.ui.mjs') return await serveFile(res,'cms/admin.ui.mjs',adminHeaders);
     if (path === '/admin/admin.dashboard.mjs') return await serveFile(res,'cms/admin.dashboard.mjs',adminHeaders);
