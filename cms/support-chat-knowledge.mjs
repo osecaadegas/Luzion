@@ -44,14 +44,14 @@ export const campaignReference = Object.freeze({
   basePriceEur: 7995,
   indicativeMonthlyEur: [120, 150],
   period: '15/12/2026 a 15/01/2027',
-  territory: 'Portugal continental; a venda normal pode ser analisada para outros destinos',
+  territory: 'Entrega normal numa única viagem em Portugal continental, Açores ou Madeira após conclusão da compra, para quem tem título válido para o modelo.',
   models: 'SQ4 e SQ3; 12 SQ4 e 2 SQ3 são limites iniciais da campanha, não stock atual',
-  benefits: 'Uma vantagem à escolha por viatura: pagamento da licença AM numa escola de condução próxima, transporte gratuito em Portugal continental ou primeiro ano de seguro automóvel incluído. A equipa confirma elegibilidade, limites e condições por escrito antes da reserva; as vantagens não se acumulam.',
-  reservation: 'Reserva de referência de 2.000 € para entrega prevista em março de 2027, sujeita à confirmação escrita da configuração, disponibilidade, condições e data. Nunca pedir pagamento no chat.',
+  benefits: 'Uma vantagem não cumulativa e não convertível em dinheiro: carta AM até 400 € com impostos incluídos, ou entrega gratuita para quem já tem título válido para o modelo. A carta cobre inscrição, formação obrigatória prevista no pacote, primeira apresentação a cada prova obrigatória e emissão inicial do título quando prevista no pacote, na escola indicada e aceite na ficha. Exames médicos, documentos, deslocações, aulas facultativas e segunda tentativa ficam a cargo do cliente.',
+  reservation: 'Reserva de 2.000 € para o próximo lote, sujeita a stock, deduzida ao preço da viatura ou ao montante financiado. Nunca pedir pagamento no chat. Para a AM, o cliente pode esperar pela conclusão da compra ou pedir inscrição antecipada com orçamento e autorização escrita em separado, com custo máximo irrecuperável até 400 €.',
   licence: 'Os microcarros Luzion L6e homologados na UE podem ser conduzidos em Portugal com carta AM a partir dos 16 anos. Para menores, a reserva e o financiamento exigem a participação dos pais ou encarregado de educação. Uma carta suspensa ou restrita exige avaliação individual; não dizer que se conduz sem carta.',
   financing: 'Preço base de referência de 7.995 €; pronto pagamento ou financiamento. Prestação indicativa de cerca de 120 € a 150 € por mês, dependente de prazo, entrada e aprovação da entidade financeira. Não garantir aprovação ou uma prestação exata.',
-  cancellation: 'Desistências, crédito recusado, reprovação, devoluções e direitos legais dependem do caso e dos documentos. Não calcular deduções ou decidir no chat; encaminhar para a equipa.',
-  delivery: 'A entrega em março é uma previsão da campanha, não uma data garantida. Configuração, transporte e data são confirmados pela equipa na ficha de reserva.'
+  cancellation: 'O prazo e as condições de financiamento constam da ficha de reserva. A reserva não depende da aprovação do crédito. Se o crédito for recusado, o cliente pode escolher outra forma de pagamento ou cancelar. Se autorizou por escrito a inscrição antecipada, só se pode deduzir o custo efetivamente pago à escola e irrecuperável, até ao menor dos limites autorizado e de 400 €.',
+  delivery: 'Próximo lote sujeito a disponibilidade. Confirma a configuração e a data na ficha de reserva. Não prometas data de entrega.',
 });
 
 export const commercialProduct = Object.freeze({

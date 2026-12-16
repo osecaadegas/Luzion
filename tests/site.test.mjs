@@ -201,7 +201,7 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
     assert.ok(html.indexOf('category-card-featured') > 0);
     assert.ok(html.indexOf('category-card-featured') < html.indexOf('category-card-scooter'));
     assert.match(html, /<a href="\/mobilidade-urbana\/microcarros\/">Microcarros elétricos<\/a>/);
-    assert.match(html, /<a href="\/produtos\/luzion-microcarro-eletrico\/" class="text-link">Conhecer o microcarro/);
+    assert.match(html, /<a href="\/produtos\/xiangyuan-sx-sq4\/" class="text-link">Conhecer o microcarro/);
     assert.match(html, /category-card-scooter/);
     assert.match(html, /<a href="\/mobilidade-urbana\/scooters-eletricas\/">Scooters elétricas<\/a>/);
     assert.match(html, /src="\/assets\/site\/category-scooter\.jpg"/);
@@ -282,7 +282,7 @@ test('both road scooters have separate pages and source-specific facts', () => {
 test('microcar listing shows the documented four-wheel and separate three-wheel model', () => {
   const microcars = read('mobilidade-urbana/microcarros/index.html');
   const threeWheels = read('produtos/luzion-tres-rodas/index.html');
-  assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-microcarro-eletrico', 'luzion-tres-rodas', 'xiangyuan-sx-sq4']);
+  assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-tres-rodas', 'xiangyuan-sx-sq4']);
   assert.ok(microcars.includes('4 rodas'));
   assert.ok(microcars.includes('3 rodas'));
   assert.ok(threeWheels.includes('Sob consulta'));
@@ -310,7 +310,7 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
     assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
-  assert.ok(miniCar.includes('A correspondência com o JJ2000DBP vendido pela Luzion não está confirmada'));
+  assert.ok(miniCar.includes('Até 100 km, conforme a configuração Luzion'));
   assert.ok(!miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
   const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
@@ -336,8 +336,8 @@ test('new manuals are assigned only to their documented product families', () =>
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
   const hero = read('index.html').split('<section class="section categories-home"')[0];
-  assert.match(hero, /Mais de 45 km<\/span><span class="label">autonomia do modelo/);
-  assert.match(hero, /45 km\/h<\/span><span class="label">velocidade máxima/);
+  assert.match(hero, /Até 100 km[^<]*<\/span><span class="label">autonomia do modelo/);
+  assert.match(hero, /45 km\/h[^<]*<\/span><span class="label">velocidade máxima/);
   assert.ok(car.includes('Mais de 45 km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
   assert.ok(mower.includes(encodeURI('MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf')));

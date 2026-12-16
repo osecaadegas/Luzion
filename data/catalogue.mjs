@@ -244,10 +244,10 @@ export const products = [
   xiangyuanVehicle({
     slug: 'xiangyuan-sx-sq4', model: 'SX-SQ4', name: 'Mini carro elétrico SX-SQ4', subcategory: 'microcarros', sourceUrl: 'https://www.xiangyuan.top/products/eec-electric-mini-car',
     shortDescription: 'Mini carro de quatro rodas SX-SQ4 da gama Luzion. Versão e preço sob consulta.',
-    description: 'O catálogo do fabricante identifica esta versão como SX-SQ4 e apresenta diferentes medidas, motores e baterias. A correspondência com o JJ2000DBP vendido pela Luzion não está confirmada; as duas fichas são mantidas separadas. Peça a configuração concreta e a documentação de homologação antes da compra.',
-    specs: { wheelCount: '4 rodas', seating: '2 lugares (catálogo do fabricante)', dimensions: '2300 × 1000 × 1495 mm ou 2310 × 1100 × 1540 mm (fabricante)', wheelbase: '1540 mm (fabricante)', motorPower: '1500 W ou 2000 W na versão EEC (fabricante)', batteryCapacity: '60 V; 58 ou 80 Ah, chumbo-ácido ou lítio (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: 'Até 80 ou 110 km, conforme a configuração (fabricante)' },
+    description: 'O catálogo do fabricante identifica esta versão como SX-SQ4 e apresenta diferentes medidas, motores e baterias. Peça a configuração concreta e a documentação de homologação antes da compra.',
+    specs: { wheelCount: '4 rodas', seating: '2 lugares (catálogo do fabricante)', dimensions: '2300 × 1000 × 1495 mm ou 2310 × 1100 × 1540 mm (fabricante)', wheelbase: '1540 mm (fabricante)', motorPower: '1500 W ou 2000 W na versão EEC (fabricante)', batteryCapacity: '60 V; 58 ou 80 Ah, chumbo-ácido ou lítio (fabricante)', maxSpeed: '25 ou 45 km/h, conforme a versão (fabricante)', range: 'Até 100 km, conforme a configuração Luzion' },
     keyFeatures: ['Cabina compacta de quatro rodas', 'Opções de bateria e motorização no catálogo do fabricante'], applications: ['Deslocações urbanas'],
-    safety: 'A equivalência ao JJ2000DBP, a configuração Luzion, a homologação e os requisitos de condução carecem de confirmação.',
+    safety: 'Confirme a configuração Luzion, a homologação e os requisitos de condução da versão fornecida.',
     seoDescription: 'Veja o mini carro SX-SQ4 da Xiangyuan, com vistas Luzion e opções técnicas. Preço e configuração Luzion sob consulta.'
   }),
   xiangyuanVehicle({

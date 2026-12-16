@@ -4,6 +4,8 @@ import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-s
 import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
+import { currentCampaignReference } from './support-chat-knowledge.mjs';
+import { commercialFallback, commercialReplyGuard } from './support-chat-commercial.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
@@ -305,6 +307,16 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
       const withContext = answer => ({ ...answer, context: answer.context ?? { ...context, language } });
+      const campaign = currentCampaignReference();
+      const explicitCampaign = /\b(?:natal|campanha|inscricao antecipada)\b/;
+      const campaignFollowUp = contents.slice(0, -1).some(turn => explicitCampaign.test(normaliseQuestion(turn.parts[0].text)));
+      if (campaign && (explicitCampaign.test(text) || (campaignFollowUp && /\b(?:seguro|credito|financiamento|carta|entrega|reserva|cancelar)\b/.test(text)))) {
+        if (/\bseguro\b/.test(text)) return withContext({ reply: 'O seguro ficou fora da campanha. Podes escolher a carta AM até 400 € ou a entrega gratuita se tiveres um título válido para o modelo. Preferes SQ4 ou SQ3?', links: [] });
+        if (/\b(?:credito|financiamento|carta|licenca|inscricao)\b/.test(text)) {
+          return withContext({ reply: commercialFallback('campanha ' + text, {}, [], campaign), links: [] });
+        }
+        return withContext({ reply: 'De 15 de dezembro a 15 de janeiro, podes reservar um SQ4 ou SQ3 do próximo lote com 2.000 €, descontados ao preço ou ao montante financiado. O lote da campanha tem 12 SQ4 e 2 SQ3, sujeito a disponibilidade, e inclui uma oferta à escolha: carta AM até 400 € ou entrega gratuita em Portugal continental, Açores ou Madeira se tiveres título válido para o modelo. Qual preferes, SQ4 ou SQ3?', links: [] });
+      }
       const legal = () => inWhatsApp ? enquiryReply(['informacao', 'legal'], language, undefined, channel) : legalHandoff(language);
       const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
         ?? await licenceReply(contents, language, verifyOfficial);
@@ -344,7 +356,14 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       }
       if (inWhatsApp && action) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
       const instructions = inWhatsApp ? `${supportInstructions}\nEstás a responder no WhatsApp. Mantém a conversa neste canal e usa paths para produtos, documentação pública e a calculadora. A passagem à equipa neste canal é feita pelo servidor quando o cliente pede ajuda humana ou confirma intenção de compra, por isso espera pela confirmação do cliente sem anunciar um encaminhamento, contactar pessoas ou solicitar outro formulário.` : supportInstructions;
-      return replyWithGemini(providers(req), { ...data, context: publicContext, instructions }, contents, fetchImpl);
+      const answer = await replyWithGemini(providers(req), {
+        ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
+        instructions: instructions + '\nUsa christmasCampaign como fonte prioritária. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
+      }, contents, fetchImpl);
+      if (campaign && answer?.reply && /\bseguro\b/.test(normaliseQuestion(answer.reply)) && /\b(?:natal|campanha)\b/.test(normaliseQuestion(answer.reply))) {
+        answer.reply = commercialReplyGuard(answer.reply, text, {}, { campaignDiscussed: true }, campaign, []);
+      }
+      return answer;
     }
   };
 }
