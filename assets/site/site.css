@@ -451,3 +451,13 @@ body{background:var(--paper)}
   .calculator-results dl { margin-block: 1rem; }
   .home-commercial-actions .button, .calculator-actions .button { min-height: 44px; }
 }
+
+/* Keep the hero ribbon inside the content width at every viewport. */
+.ev-stats { max-inline-size: 100%; min-inline-size: 0; }
+.stat-group { min-inline-size: 0; }
+.stat { min-inline-size: 0; }
+.stat .value, .stat .label { white-space: normal; overflow-wrap: anywhere; }
+@media (min-width: 651px) {
+  .ev-stats { gap: clamp(.85rem, 2vw, 1.75rem); }
+  .stat .value { font-size: clamp(1.05rem, 2vw, 1.65rem); }
+}
