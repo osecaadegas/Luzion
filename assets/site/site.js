@@ -386,7 +386,7 @@ if (form) {
         if(session) send=(endpoint,options)=>fetch(endpoint,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});
       }
       const confirmation=await submitEnquiry(form.action,payload,send);
-      if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
+      if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId,source:payload.get('origem')==='sandrine'?'website_chat':'website_form'}}));
       requestId=null;
       track('contact_form_submitted',enquiryContext());
       if(form.dataset.b2bForm) track('b2b_proposal_submitted',{sector:form.querySelector('#form-business-sector')?.value || '',product:product.value});

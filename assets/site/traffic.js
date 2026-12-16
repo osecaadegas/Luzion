@@ -166,8 +166,9 @@ if (panel && settings) {
       event.formData.set('utm_campaign',data.attribution.utm_campaign);
     }
   });
+  document.addEventListener('luzion:marta-conversation',()=>vendorModule?.sendVendorMartaConversation());
   document.addEventListener('luzion:verified-lead',event=>{
-    if(event.detail.id) vendorModule?.sendVendorLead(event.detail.id);
+    if(event.detail.id) vendorModule?.sendVendorLead(event.detail.id,event.detail.source);
   });
   document.addEventListener('visibilitychange',recordView);
   void recordView();

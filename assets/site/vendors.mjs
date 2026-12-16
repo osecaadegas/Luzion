@@ -75,9 +75,14 @@ export function applyVendorConsent(config,statistics,advertising) {
   else window.ttq?.revokeConsent?.();
 }
 
-export function sendVendorLead(id) {
-  if(active.ga4) window.gtag('event','generate_lead',{send_to:active.ga4});
+export function sendVendorMartaConversation() {
+  if(active.ga4) window.gtag('event','marta_conversation_started',{send_to:active.ga4});
+  if(active.meta) window.fbq('trackSingleCustom',active.meta,'MartaConversationStarted');
+}
+
+export function sendVendorLead(id,source) {
+  if(active.ga4) window.gtag('event','generate_lead',{send_to:active.ga4,lead_source:source});
   if(active.ads && active.adsConversion) window.gtag('event','conversion',{send_to:active.ads+'/'+active.adsConversion,transaction_id:id});
-  if(active.meta) window.fbq('trackSingle',active.meta,'Lead',{}, {eventID:id});
+  if(active.meta) window.fbq('trackSingle',active.meta,'Lead',{lead_source:source}, {eventID:id});
   if(active.tiktok) window.ttq.instance(active.tiktok).track('SubmitForm',{}, {event_id:id});
 }

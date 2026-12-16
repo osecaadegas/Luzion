@@ -115,6 +115,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
       if (answer.context && typeof answer.context === 'object' && !Array.isArray(answer.context)) context = answer.context;
+      if (history.length === 0) document.dispatchEvent(new Event('luzion:marta-conversation'));
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
       if (history.length > 6) history.splice(0, history.length - 6);
       if (followLatest) scrollToLatest();
