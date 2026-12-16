@@ -864,6 +864,32 @@ export function createProcurement(ui) {
           if(value.isConnected)value.textContent=error||count==null?'—':String(count);
         }).catch(()=>{if(value.isConnected)value.textContent='—';});
     }
+    const pendingTile=element('article',null,metrics);
+    element('span','Unidades por receber',pendingTile);
+    const pendingValue=element('strong','…',pendingTile);
+    element('small','Veículos em encomendas em processo, descontadas as receções.',pendingTile);
+    void (async()=>{
+      const active=await list(()=>db.from('cms_purchase_orders').select('id,status')
+        .is('deleted_at',null).in('status',counters[0][1]).order('id'));
+      let total=0;
+      for(let offset=0;offset<active.length;offset+=50) {
+        const batch=active.slice(offset,offset+50);
+        const ids=batch.map(order=>order.id);
+        const [lines,receipts]=await Promise.all([
+          list(()=>db.from('cms_purchase_order_items').select('order_id,position,quantity').in('order_id',ids).order('order_id').order('position')),
+          list(()=>db.from('cms_received_vehicles').select('order_id,position,serial').in('order_id',ids).order('order_id').order('position').order('serial'))
+        ]);
+        const linesByOrder=Map.groupBy(lines,line=>line.order_id);
+        const receiptsByOrder=Map.groupBy(receipts,receipt=>receipt.order_id);
+        for(const order of batch) {
+          const {vehicleLines}=receivingLines(order,linesByOrder.get(order.id) || [],[],receiptsByOrder.get(order.id) || [],[]);
+          total+=vehicleLines.reduce((sum,line)=>sum+Math.max(0,line.pending),0);
+        }
+      }
+      if(pendingValue.isConnected)pendingValue.textContent=String(total);
+    })().catch(()=>{
+      if(pendingValue.isConnected)pendingValue.textContent='Indisponível';
+    });
     const people=await suppliers();
     const controls=toolbar();
     button('Criar encomenda',controls,()=>navigate('new'),true);
