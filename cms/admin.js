@@ -2246,7 +2246,7 @@ async function usersPage() {
   const commands=toolbar();
   button('Acesso de influenciadores',commands,referrals.dashboard);
   button('Acesso de fornecedores',commands,()=>openArea(areas.get('Fornecedores')));
-  const availableRoles=member.role==='super'?roles:Object.fromEntries(['commercial','editor','analyst'].map(key=>[key,roles[key]]));
+  const availableRoles=member.role==='super'?roles:Object.fromEntries(['admin','commercial','editor','analyst'].map(key=>[key,roles[key]]));
   const groups=[
     ['','Todas as contas',()=>true],
     ['active','Equipa ativa',user=>user.enabled],
@@ -2304,7 +2304,7 @@ async function usersPage() {
     dialogTitle('Gerir utilizador');
     element('p',account,dialogContent);
     if(user.email && user.email!==account)element('p',user.email,dialogContent);
-    if((user.role && !Object.hasOwn(availableRoles,user.role)) || !user.email_confirmed) {
+    if((user.role && (member.role!=='super' && user.role==='admin' || !Object.hasOwn(availableRoles,user.role))) || !user.email_confirmed) {
       element('p',user.email_confirmed?'As permissões deste cargo são geridas por um superadministrador.':'A conta precisa de confirmar o endereço de email.',dialogContent);
     } else {
       const role=field(dialogContent,'Cargo',user.role || '','text',{'':'Escolher cargo',...availableRoles});
