@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
 import { categories as catalogueCategories } from '../data/catalogue.mjs';
+import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { withStudioCover } from '../assets/site/product-studio.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
@@ -53,12 +54,19 @@ export function productFromRow(row, root, leaf, definitions) {
     const display = typeof value === 'boolean' ? value ? 'Sim' : 'Não' : Array.isArray(value) ? value.join(definition.value_type === 'range' ? ' – ' : ', ') : String(value);
     return [key, display + (definition.unit ? ' ' + definition.unit : '')];
   }));
+  // Keep the public range of the Luzion urban models within the confirmed 100 km limit,
+  // including records created before the corrected catalogue was published.
+  const confirmedRange = xiangyuanSpecSheet({ slug: row.slug, categoryId: root.id })?.range;
+  if (confirmedRange === 'Até 100 km' && Object.hasOwn(specs, 'range')) {
+    specs.range = 'Até 100 km, conforme a configuração Luzion';
+  }
   const cards = definitions.filter(item => item.card && Object.hasOwn(specs,item.key)).map(item => [item.key,specs[item.key]]);
   const product = withStudioCover({
     ...data, id: row.id, slug: row.slug, name: row.name, model: row.model, status: row.status,
     categoryId: root.id, subcategory: leaf === root ? null : leaf.route,
     additionalSubcategories: Array.isArray(data.additionalSubcategories) ? data.additionalSubcategories : [],
     price, featured: row.featured, availability: row.availability,
+    stockStatus: Number(row.stock_quantity)>0?'Em stock':null,
     mainImage: images[0].src, images, specs, specLabels: labels,
     specGroups: Object.fromEntries(definitions.map(item => [item.key,item.group_name])),
     filters: definitions.filter(item => item.filterable && Object.hasOwn(specs,item.key)).map(item=>item.key),

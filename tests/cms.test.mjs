@@ -11,6 +11,57 @@ import { loadSite, productFromRow } from '../cms/data.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { analyticsPeriod, summariseEnquiries } from '../cms/admin.analytics.mjs';
 import { trafficEvent } from '../cms/traffic.mjs';
+import { extractWhatsAppContactDetails } from '../cms/whatsapp.mjs';
+
+test('WhatsApp contact details only capture explicit names and optional email addresses',()=>{
+  assert.deepEqual(extractWhatsAppContactDetails('Chamo-me Ana Silva, o meu email é ana@example.pt'),{
+    explicitName:'Ana Silva',email:'ana@example.pt'
+  });
+  assert.deepEqual(extractWhatsAppContactDetails('Sou de Braga e procuro um microcarro'),{explicitName:null,email:null});
+  assert.deepEqual(extractWhatsAppContactDetails('O meu nome é João Pedro.'),{explicitName:'João Pedro',email:null});
+});
+
+test('legacy CMS supplier photographs are replaced in the public catalogue', () => {
+  const category = { id: 'urban' };
+  const image = '/assets/manufacturer/xiangyuan/sx-sq4-blue-front.png';
+  const oldColour = '/assets/configurador-xiangyuan/amostras-fabricante/cor-7.jpg';
+  const product = productFromRow({ id: 'sx-sq4', slug: 'xiangyuan-sx-sq4', name: 'SX-SQ4',
+    data: { images: [{ src: image, alt: 'Vista frontal' }, { src: oldColour, alt: 'Cor exterior' }] } }, category, category, []);
+  assert.equal(product.mainImage, '/assets/product-studio/xiangyuan-sx-sq4.webp');
+  assert.deepEqual(product.images.map(item => item.src), [product.mainImage]);
+  assert.ok(isSupplierPhoto('/assets//manufacturer/%78iangyuan/sx-sq4-blue-front.png'));
+  assert.ok(isSupplierPhoto(oldColour + '?v=1'));
+  assert.ok(!isSupplierPhoto('/assets/configurador-xiangyuan/tejadilho-capo/sx-sq4-cor-7.jpg'));
+});
+
+test('a received published product exposes its stock status to the public renderer',()=>{
+  const category={id:'urban'};
+  const product=productFromRow({id:'available-car',slug:'available-car',name:'Viatura disponível',status:'published',
+    stock_quantity:1,price_mode:'request',data:{shortDescription:'Viatura pronta para consulta'}},category,category,[]);
+  assert.equal(product.stockStatus,'Em stock');
+  assert.equal(productFromRow({...product,stock_quantity:0},category,category,[]).stockStatus,null);
+});
+
+test('product editor loads and retains existing variant specifications', async () => {
+  const script=await readFile(new URL('../cms/admin.js',import.meta.url),'utf8');
+  const source=script.slice(script.indexOf('function variantEditor('),script.indexOf('async function productEditor('));
+  const variantEditor=runInNewContext(source+'\nvariantEditor;',{
+    element:()=>({}),
+    group:()=>({}),
+    field:(_parent,_label,value)=>({value}),
+    button:()=>{},
+    text:input=>input.value.trim()
+  });
+  const variants=[
+    {name:'AMD-R80',specs:{cutWidth:'80 cm',control:'Telecomando'}},
+    {name:'AMD-R120',specs:{cutWidth:'120 cm'}},
+    {name:'Outra configuração'}
+  ];
+  assert.equal(JSON.stringify(variantEditor({},variants)()),JSON.stringify([
+    ...variants.slice(0,2),
+    {name:'Outra configuração',specs:{}}
+  ]));
+});
 
 test('legacy CMS supplier photographs are replaced in the public catalogue', () => {
   const category = { id: 'urban' };
@@ -179,7 +230,11 @@ async function isolatedCmsHttp(t,db) {
   const whatsappRpcs = new Map([
     ['luzion_whatsapp_claim',['p_phone','p_message']],
     ['luzion_whatsapp_capture_handoff',['p_phone','p_name','p_product','p_summary','p_timing','p_type','p_qualified']],
-    ['luzion_whatsapp_complete_reply',['p_phone','p_inbound','p_outbound','p_reply','p_name','p_customer_time','p_result']]
+    ['luzion_whatsapp_complete_reply',['p_phone','p_inbound','p_outbound','p_reply','p_name','p_customer_time','p_result']],
+    ['luzion_sales_agent_inbound',['p_phone','p_at']],
+    ['luzion_whatsapp_sync_contact',['p_phone','p_message_id','p_profile_name','p_explicit_name','p_email','p_message']],
+    ['luzion_mark_assumed_customer_reply',['p_phone','p_message_id','p_at']],
+    ['luzion_whatsapp_claim_reply',['p_phone','p_message']]
   ]);
   const whatsappReplies=[];
   const reply=(body,status=200)=>Response.json(body,{status});
@@ -189,13 +244,17 @@ async function isolatedCmsHttp(t,db) {
     if(target.origin==='https://graph.facebook.com') {
       assert.equal(target.pathname,'/v27.0/123456789/messages');
       assert.equal(request.headers.get('authorization'),'Bearer isolated-meta');
-      whatsappReplies.push(await request.json());
+      const payload=await request.json();
+      if(payload.type==='text' || payload.type==='interactive')whatsappReplies.push(payload);
       return reply({messages:[{id:`wa-out-http-${whatsappReplies.length}`}]});
     }
     assert.equal(target.origin,database,'unexpected external request during isolated QA');
     const table=target.pathname.split('/').at(-1);
     const credential=request.headers.get('authorization');
     const service=credential==='Bearer isolated-service';
+    const testIdentity={'Bearer qa-admin':'00000000-0000-0000-0000-000000000001',
+      'Bearer qa-agent':'00000000-0000-0000-0000-000000000004'}[credential];
+    if(target.pathname==='/auth/v1/user')return testIdentity?reply({id:testIdentity}):reply({message:'Invalid token'},401);
     const run=fn=>db.transaction(async tx=>{
       await tx.exec(service?'set local role service_role':'set local role anon');
       return fn(tx);
@@ -260,9 +319,9 @@ async function isolatedCmsHttp(t,db) {
     assert.fail('Unexpected test transport request '+target.pathname);
   });
   const {default:handler}=await import('../api/cms.mjs');
-  const http=async (url,{method='GET',body='',headers={}}={})=>{
+  const http=async (url,{method='GET',body='',headers={},remoteAddress='127.0.0.1'}={})=>{
     const request=Readable.from(body ? [Buffer.from(body)] : []);
-    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:new URL(url,origin).pathname.slice(1)},socket:{remoteAddress:'127.0.0.1'}});
+    Object.assign(request,{url,method,headers:{origin,...headers},query:{__cms_path:new URL(url,origin).pathname.slice(1)},socket:{remoteAddress}});
     let response;
     await handler(request,{
       writeHead(status,values){response={status,headers:values};},
@@ -281,7 +340,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
       create role authenticated;
       create role service_role bypassrls;
       create schema auth;
-      create table auth.users(id uuid primary key);
+      create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,created_at timestamptz not null default now());
       create function auth.uid() returns uuid language sql stable as $$
         select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
       $$;
@@ -303,6 +362,17 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await db.exec(await readFile(new URL('../supabase/migrations/20261203143000_luzion_vehicle_configurations.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261203162000_luzion_whatsapp_crm.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261207175126_luzion_marta_whatsapp.sql',import.meta.url),'utf8'));
+    for (const migration of [
+      '20261214123014_luzion_whatsapp_human_follow_up.sql',
+      '20261215183000_luzion_whatsapp_commercial_referral.sql',
+      '20261215190000_luzion_whatsapp_crm_contacts.sql',
+      '20261215200000_luzion_marta_conversations.sql',
+      '20261215211918_luzion_marta_lead_qualification.sql',
+      '20261215221504_luzion_sales_lead_dispatch.sql',
+      '20261216101356_luzion_operator_replies.sql',
+      '20261216133000_luzion_unread_assumed_replies.sql',
+      '20261216150000_luzion_marta_reply_notifications.sql'
+    ]) await db.exec(await readFile(new URL('../supabase/migrations/'+migration,import.meta.url),'utf8'));
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
@@ -313,6 +383,54 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const agent='00000000-0000-0000-0000-000000000004';
     await db.exec(`insert into auth.users values ('${admin}'),('${outsider}'),('${analyst}'),('${agent}');
       insert into public.cms_users(user_id,role,enabled) values ('${admin}','admin',true),('${analyst}','analyst',true),('${agent}','commercial',true)`);
+    await db.exec('begin');
+    await db.exec('set role service_role');
+    await db.query("insert into public.luzion_whatsapp_leads(phone_number) values ('351912345678'),('351923456789'),('351934567890'),('351945678901')");
+    const syncContact='select public.luzion_whatsapp_sync_contact($1,$2,$3,$4,$5,$6) as result';
+    const newContact=(await db.query(syncContact,['351912345678','wamid-contact-1','Ana Silva',null,null,'Olá'])).rows[0].result;
+    assert.equal(newContact.status,'created');
+    assert.equal(newContact.contact_name,'Ana Silva');
+    assert.equal(JSON.stringify((await db.query("select name,email,phone,status from public.cms_enquiries where phone='+351912345678'")).rows[0]),
+      JSON.stringify({name:'Ana Silva',email:null,phone:'+351912345678',status:'new'}));
+    const contactId=newContact.contact_id;
+    await db.query(syncContact,['351912345678','wamid-contact-1','Ana Silva',null,null,'Olá']);
+    assert.equal((await db.query("select count(*)::int as count from public.cms_enquiries where phone='+351912345678'")).rows[0].count,1);
+    await db.exec('reset role');
+    const contactUpdate=(await db.query(syncContact,['+351912345678','wamid-contact-2','Perfil antigo','Ana Maria','ana@example.pt','Sou a Ana Maria'])).rows[0].result;
+    assert.equal(contactUpdate.contact_id,contactId);
+    await db.query("update public.cms_enquiries set status='qualified' where id=$1",[contactId]);
+    await db.query(syncContact,['351912345678','wamid-contact-3','Outro perfil',null,null,'Mais uma mensagem']);
+    assert.equal(JSON.stringify((await db.query('select name,email,status from public.cms_enquiries where id=$1',[contactId])).rows[0]),
+      JSON.stringify({name:'Ana Maria',email:'ana@example.pt',status:'qualified'}));
+    await db.query("insert into public.cms_enquiries(name,email,phone,source,message) values ('Miguel A','a@example.pt','945678901','manual','Contacto local'),('Miguel B','b@example.pt','+351 945 678 901','manual','Contacto internacional')");
+    const ambiguous=(await db.query(syncContact,['351945678901','wamid-contact-4',null,'Nome corrigido',null,'Sou o Nome corrigido'])).rows[0].result;
+    assert.equal(ambiguous.status,'ambiguous');
+    assert.equal(ambiguous.match_count,2);
+    assert.equal((await db.query("select status from public.luzion_whatsapp_contact_reviews where phone_number='351945678901'")).rows[0].status,'pending');
+    assert.deepEqual((await db.query("select name from public.cms_enquiries where phone in ('945678901','+351 945 678 901') order by name")).rows.map(row=>row.name),['Miguel A','Miguel B']);
+    await db.query("insert into public.cms_enquiries(name,email,phone,source,message) values ('Contacto existente','old@example.pt','923456789','manual','Já existe')");
+    await db.query("insert into public.luzion_whatsapp_messages(message_id,phone_number,direction,body,received_at) values ('history-new','351934567890','inbound','Sou o Luís, email luis@example.pt',now()),('history-old','351923456789','inbound','Olá',now())");
+    await db.exec(`set role authenticated; set request.jwt.claim.sub='${admin}'`);
+    const preview=(await db.query('select public.cms_whatsapp_contact_recovery_preview() as result')).rows[0].result;
+    assert.equal(preview.counts.new,1);
+    assert.equal(preview.counts.existing,2);
+    assert.equal(preview.counts.ambiguous,1);
+    const importResult=(await db.query('select public.cms_import_whatsapp_contacts() as result')).rows[0].result;
+    assert.equal(importResult.imported,1);
+    assert.equal(importResult.ambiguous,1);
+    const importRetry=(await db.query('select public.cms_import_whatsapp_contacts() as result')).rows[0].result;
+    assert.equal(importRetry.imported,0);
+    await db.exec(`set request.jwt.claim.sub='${agent}'`);
+    await db.exec('savepoint restricted_preview');
+    await assert.rejects(db.query('select public.cms_whatsapp_contact_recovery_preview()'),{code:'42501'});
+    await db.exec('rollback to savepoint restricted_preview; release savepoint restricted_preview; savepoint restricted_import');
+    await assert.rejects(db.query('select public.cms_import_whatsapp_contacts()'),{code:'42501'});
+    await db.exec('rollback to savepoint restricted_import; release savepoint restricted_import');
+    await db.exec(`set request.jwt.claim.sub='${admin}'`);
+    assert.equal((await db.query("select count(*)::int as count from public.cms_enquiries where phone='+351934567890'")).rows[0].count,1);
+    assert.equal((await db.query("select status from public.cms_enquiries where phone='923456789'")).rows[0].status,'new');
+    await db.exec('reset role');
+    await db.exec('rollback');
     const visitArgs=['399c4728-b82e-4e8c-ac35-51d6b27dc94a','/produtos/vespy/','google.com','PT','03','Braga','mobile'];
     const recorder='select public.cms_record_visit($1,$2,$3,$4,$5,$6,$7)';
     await db.exec('set role service_role');
@@ -362,6 +480,11 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const retry=await http('/api/enquiries',{...options,headers:{...options.headers,origin:'https://luzion-vercel.invalid','sec-fetch-site':'same-origin'}});
     assert.equal(retry.status,200);
     assert.equal(JSON.parse(retry.body).leadId,lead);
+    for (const [index,allowedOrigin] of ['https://luzion.pt','https://www.luzion.pt'].entries()) {
+      const request=await http('/api/enquiries',{...options,headers:{...options.headers,origin:allowedOrigin,'sec-fetch-site':'same-origin'},remoteAddress:`127.0.0.${index+2}`});
+      assert.equal(request.status,200,allowedOrigin);
+      assert.equal(JSON.parse(request.body).leadId,lead);
+    }
     const stored=await db.query('select id,campaign_id,product_id,source,details from public.cms_enquiries');
     assert.equal(stored.rows.length,1);
     assert.equal(stored.rows[0].campaign_id,campaign);
@@ -466,7 +589,12 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const oldAddress=await http('/produtos/produto-cms/');
     assert.equal(oldAddress.status,308);
     assert.equal(oldAddress.headers.Location,'/produtos/produto-novo/');
+    const referralLanding=await http('/produtos/produto-novo?ref=CREATOR01');
+    assert.equal(referralLanding.status,308);
+    assert.equal(referralLanding.headers.Location,'/produtos/produto-novo/?ref=CREATOR01');
     assert.equal((await http('/admin/integrations/status')).status,401);
+    assert.equal((await http('/admin/documents/termos-natal-2026.pdf')).status,401);
+    assert.equal((await http('/admin/documents/inscricao-antecipada-am.pdf')).status,401);
     assert.equal((await http('/admin/product-preview',{method:'POST'})).status,401);
     const oldCookies=await http('/politica-cookies/');
     assert.equal(oldCookies.status,308);
@@ -629,7 +757,8 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.match(whatsappReplies[1].text.body,/Pode continuar por aqui/);
     const {rows:whatsappLeads}=await db.query(`select e.source,e.status,e.product_id,e.details->>'tipo_pedido' as type,l.chat_context
       from public.cms_enquiries e join public.luzion_whatsapp_leads l on l.crm_enquiry_id=e.id where l.phone_number='351910000004'`);
-    assert.deepEqual(whatsappLeads,[{source:'whatsapp',status:'qualified',product_id:'raider-s4',type:'test-drive',chat_context:{language:'pt'}}]);
+    assert.deepEqual(whatsappLeads,[{source:'whatsapp',status:'qualified',product_id:'raider-s4',type:'test-drive',chat_context:{language:'pt',commercialIntent:'test-drive'}}]);
+    await db.exec("update public.luzion_whatsapp_leads set operator_taken_over_at=now() where phone_number='351910000004'");
     assert.equal((await incoming('wa-marta-paused','Posso passar amanhã?')).status,200);
     assert.equal(whatsappReplies.length,2);
 

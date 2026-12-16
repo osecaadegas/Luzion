@@ -273,6 +273,7 @@ if (form) {
   const selectedProduct = publishedProducts.find(item => item.slug === params.get('produto'));
   const selectedCategory = categories.find(item => item.id === params.get('categoria'));
   if (selectedType && [...type.options].some(option => option.value === selectedType)) type.value = selectedType;
+  else if (location.pathname === '/contactos/') type.value = 'test-drive';
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
   if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
@@ -341,6 +342,11 @@ if (form) {
     const validPhone = phoneValue ? (preference ? validEnquiryPhone(phoneValue) : /^(\+351)?[29]\d{8}$/.test(phoneValue.replace(/[\s()-]/g, ''))) : !phone.required;
     phoneError.textContent = validPhone ? '' : preference ? 'Introduza um número de telefone válido.' : 'Introduza um número português válido ou deixe o campo vazio.';
     phone.setAttribute('aria-invalid', String(!validPhone)); if (!validPhone && !first) first = phone;
+    if(form.dataset.b2bForm && !phoneValue && !form.querySelector('#form-email').value.trim()) {
+      phoneError.textContent='Indique um email ou um telefone para podermos responder.';
+      phone.setAttribute('aria-invalid','true');
+      if(!first) first=phone;
+    }
     const consent = form.querySelector('#form-privacy');
     form.querySelector('#error-privacy').textContent = consent.checked ? '' : 'Confirme que leu a Política de Privacidade.';
     if (!consent.checked && !first) first = consent;
@@ -356,6 +362,22 @@ if (form) {
       if(new URL(form.action).pathname==='/api/enquiries' && globalThis.crypto?.randomUUID) {
         requestId ??= crypto.randomUUID();
         payload.set('request_id',requestId);
+        if(payload.get('origem')==='sandrine') {
+          try {
+            const chatSession=sessionStorage.getItem(chatEnquirySessionStorage);
+            if(chatSession)payload.set('chat_session_id',chatSession);
+          } catch {}
+        }
+      }
+      let send=fetch;
+      if(new URL(form.action).pathname==='/api/enquiries' && document.querySelector('[data-luzion-account]')) {
+        const {websiteSession}=await import('./account-auth.mjs');
+        const session=await websiteSession();
+        if(session) send=(endpoint,options)=>fetch(endpoint,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});
+      }
+      const confirmation=await submitEnquiry(form.action,payload,send);
+      if(payload.has('chat_session_id')) {
+        try { sessionStorage.removeItem(chatEnquirySessionStorage); } catch {}
       }
       let send=fetch;
       if(new URL(form.action).pathname==='/api/enquiries' && document.querySelector('[data-luzion-account]')) {
@@ -367,6 +389,7 @@ if (form) {
       if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
       requestId=null;
       track('contact_form_submitted',enquiryContext());
+      if(form.dataset.b2bForm) track('b2b_proposal_submitted',{sector:form.querySelector('#form-business-sector')?.value || '',product:product.value});
       if(type.value==='financiamento') track('financing_requested',enquiryContext());
       if(type.value==='test-drive') track('test_drive_requested',enquiryContext());
       status.textContent = 'Pedido recebido. A equipa entrará em contacto consigo.';

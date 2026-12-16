@@ -38,10 +38,20 @@ const responseSchema = {
 
 const boundedText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
-function redact(text) {
+export function redact(text) {
   return text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email]')
     .replace(/\bPT50(?:[ -]?\d){21}\b/gi, '[IBAN]')
     .replace(/(?<![\p{L}\p{N}])\+?\d(?:[ .()-]?\d){8,14}(?!\d)/gu, '[número]');
+}
+
+export function chatErrorDetails(error) {
+  const safeCode = value => typeof value === 'string' && /^[A-Z0-9_]{2,48}$/.test(value) ? value : undefined;
+  const status = Number(error?.status || error?.cause);
+  return {
+    stage: error?.name === 'TimeoutError' ? 'timeout' : 'transport_or_application',
+    httpStatus: Number.isInteger(status) && status >= 100 && status <= 599 ? status : undefined,
+    code: safeCode(error?.code)
+  };
 }
 
 function parseConversation(body) {

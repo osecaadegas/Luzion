@@ -14,6 +14,36 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
 const sitemap = read('sitemap.xml');
 
+test('received stock is visible on the public product and catalogue pages',async()=>{
+  const product=products.find(item=>item.slug==='xiangyuan-sx-sq4');
+  const renderer=createRenderer({dynamic:true,publishedProducts:[{...product,stockStatus:'Em stock'}]});
+  const pages=await renderer.getPages();
+  assert.match(pages.get('/produtos/xiangyuan-sx-sq4/'),/Em stock na Luzion/);
+  assert.match(pages.get('/produtos/'),/class="product-stock-status">Em stock/);
+});
+
+test('company sectors have photographed cards and pages with published solutions', async () => {
+  const renderer = createRenderer();
+  const pages = await renderer.getPages();
+  const companies = pages.get('/empresas/');
+  const sectors = ['jardinagem-e-agricultura', 'autarquias', 'construcao', 'aluguer-de-equipamentos', 'instituicoes', 'transporte-interno'];
+  assert.equal((companies.match(/class="sector-card"/g) || []).length, sectors.length);
+  for (const slug of sectors) {
+    const path = `/empresas/${slug}/`;
+    assert.ok(companies.includes(`href="${path}"`));
+    const page = pages.get(path);
+    assert.ok(page && page.includes('Escolha a solução para a tarefa'));
+    assert.match(page, /class="sector-detail-media"><img src="\/assets\//);
+    assert.match(page, /data-b2b-proposal/);
+    assert.match(page, /href="\/empresas\/"/);
+    assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
+  }
+  assert.match(pages.get('/empresas/transporte-interno/'), /href="\/produtos\/xiangyuan-sq4-cargo-box\/"/);
+  assert.match(pages.get('/empresas/construcao/'), /href="\/maquinaria\/"/);
+  const limited = await createRenderer({publishedProducts: publishedProducts.filter(product => product.slug !== 'xiangyuan-sq4-cargo-box')}).getPages();
+  assert.doesNotMatch(limited.get('/empresas/transporte-interno/'), /href="\/produtos\/xiangyuan-sq4-cargo-box\/"/);
+});
+
 test('terms collect the cookie and analytics notices, preserving CMS text and the former URL', async () => {
   const renderer=createRenderer({trafficEnabled:true,content:{cookies:{heading:'Preferências atualizadas pela Luzion'},terms:{heading:'Condições publicadas'}}});
   const pages=await renderer.getPages();
@@ -264,7 +294,7 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas').at(-1).src));
   assert.ok(threeWheels.includes('Os valores e equipamentos indicados podem variar conforme a versão.'));
-  assert.ok(threeWheels.includes('ainda não foram confirmados'));
+  assert.ok(threeWheels.includes('não uma configuração Luzion já confirmada'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
 
