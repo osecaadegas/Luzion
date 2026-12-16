@@ -1939,15 +1939,15 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false) {
       db.rpc('cms_whatsapp_conversation_status',{p_enquiry:id})
     ]);
     heading(item.name);
-    const overview=panel('Resumo do contacto');overview.classList.add('lead-overview');
+    const overview=panel(null);overview.classList.add('lead-overview');
     const shortcuts=toolbar(overview);
     button('Voltar aos contactos',shortcuts,()=>requireClean() && enquiriesPage());
     const phone=String(item.phone || '').replace(/[\s().-]/g,'');
     if(/^\+?\d{7,15}$/.test(phone))element('a','Ligar · '+item.phone,shortcuts).href='tel:'+phone;
-    if(item.location_zone)element('p',item.location_zone,overview);
+    if(item.location_zone)element('span',item.location_zone,shortcuts).className='muted';
     const whatsappNumber=whatsapp.data?.phone || (item.source==='whatsapp' ? String(item.phone || '').replace(/^\+/,'') : '');
     if(/^\d{7,15}$/.test(whatsappNumber) || whatsapp.data?.channel==='web') {
-      const actions=toolbar(overview);actions.classList.add('lead-conversation-actions');
+      const actions=shortcuts;actions.classList.add('lead-conversation-actions');
       if(whatsappNumber) {
         const link=element('a','Abrir conversa no WhatsApp ↗',actions);
         link.href='https://wa.me/'+whatsappNumber;link.target='_blank';link.rel='noopener noreferrer';
@@ -2377,40 +2377,119 @@ function renderContactChat(overview,id,conversation) {
   const history=element('div',null,section);history.className='contact-chat-history';
   history.setAttribute('role','log');
   const endpoint='/admin/sales-leads/'+id+'/conversation';
-  const refresh=async()=>{
-    const result=await salesRequest(endpoint);
-    history.replaceChildren();
-    if(!result.messages.length)element('p','Ainda sem mensagens nesta conversa.',history);
-    for(const message of result.messages) {
-      const bubble=element('article',null,history);
-      bubble.dataset.author=message.author;
-      element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author],bubble);
-      element('p',message.body,bubble);
-      if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
-    }
-    history.scrollTop=history.scrollHeight;
+  let revision,refreshing=false,retryTimer;
+  const live=element('span','A carregar conversa…',section);live.className='contact-chat-live';
+  const refresh=async(manual=false)=>{
+    if(refreshing || !section.isConnected || (document.hidden && !manual))return;
+    refreshing=true;
+    try {
+      const result=await salesRequest(endpoint,'GET',null,revision?{'X-Chat-Revision':revision}:{});
+      if(!section.isConnected)return;
+      live.textContent='';
+      if(result.unchanged)return;
+      revision=result.revision;
+      const follow=!history.childElementCount || history.scrollHeight-history.scrollTop-history.clientHeight<48;
+      const scroll=history.scrollTop;
+      history.replaceChildren();
+      if(!result.messages.length)element('p','Ainda sem mensagens nesta conversa.',history);
+      for(const message of result.messages) {
+        const bubble=element('article',null,history);
+        bubble.dataset.author=message.author;
+        element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author],bubble);
+        if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
+        if(message.body)element('p',message.body,bubble);
+        if(message.media?.url)renderMedia(bubble,message.media.type,message.media.url);
+        else if(message.media)element('p','Anexo temporariamente indisponível.',bubble);
+      }
+      history.scrollTop=follow?history.scrollHeight:scroll;
+    } catch {
+      live.textContent='Ligação interrompida. A tentar novamente…';
+    } finally {refreshing=false;}
   };
-  button('Atualizar conversa',section,refresh);
-  void refresh().catch(()=>{history.textContent='Não foi possível carregar a conversa.';});
+  function renderMedia(parent,type,url) {
+    if(type==='video') {
+      const video=element('video',null,parent);video.src=url;video.controls=true;video.preload='metadata';video.playsInline=true;
+    } else {
+      const link=element('a',null,parent);link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+      const image=element('img',null,link);image.src=url;image.alt='Abrir fotografia';image.loading='lazy';
+    }
+  }
+  button('Atualizar conversa',section,()=>refresh(true)).className='quiet contact-chat-refresh';
+  async function poll() {
+    await refresh();
+    if(section.isConnected)retryTimer=setTimeout(poll,2500);
+  }
+  void poll();
+  const observer=new MutationObserver(()=>{
+    if(section.isConnected)return;
+    clearTimeout(retryTimer);observer.disconnect();
+    for(const entry of attachments)URL.revokeObjectURL(entry.preview);
+  });
+  const attachments=[];
+  observer.observe(main,{childList:true});
+
   if(conversation.channel!=='whatsapp')return;
   if(!conversation.paused) {element('p','Assume a conversa para poderes responder.',section);return;}
   const composer=element('div',null,section);composer.className='contact-chat-composer';
-  const reply=field(composer,'Mensagem','','textarea');reply.maxLength=2000;
-  let request=null;
+  const previews=element('div',null,composer);previews.className='contact-chat-previews';
+  const reply=field(composer,'Mensagem ou legenda','','textarea');reply.maxLength=2000;
+  const picker=field(composer,'Anexar fotos ou vídeos','','file');
+  picker.multiple=true;picker.accept='image/jpeg,image/png,video/mp4,video/3gpp';
+  let request=null,sending=false;
+  function paintPreviews() {
+    previews.replaceChildren();
+    for(const entry of attachments) {
+      const item=element('div',null,previews);
+      renderMedia(item,entry.file.type.startsWith('video/')?'video':'image',entry.preview);
+      button('Retirar',item,()=>{
+        if(sending)return;
+        attachments.splice(attachments.indexOf(entry),1);URL.revokeObjectURL(entry.preview);paintPreviews();
+      });
+    }
+  }
+  picker.onchange=()=>{
+    for(const file of picker.files) {
+      const limit=file.type.startsWith('image/')?5:16;
+      if(!picker.accept.split(',').includes(file.type) || !file.size || file.size>limit*1024*1024) {
+        announce('Formato ou tamanho inválido: '+file.name,'error');continue;
+      }
+      attachments.push({file,id:crypto.randomUUID(),preview:URL.createObjectURL(file)});
+    }
+    picker.value='';paintPreviews();
+  };
   button('Enviar resposta',composer,async()=>{
     const body=reply.value.trim();
-    if(!body)throw Error('Escreve uma mensagem.');
-    if(request?.body!==body)request={body,id:crypto.randomUUID()};
-    await salesRequest(endpoint,'POST',request);
-    reply.value='';request=null;
-    await refresh();
+    if(!body && !attachments.length)throw Error('Escreve uma mensagem ou seleciona um ficheiro.');
+    if(body.length>1024 && attachments.length)throw Error('A legenda pode ter até 1024 caracteres.');
+    sending=true;picker.disabled=true;reply.readOnly=true;
+    try {
+      if(!attachments.length) {
+        if(request?.body!==body)request={body,id:crypto.randomUUID()};
+        await salesRequest(endpoint,'POST',request);
+      } else {
+        for(const entry of [...attachments]) {
+          const mime=entry.file.type;
+          if(!entry.uploaded) {
+            const upload=await salesRequest(endpoint,'POST',{action:'prepareMedia',id:entry.id,mime,size:entry.file.size});
+            await query(db.storage.from(upload.bucket).uploadToSignedUrl(upload.path,upload.token,entry.file,{contentType:mime}));
+            entry.uploaded=true;
+          }
+          entry.caption??=reply.value.trim();
+          await salesRequest(endpoint,'POST',{body:entry.caption,id:entry.id,mime});
+          attachments.splice(attachments.indexOf(entry),1);URL.revokeObjectURL(entry.preview);
+          reply.value='';paintPreviews();
+        }
+      }
+      reply.value='';request=null;
+      await refresh(true);
+    } finally {sending=false;picker.disabled=false;reply.readOnly=false;}
   },true);
 }
 
-async function salesRequest(path,method='GET',body) {
+async function salesRequest(path,method='GET',body,extraHeaders={}) {
   const {session}=await query(db.auth.getSession());
   if(!session)throw new Error('Inicia sessão para continuar.');
-  const headers={Authorization:'Bearer '+session.access_token};
+  const headers={Authorization:'Bearer '+session.access_token,...extraHeaders};
   if(body)headers['Content-Type']='application/json';
   const response=await fetch(path,{method,headers,...(body && {body:JSON.stringify(body)})});
   const result=await response.json();

@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { storeInboundChatMedia } from './chat-media.mjs';
 import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyMetaSignature } from '../supabase/functions/luzion-whatsapp/logic.mjs';
 import { publicProductSlug } from '../assets/site/support-chat-links.mjs';
 import { chatErrorDetails, MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY, redact } from './support-chat.mjs';
@@ -167,7 +168,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
     const profileName = typeof name === 'string' ? name.trim().slice(0, 120) : null;
     const submission = testDriveSubmission(message);
     const flowReply = message?.type === 'interactive' && message.interactive?.type === 'nfm_reply';
-    const question = (submission ? testDriveSummary(submission) : extractCustomerText(message)).slice(0, MAX_QUESTION);
+    const caption=['image','video'].includes(type)?message[type]?.caption:null;
+    const question = (submission ? testDriveSummary(submission) : typeof caption==='string'?caption.trim():extractCustomerText(message)).slice(0, MAX_QUESTION);
     const timestamp = new Date(Number(message.timestamp) * 1000);
     const occurredAt = Number.isFinite(timestamp.getTime()) ? timestamp.toISOString() : new Date().toISOString();
     const salesClaim = salesClaimFromMessage(message);
@@ -186,6 +188,15 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       message_id: id, phone_number: phone, direction: 'inbound', body: question, received_at: occurredAt
     }, { onConflict: 'message_id', ignoreDuplicates: true }));
 
+    if(type==='image' || type==='video') {
+      try {
+        const media=await storeInboundChatMedia({service,settings,fetchImpl,message});
+        if(media)valueOf(await service.from('luzion_whatsapp_messages').update(media).eq('message_id',id));
+      } catch(error) {
+        console.warn('WhatsApp media unavailable',chatErrorDetails(error));
+        throw error;
+      }
+    }
     const submittedContact = extractWhatsAppContactDetails(question);
     const sync = valueOf(await service.rpc('luzion_whatsapp_sync_contact', {
       p_phone: phone, p_message_id: id, p_profile_name: profileName,
