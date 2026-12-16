@@ -2245,8 +2245,13 @@ async function usersPage() {
   const access=toolbar();
   button('Acesso de influenciadores',access,referrals.dashboard);
   button('Acesso de fornecedores',access,()=>openArea(areas.get('Fornecedores')));
-  const users=await list('cms_users','user_id');
-  const form=panel('Permissões de colaboradores');
+  const [staff,pending]=await Promise.all([query(db.rpc('cms_staff_directory')),query(db.rpc('cms_staff_pending_access'))]);
+  const users=[...pending,...staff];
+  const controls=toolbar();
+  const search=field(controls,'Pesquisar por nome ou email','','search');
+  const filter=field(controls,'Cargo','','text',{'':'Todos',pending:'Por aprovar',...roles});
+  const result=element('p',null,main);result.setAttribute('role','status');
+  const form=panel('Adicionar colaborador');
   const id=field(form,'Email confirmado ou identificador da conta (UUID)');id.required=true;id.maxLength=254;
   const name=field(form,'Nome a apresentar');name.maxLength=120;
   const availableRoles=member.role==='super'?roles:Object.fromEntries(
@@ -2258,18 +2263,47 @@ async function usersPage() {
     await query(db.rpc('cms_set_staff_access',{p_account:text(id),p_role:role.value,p_enabled:active.checked,p_name:text(name)}));
     done();await usersPage();
   });
-  const table=makeTable(['Conta','Nome','Papel','Ativa','Ações'],main);
+  const table=makeTable(['Email','Nome','Cargo','Acesso','Ações'],main);
+  const entries=[];
+  const normalized=value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
   for(const user of users) {
-    const tr=row(table,[user.user_id,user.display_name || '—',roles[user.role],user.enabled?'Sim':'Não']);
+    const awaiting=user.role==null;
+    const tr=row(table,[user.email || 'Email indisponível',user.display_name || '—',awaiting?'Por aprovar':roles[user.role] || user.role,
+      awaiting?'Pendente':user.enabled?'Ativo':'Inativo']);
+    entries.push({user,tr});
+    element('small',user.user_id,tr.firstElementChild).className='staff-account-id';
     const actions=element('td',null,tr);
-    if(!Object.hasOwn(availableRoles,user.role)) continue;
-    button('Editar',actions,()=>{id.value=user.user_id;name.value=user.display_name || '';role.value=user.role;active.checked=user.enabled;id.focus();});
+    if(!awaiting && !Object.hasOwn(availableRoles,user.role)) continue;
+    const editor=element('div',null,actions);editor.className='staff-role-editor';
+    const editName=field(editor,'Nome',user.display_name || '');editName.maxLength=120;
+    const editRole=field(editor,'Cargo',user.role || '','text',awaiting?{'':'Escolher cargo',...availableRoles}:availableRoles);
+    const editActive=field(editor,'Acesso ativo',awaiting || user.enabled,'checkbox');
+    if(user.user_id===member.user_id)editActive.disabled=true;
+    button(awaiting?'Aprovar acesso':'Guardar',editor,async()=>{
+      if(!editRole.value)throw new Error('Escolhe um cargo.');
+      if(!confirm('Guardar o papel e o acesso de '+(user.email || user.user_id)+'?'))return;
+      await query(db.rpc('cms_set_staff_access',{p_account:user.user_id,p_role:editRole.value,
+        p_enabled:editActive.checked,p_name:text(editName)}));
+      done('Permissões de '+(user.email || 'colaborador')+' guardadas.');await usersPage();
+    },true);
+
     if(user.enabled && user.user_id!==member.user_id) button('Revogar acesso',actions,async()=>{
-      if(!confirm('Revogar o acesso de '+(user.display_name || user.user_id)+' ao painel?')) return;
+      if(!confirm('Revogar o acesso de '+(user.email || user.display_name || user.user_id)+' ao painel?')) return;
       await query(db.rpc('cms_revoke_staff_access',{p_user:user.user_id}));
       done('Acesso revogado.');await usersPage();
     });
   }
+  const applyFilters=()=>{
+    const term=normalized(search.value);
+    let shown=0;
+    for(const {user,tr} of entries) {
+      tr.hidden=Boolean(filter.value && filter.value!==(user.role || 'pending')) ||
+        !normalized([user.email,user.display_name].join(' ')).includes(term);
+      if(!tr.hidden)shown++;
+    }
+    result.textContent=shown?shown+(shown===1?' conta':' contas'):'Sem contas para estes filtros.';
+  };
+  search.oninput=applyFilters;filter.onchange=applyFilters;applyFilters();
 }
 async function salesRequest(path,method='GET',body) {
   const {session}=await query(db.auth.getSession());
@@ -2399,8 +2433,10 @@ async function initialize() {
   const staff=await query(db.from('cms_users').select().eq('user_id',user.id).eq('enabled',true).maybeSingle());
   if(version !== sessionVersion) return;
   if(!staff) {
+    const {error:requestError}=await db.rpc('cms_request_staff_access');
+    if(version!==sessionVersion)return;
     history.replaceState(null,'','/admin/login/');
-    authHeading('Acesso por aprovar','A Luzion precisa de autorizar a sua conta antes de poder abrir a administração.');
+    authHeading('Acesso por aprovar',requestError?'Ainda não foi possível registar o pedido. Volte a abrir o painel ou contacte a administração.':'A administração da Luzion pode aprovar o seu acesso em Utilizadores.');
     button('Entrar com outra conta',authContent,()=>query(db.auth.signOut()));
     return;
   }
