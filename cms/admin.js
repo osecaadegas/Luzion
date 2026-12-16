@@ -2242,68 +2242,83 @@ async function partnersPage(kind) {
 }
 async function usersPage() {
   heading('Utilizadores');
-  const access=toolbar();
-  button('Acesso de influenciadores',access,referrals.dashboard);
-  button('Acesso de fornecedores',access,()=>openArea(areas.get('Fornecedores')));
-  const [staff,pending]=await Promise.all([query(db.rpc('cms_staff_directory')),query(db.rpc('cms_staff_pending_access'))]);
-  const users=[...pending,...staff];
-  const controls=toolbar();
+  const users=await query(db.rpc('cms_account_directory'));
+  const commands=toolbar();
+  button('Acesso de influenciadores',commands,referrals.dashboard);
+  button('Acesso de fornecedores',commands,()=>openArea(areas.get('Fornecedores')));
+  const availableRoles=member.role==='super'?roles:Object.fromEntries(['commercial','editor','analyst'].map(key=>[key,roles[key]]));
+  const groups=[
+    ['','Todas as contas',()=>true],
+    ['active','Equipa ativa',user=>user.enabled],
+    ['pending','Por aprovar',user=>!user.role && user.requested],
+    ['none','Sem acesso ao CRM',user=>!user.role && !user.requested],
+    ['admins','Administradores',user=>['admin','super'].includes(user.role)]
+  ];
+  const stats=element('div',null,main);stats.className='metrics';
+  const surface=panel('Contas');
+  const controls=toolbar(surface);
   const search=field(controls,'Pesquisar por nome ou email','','search');
-  const filter=field(controls,'Cargo','','text',{'':'Todos',pending:'Por aprovar',...roles});
-  const result=element('p',null,main);result.setAttribute('role','status');
-  const form=panel('Adicionar colaborador');
-  const id=field(form,'Email confirmado ou identificador da conta (UUID)');id.required=true;id.maxLength=254;
-  const name=field(form,'Nome a apresentar');name.maxLength=120;
-  const availableRoles=member.role==='super'?roles:Object.fromEntries(
-    ['commercial','editor','analyst'].map(key=>[key,roles[key]]));
-  const role=field(form,'Papel','editor','text',availableRoles);
-  const active=field(form,'Acesso ativo',true,'checkbox');
-  submitButton(form,'Guardar permissões',async()=>{
-    if(!confirm('Alterar permissões desta conta?')) return;
-    await query(db.rpc('cms_set_staff_access',{p_account:text(id),p_role:role.value,p_enabled:active.checked,p_name:text(name)}));
-    done();await usersPage();
-  });
-  const table=makeTable(['Email','Nome','Cargo','Acesso','Ações'],main);
-  const entries=[];
-  const normalized=value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
-  for(const user of users) {
-    const awaiting=user.role==null;
-    const tr=row(table,[user.email || 'Email indisponível',user.display_name || '—',awaiting?'Por aprovar':roles[user.role] || user.role,
-      awaiting?'Pendente':user.enabled?'Ativo':'Inativo']);
-    entries.push({user,tr});
-    element('small',user.user_id,tr.firstElementChild).className='staff-account-id';
-    const actions=element('td',null,tr);
-    if(!awaiting && !Object.hasOwn(availableRoles,user.role)) continue;
-    const editor=element('div',null,actions);editor.className='staff-role-editor';
-    const editName=field(editor,'Nome',user.display_name || '');editName.maxLength=120;
-    const editRole=field(editor,'Cargo',user.role || '','text',awaiting?{'':'Escolher cargo',...availableRoles}:availableRoles);
-    const editActive=field(editor,'Acesso ativo',awaiting || user.enabled,'checkbox');
-    if(user.user_id===member.user_id)editActive.disabled=true;
-    button(awaiting?'Aprovar acesso':'Guardar',editor,async()=>{
-      if(!editRole.value)throw new Error('Escolhe um cargo.');
-      if(!confirm('Guardar o papel e o acesso de '+(user.email || user.user_id)+'?'))return;
-      await query(db.rpc('cms_set_staff_access',{p_account:user.user_id,p_role:editRole.value,
-        p_enabled:editActive.checked,p_name:text(editName)}));
-      done('Permissões de '+(user.email || 'colaborador')+' guardadas.');await usersPage();
-    },true);
-
-    if(user.enabled && user.user_id!==member.user_id) button('Revogar acesso',actions,async()=>{
-      if(!confirm('Revogar o acesso de '+(user.email || user.display_name || user.user_id)+' ao painel?')) return;
-      await query(db.rpc('cms_revoke_staff_access',{p_user:user.user_id}));
-      done('Acesso revogado.');await usersPage();
-    });
+  const filters=toolbar(surface);
+  const status=element('p',null,surface);status.setAttribute('role','status');
+  const table=makeTable(['Utilizador','Cargo','Acesso ao CRM','Conta criada','Ações'],surface);
+  const normalize=value=>String(value || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().trim();
+  let selected='';
+  const groupButtons=new Map();
+  const select=key=>{selected=key;paint();};
+  for(const [key,label,test] of groups) {
+    const card=element('article',null,stats);
+    const control=button(null,card,()=>select(key));
+    element('strong',String(users.filter(test).length),control);
+    element('div',label,control);
+    groupButtons.set(key,control);
   }
-  const applyFilters=()=>{
-    const term=normalized(search.value);
-    let shown=0;
-    for(const {user,tr} of entries) {
-      tr.hidden=Boolean(filter.value && filter.value!==(user.role || 'pending')) ||
-        !normalized([user.email,user.display_name].join(' ')).includes(term);
-      if(!tr.hidden)shown++;
+  const chips=new Map();
+  for(const [key,label] of [['','Todos'],['pending','Por aprovar'],['none','Sem acesso'],...Object.entries(roles)]) {
+    chips.set(key,button(label,filters,()=>select(key)));
+  }
+  const rows=users.map(user=>{
+    const account=user.display_name || user.email || 'Conta sem email';
+    const access=user.role?(user.enabled?'Ativo':'Inativo'):(user.requested?'Por aprovar':'Sem acesso');
+    const tr=row(table,[account,null,null,user.joined_at?new Intl.DateTimeFormat('pt-PT',{dateStyle:'medium',timeZone:'Europe/Lisbon'}).format(new Date(user.joined_at)):'—']);
+    if(user.email && user.display_name) element('div',user.email,tr.cells[0]).className='muted';
+    element('span',roles[user.role] || user.role || 'Sem cargo',tr.cells[1]).className='status-tag';
+    element('span',access,tr.cells[2]).className=user.enabled?'status-tag status-active':'status-tag';
+    button('Gerir',element('td',null,tr),()=>manage(user,account));
+    return {user,tr};
+  });
+  function paint() {
+    const matches=groups.find(([key])=>key===selected)?.[2] || (user=>user.role===selected);
+    const term=normalize(search.value);
+    let count=0;
+    for(const {user,tr} of rows) {
+      tr.hidden=!matches(user) || !normalize([user.display_name,user.email].join(' ')).includes(term);
+      if(!tr.hidden)count++;
     }
-    result.textContent=shown?shown+(shown===1?' conta':' contas'):'Sem contas para estes filtros.';
-  };
-  search.oninput=applyFilters;filter.onchange=applyFilters;applyFilters();
+    for(const set of [chips,groupButtons]) for(const [key,control] of set) {
+      control.setAttribute('aria-pressed',String(key===selected));
+      control.classList.toggle('primary',key===selected);
+    }
+    status.textContent=count?count+(count===1?' conta':' contas'):'Sem contas para estes filtros.';
+  }
+  function manage(user,account) {
+    dialogTitle('Gerir utilizador');
+    element('p',account,dialogContent);
+    if(user.email && user.email!==account)element('p',user.email,dialogContent);
+    if((user.role && !Object.hasOwn(availableRoles,user.role)) || !user.email_confirmed) {
+      element('p',user.email_confirmed?'As permissões deste cargo são geridas por um superadministrador.':'A conta precisa de confirmar o endereço de email.',dialogContent);
+    } else {
+      const role=field(dialogContent,'Cargo',user.role || '','text',{'':'Escolher cargo',...availableRoles});
+      const active=field(dialogContent,'Acesso ao CRM',user.enabled || !user.role,'checkbox');
+      if(user.user_id===member.user_id)active.disabled=true;
+      button(user.role?'Guardar acesso':'Atribuir cargo',dialogContent,async()=>{
+        if(!role.value)throw new Error('Escolhe um cargo.');
+        await query(db.rpc('cms_set_staff_access',{p_account:user.user_id,p_role:role.value,p_enabled:active.checked,p_name:user.display_name || ''}));
+        dialog.close();done('Acesso atualizado.');await usersPage();
+      },true);
+    }
+    button('Fechar',dialogContent,()=>dialog.close());
+  }
+  search.oninput=paint;paint();
 }
 async function salesRequest(path,method='GET',body) {
   const {session}=await query(db.auth.getSession());
