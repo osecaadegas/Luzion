@@ -416,3 +416,38 @@ body{background:var(--paper)}
     height: auto;
   }
 }
+
+/* Public catalogue and enquiry layouts */
+.home-commercial-actions,
+.calculator-actions,
+.product-card-bottom {
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+.home-commercial-actions { justify-content: center; }
+.contact-intro { padding-block: clamp(1.25rem, 3vw, 2.5rem); }
+.contact-intro h1 { font-size: clamp(2rem, 5vw, 3.75rem); }
+.contact-intro .breadcrumbs { margin-bottom: 1rem; }
+.contact-section { padding-top: clamp(.75rem, 2vw, 2rem); }
+.contact-grid > *, .calculator-layout > *, .product-card-body { min-width: 0; }
+.card-specs dd { text-align: end; overflow-wrap: anywhere; }
+.calculator-results dd { white-space: nowrap; }
+#form-message { scroll-margin-top: 7rem; }
+.delivery-request { display: inline-flex; align-items: center; min-height: 44px; }
+@media (max-width: 1024px) {
+  .product-card .product-image { height: auto; aspect-ratio: 4 / 3; }
+  .calculator-layout { gap: 1rem; }
+  .form-field :is(input, select, textarea) { min-width: 0; font-size: 1rem; }
+}
+@media (min-width: 651px) and (max-width: 1024px) {
+  .products-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 650px) {
+  .contact-aside { order: 0; }
+  .contact-grid, .enquiry-form .form-row { gap: .75rem; }
+  .enquiry-form .form-field, .calculator-form .form-field { margin-bottom: .65rem; }
+  .calculator-form .form-row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .calculator-form .form-field label { min-height: 2.7em; }
+  .calculator-results dl { margin-block: 1rem; }
+  .home-commercial-actions .button, .calculator-actions .button { min-height: 44px; }
+}

@@ -336,7 +336,7 @@ test('new manuals are assigned only to their documented product families', () =>
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
   const hero = read('index.html').split('<section class="section categories-home"')[0];
-  assert.match(hero, /Até 100 km<\/span><span class="label">autonomia conforme a versão/);
+  assert.match(hero, /Mais de 45 km<\/span><span class="label">autonomia do modelo/);
   assert.match(hero, /45 km\/h<\/span><span class="label">velocidade máxima/);
   assert.ok(car.includes('Mais de 45 km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));

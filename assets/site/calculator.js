@@ -19,3 +19,6 @@ if (form) {
     }
   });
 }
+
+const chatButton = document.querySelector("[data-calculator-chat]");
+chatButton?.addEventListener("click", () => document.querySelector("[data-chat-open]")?.click());
