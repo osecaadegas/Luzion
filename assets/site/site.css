@@ -475,3 +475,5 @@ body{background:var(--paper)}
 .home-christmas-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: .75rem; }
 .home-christmas-grid li + li { margin-top: .5rem; }
 @media (max-width: 700px) { .home-christmas-grid { grid-template-columns: minmax(0, 1fr); } }
+
+#enquiry-form { scroll-margin-top: 6rem; }

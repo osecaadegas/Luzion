@@ -276,6 +276,10 @@ if (form) {
   else if (location.pathname === '/contactos/') type.value = 'test-drive';
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
+  if (params.get('campanha') === 'natal-2026' && selectedType === 'produto') {
+    const message = form.querySelector('#form-message');
+    if (!message.value) message.value = 'Gostaria de saber como reservar um microcarro SQ3 ou SQ4 na Campanha de Natal Luzion.';
+  }
   if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
     void import('./vehicle-configurations.mjs?v=acabamentos-luzion').then(({selectionSummary}) => {
       const message = form.querySelector('#form-message');

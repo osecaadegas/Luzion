@@ -211,7 +211,7 @@ function home() {
         <p><strong>Uma oferta à escolha</strong></p>
         <ul><li>Carta AM até 400 €, nas condições da ficha de reserva.</li><li>Entrega gratuita em Portugal continental, Açores ou Madeira para quem já tem título válido para o modelo.</li></ul>
         <p class="small-note">Campanha sujeita à disponibilidade do lote. Ofertas não cumulativas.</p>
-        ${a('/contactos/?tipo=informacao', 'Pedir informações sobre a reserva', 'button button-primary')}
+        ${a('/contactos/?tipo=produto&categoria=urban&campanha=natal-2026#enquiry-form', 'Pedir informações sobre a reserva', 'button button-primary')}
       </div>
       <img src="/assets/campaigns/natal-2026/microcarro-creme.png" alt="Microcarro Luzion creme numa rua com iluminação de Natal" loading="lazy" decoding="async">
     </div>
