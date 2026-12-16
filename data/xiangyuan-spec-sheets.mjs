@@ -30,12 +30,25 @@ const productSheets = new Map([
   ['xiangyuan-sq4-cargo-box', ['AERA-SQ4-Cargo With Box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]]
 ]);
 
+export function withLuzionVehicleSpecs(product) {
+  if (product.categoryId !== 'urban' || !productSheets.has(product.slug)) return product;
+  const { motorPower, batteryCapacity, ...specs } = product.specs || {};
+  const performance = { range: 'Até 100 km', maxSpeed: '45 km/h' };
+  const cardSpecs = product.cardSpecs && Object.fromEntries(
+    Object.entries(product.cardSpecs)
+      .filter(([key]) => key !== 'motorPower' && key !== 'batteryCapacity')
+      .map(([key, value]) => [key, performance[key] ?? value])
+  );
+  return { ...product, specs: { ...specs, ...performance }, ...(cardSpecs && { cardSpecs }) };
+}
+
 export const xiangyuanEquipment = 'Ecrã tátil de 7 polegadas com legendas em inglês, botão de ligar e desligar, câmara de marcha-atrás, vidros elétricos nas portas, rádio, iluminação LED, consola central, cintos de segurança, claraboia e bancos em pele.';
 
 export function xiangyuanSpecSheet(product) {
   const sheet = productSheets.get(product.slug);
   if (!sheet || product.categoryId !== 'urban') return null;
   const [reference, model] = sheet;
+  const { range, maxSpeed } = withLuzionVehicleSpecs(product).specs;
 
   return {
     reference,
@@ -44,12 +57,10 @@ export function xiangyuanSpecSheet(product) {
         ['dimensions', 'Dimensões (C × L × A)', model.dimensions],
         ...(model.cargoBoxDimensions ? [['cargoBoxDimensions', 'Dimensões da caixa de carga', model.cargoBoxDimensions]] : []),
         ['wheelbase', 'Distância entre eixos', model.wheelbase],
-        ['maxSpeed', 'Velocidade máxima', '25 ou 45 km/h'],
-        ['range', 'Autonomia', model.range],
+        ['maxSpeed', 'Velocidade máxima', maxSpeed],
+        ['range', 'Autonomia', range],
         ['seating', 'Lotação', '2 lugares'],
-        ['curbWeight', 'Peso em vazio', model.curbWeight],
-        ['motorPower', 'Potência do motor', model.motorPower],
-        ['batteryCapacity', 'Bateria', model.batteryCapacity]
+        ['curbWeight', 'Peso em vazio', model.curbWeight]
       ]],
       ['Travagem', [
         ['brakes', 'Sistema de travagem', 'Hidráulico'],

@@ -127,8 +127,8 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
   assert.equal(facts.products[0].vatIncluded, true);
   assert.match(facts.products[0].customerPrice, /^Desde 7995,00\s*€$/);
-  assert.match(catalogue.text, /Até 100 km na versão anunciada/);
-  assert.match(catalogue.text, /Até 80 ou 130 km/);
+  assert.doesNotMatch(catalogue.text, /Até 80 ou 130 km/);
+  assert.match(catalogue.text, /Até 100 km/);
   assert.doesNotMatch(catalogue.text, /CONFIDENCIAL|Rascunho privado|original-fornecedor|margin/);
   assert.deepEqual(upstream.request.contents.map(turn => turn.role), ['user', 'model', 'user']);
   assert.equal(upstream.request.contents.at(-1).parts[0].text, 'Que preço tem? Escreva para [email] ou ligue [número].');

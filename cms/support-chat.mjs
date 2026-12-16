@@ -1,6 +1,6 @@
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
-import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
+import { withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
@@ -147,6 +147,7 @@ async function licenceReply(contents, language, verifyOfficial) {
 }
 
 function publicFacts({ business, categories, publishedProducts, specificationLabels }) {
+  publishedProducts = publishedProducts.map(withLuzionVehicleSpecs);
   const links = new Map(LOCAL_LINKS);
   const products = [];
   for (const product of publishedProducts) {

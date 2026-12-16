@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as fallback from '../data/catalogue.mjs';
 import { business as defaultBusiness, mainRoutes as defaultRoutes } from '../data/site.mjs';
-import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
+import { withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
@@ -21,7 +21,7 @@ export function createRenderer({
   supportChatEndpoint = dynamic ? '/api/support-chat' : config.supportChatEndpoint
 } = {}) {
 const legacyMicrocar = publishedProducts.find(product => product.slug === 'luzion-microcarro-eletrico');
-publishedProducts = publishedProducts.filter(product => product !== legacyMicrocar);
+publishedProducts = publishedProducts.filter(product => product !== legacyMicrocar).map(withLuzionVehicleSpecs);
 const getCategory = id => categories.find(category => category.id === id || category.slug === id);
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
 const canonical = path => `${business.domain}${path}`;
@@ -264,7 +264,7 @@ function productGallery(product) {
 
 function renderManufacturerSheet(product, sheet) {
   return `<section class="manufacturer-sheet" id="ficha-tecnica" aria-labelledby="manufacturer-sheet-title">
-    <h2 id="manufacturer-sheet-title">Ficha técnica do fabricante</h2>
+    <h2 id="manufacturer-sheet-title">Ficha técnica Luzion</h2>
     <p class="manufacturer-sheet-model">${esc(sheet.reference)}</p>
     <table aria-labelledby="manufacturer-sheet-title" aria-describedby="manufacturer-sheet-note">
       <colgroup><col class="manufacturer-sheet-label"><col></colgroup>
@@ -283,6 +283,7 @@ function productVideo(product) {
 }
 
 function productPage(product) {
+  product = withLuzionVehicleSpecs(product);
   const category = getCategory(product.categoryId);
   const path = productUrl(product);
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Produtos', url: '/produtos/' }, { name: category.name, url: categoryUrl(category) }, { name: product.name }];

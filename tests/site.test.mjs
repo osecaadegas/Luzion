@@ -90,12 +90,12 @@ test('catalogue publishes only complete, uniquely identified products', () => {
 
 test('manufacturer sheets show the translated specifications of each model beside its gallery', async () => {
   const expected = new Map([
-    ['xiangyuan-sx-sq4', ['Até 80 ou 130 km', '282 kg', '125/65-12']],
-    ['luzion-tres-rodas', ['Até 80 ou 110 km', '270 kg', '120/70-12']],
-    ['xiangyuan-triciclo-lazer', ['Até 80 ou 110 km', '270 kg', '120/70-12']],
-    ['xiangyuan-sq3-pickup', ['100 a 180 km', '320 kg', '135/70-12']],
-    ['xiangyuan-sq4-pickup', ['100 a 180 km', '320 kg', '135/70-12']],
-    ['xiangyuan-sq4-cargo-box', ['100 a 180 km', '360 kg', '1 140 × 1 100 × 920 mm']]
+    ['xiangyuan-sx-sq4', ['Até 100 km', '45 km/h', '282 kg', '125/65-12']],
+    ['luzion-tres-rodas', ['Até 100 km', '45 km/h', '270 kg', '120/70-12']],
+    ['xiangyuan-triciclo-lazer', ['Até 100 km', '45 km/h', '270 kg', '120/70-12']],
+    ['xiangyuan-sq3-pickup', ['Até 100 km', '45 km/h', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-pickup', ['Até 100 km', '45 km/h', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-cargo-box', ['Até 100 km', '45 km/h', '360 kg', '1 140 × 1 100 × 920 mm']]
   ]);
   const pages = await createRenderer().getPages();
   for (const [slug, values] of expected) {
@@ -106,15 +106,16 @@ test('manufacturer sheets show the translated specifications of each model besid
       assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
       assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
       assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
-      assert.match(sheet, /Ficha técnica do fabricante[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
+      assert.match(sheet, /Ficha técnica Luzion[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
+      assert.doesNotMatch(sheet, /25 ou 45|Potência do motor|>Bateria</);
       for (const value of values) assert.ok(sheet.includes(value), `${value} missing for ${slug}`);
     }
   }
   assert.doesNotMatch(pages.get('/produtos/luzion-microcarro-eletrico/'), /class="manufacturer-sheet"/);
   const sxSq4 = products.find(product => product.slug === 'xiangyuan-sx-sq4');
   const preview = createRenderer({ dynamic: true }).productPage({ ...sxSq4, specs: { ...sxSq4.specs, range: 'Até 95 km na versão Luzion' } });
-  assert.match(preview, /Até 80 ou 130 km/);
-  assert.match(preview, /Até 95 km na versão Luzion/);
+  assert.match(preview, /Até 100 km/);
+  assert.doesNotMatch(preview, /Até 95 km na versão Luzion/);
   const cms = createRenderer({ dynamic: true });
   const luzionMicrocar = products.find(product => product.slug === 'luzion-microcarro-eletrico');
   assert.doesNotMatch(cms.productPage({ ...luzionMicrocar, model: 'SX-SQ4' }), /class="manufacturer-sheet"/);
@@ -306,11 +307,11 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
     assert.ok(page.includes('Pedir informações'), slug);
     assert.ok(page.includes(anglesFor(slug)[0].src), slug);
     assert.doesNotMatch(page, /assets\/manufacturer\/xiangyuan|amostras-fabricante|xiangyuan\.top/, slug);
-    assert.ok(page.includes('Ficha técnica do fabricante'), slug);
+    assert.ok(page.includes('Ficha técnica Luzion'), slug);
     assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
-  assert.ok(miniCar.includes('Até 100 km, conforme a configuração Luzion'));
+  assert.ok(miniCar.includes('Até 100 km'));
   assert.ok(!miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
   const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
@@ -387,6 +388,7 @@ test('published product pages show their own price, documented specs and gallery
     const sheet = xiangyuanSpecSheet(product);
     const translatedKeys = new Set(sheet?.groups.flatMap(([, rows]) => rows.map(([key]) => key)));
     for (const [key, value] of Object.entries(product.specs)) {
+      if (sheet && ['range','maxSpeed','motorPower','batteryCapacity'].includes(key)) continue;
       if (translatedKeys.has(key) && /\((?:catálogo do )?fabricante\)$/iu.test(value)) continue;
       assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
     }
