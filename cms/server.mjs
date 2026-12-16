@@ -5,12 +5,19 @@ import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cookiePolicyPath, createRenderer } from '../scripts/render-site.mjs';
 import { dbClient, loadSite, productFromRow } from './data.mjs';
-import { business as publicBusiness } from '../data/site.mjs';
+import { business as publicBusiness, supportAssistantName } from '../data/site.mjs';
 import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './traffic.mjs';
 import { googleReport } from './google-reports.mjs';
 import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
+import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
+import { createSupportAssistant, supportChatHandler, webChatSessionKey } from './support-chat.mjs';
+import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
+import { crmConversation } from './crm-conversation.mjs';
+import { whatsappWebhook } from './whatsapp.mjs';
+import { preferredCallTime } from './support-chat-commercial.mjs';
+import { createMetaTransport,createSalesDispatch,salesId } from './sales-dispatch.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: key, SUPABASE_SERVICE_ROLE_KEY: secret,
@@ -33,8 +40,13 @@ const origin = new URL(PUBLIC_ORIGIN);
 if (origin.origin !== PUBLIC_ORIGIN || (origin.protocol !== 'https:' && !['localhost','127.0.0.1'].includes(origin.hostname))) {
   throw new Error('PUBLIC_ORIGIN deve ser a origem pública HTTPS, sem barra final.');
 }
-const requestOrigins = new Set([PUBLIC_ORIGIN]);
-if (process.env.VERCEL_URL) requestOrigins.add('https://' + process.env.VERCEL_URL);
+const canonicalOrigin = new URL(publicBusiness.domain).origin;
+const requestOrigins = new Set([PUBLIC_ORIGIN, canonicalOrigin]);
+const canonicalHostname = new URL(canonicalOrigin).hostname;
+if (!canonicalHostname.startsWith('www.')) requestOrigins.add('https://www.' + canonicalHostname);
+for (const hostname of [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]) {
+  if (hostname) requestOrigins.add('https://' + hostname);
+}
 if (process.env.LUZION_REQUEST_ORIGIN) {
   const extraOrigin = new URL(process.env.LUZION_REQUEST_ORIGIN);
   if (extraOrigin.origin !== process.env.LUZION_REQUEST_ORIGIN || extraOrigin.protocol !== 'https:') {
@@ -63,6 +75,10 @@ async function publicSite() {
 const mime = { '.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.mjs':'text/javascript; charset=utf-8','.png':'image/png','.jpeg':'image/jpeg','.jpg':'image/jpeg','.avif':'image/avif',
   '.webp':'image/webp','.svg':'image/svg+xml','.pdf':'application/pdf','.mp4':'video/mp4','.ico':'image/x-icon' };
+const campaignDocuments = new Map([
+  ['termos-natal-2026','Luzion_Termos_Campanha_Natal_2026.pdf'],
+  ['inscricao-antecipada-am','Luzion_Autorizacao_Inscricao_Antecipada_AM.pdf']
+]);
 const send = (res, code, body, type = 'text/html; charset=utf-8', headers = {}) => {
   res.writeHead(code, { ...(preview ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}), 'Content-Type': type, 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'strict-origin-when-cross-origin', ...headers });
   res.end(body);
@@ -81,6 +97,40 @@ function acceptAttempt(ip, records = rate, limit = 5, ttl = 600000) {
   return entry.count <= limit;
 }
 const referralRate=new Map();
+const supportChatRate = new Map();
+const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
+  ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
+const assistant = createSupportAssistant({
+  apiKey: process.env.GEMINI_API_KEY,
+  model: process.env.GEMINI_CHAT_MODEL || undefined,
+  gatewayModel: process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined,
+  getGatewayToken: req => process.env.VERCEL === '1' && process.env.VERCEL_ENV === 'production'
+    && typeof req.headers['x-vercel-oidc-token'] === 'string' ? req.headers['x-vercel-oidc-token'] : '',
+  loadSite: () => loadSite(db)
+});
+const supportChat = supportChatHandler({
+  assistant, service, origins: supportChatOrigins, send,
+  allow: req => {
+    const address = process.env.VERCEL === '1' ? req.headers['x-vercel-forwarded-for'] : req.socket?.remoteAddress;
+    const ip = typeof address === 'string' ? address.split(',')[0].trim() : 'unknown';
+    const bucket = createHmac('sha256', trafficSalt).update(ip).digest('hex');
+    return acceptAttempt(bucket, supportChatRate, 8, 60000) && acceptAttempt('all', supportChatRate, 90, 60000);
+  }
+});
+const whatsappSettings = {
+  verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
+  appSecret: process.env.WHATSAPP_APP_SECRET,
+  accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
+  phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  testDriveFlowId: process.env.WHATSAPP_TEST_DRIVE_FLOW_ID,
+  salesLeadTemplateName: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_NAME,
+  salesLeadTemplateLanguage: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_LANGUAGE,
+  graphVersion: process.env.WHATSAPP_GRAPH_VERSION || undefined
+};
+const whatsappTransport=createMetaTransport(whatsappSettings);
+const salesDispatch=createSalesDispatch({service,transport:whatsappTransport,publicOrigin:publicBusiness.domain,settings:whatsappSettings});
+const whatsapp=whatsappWebhook({service,assistant,send,publicOrigin:publicBusiness.domain,settings:whatsappSettings,
+  transport:whatsappTransport,sales:salesDispatch});
 const referrals=referralHandlers({db,service,send,origin:PUBLIC_ORIGIN,fromSite,
   allow:req=>{
     const ip=process.env.VERCEL==='1'?req.headers['x-vercel-forwarded-for']:req.socket?.remoteAddress;
@@ -105,8 +155,23 @@ async function submit(req,res) {
   } catch { return json(res,400,{success:false,message:'Formato inválido.'}); }
   const get = name => typeof form.get(name) === 'string' ? form.get(name).trim() : '';
   const name = get('nome'), email = get('email'), message = get('mensagem'), phone = get('telefone'), company = get('empresa');
+  const sandrine = get('origem') === 'sandrine';
+  const chatKey = sandrine ? webChatSessionKey(get('chat_session_id')) : null;
+  const notifyTeam = async id => {
+    if (!chatKey || preview) return;
+    try {
+      if (await salesDispatch.prepare(id,null,preferredCallTime(message))) await salesDispatch.flush({leadId:id});
+    } catch (error) { console.warn('Marta website sales contact failed',{code:error.code || 'unavailable'}); }
+  };
+  const businessSector = get('setor_empresa');
+  const businessRequest = Boolean(businessSector || get('source_page').startsWith('/empresas/'));
+  const preference = get('preferencia_contacto');
+  const emailValid = email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  const businessContact = (emailValid || validEnquiryPhone(phone)) && (!email || emailValid) && (!phone || validEnquiryPhone(phone));
+  const chatContact = ['telefone', 'email'].includes(preference) && (preference === 'telefone' ? validEnquiryPhone(phone) : emailValid)
+    && (!email || emailValid) && (!phone || validEnquiryPhone(phone));
   if (get('botcheck') || !get('privacidade_confirmada') || name.length<2 || name.length>150 ||
-      email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !(sandrine ? chatContact : businessRequest ? businessContact : emailValid) ||
       message.length<2 || message.length>5000 || phone.length>80 || company.length>150) {
     return json(res,400,{success:false,message:'Verifique os dados do pedido.'});
   }
@@ -114,6 +179,20 @@ async function submit(req,res) {
   for (const field of ['tipo_pedido','quantidade','localidade','aplicacao','data_preferida','horario_preferido','codigo_postal_entrega','marketing']) {
     details[field] = get(field).slice(0,1000);
   }
+  if(businessRequest) {
+    if(businessSector && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(businessSector)) return json(res,400,{success:false,message:'Setor inválido.'});
+    details.setor_empresa=businessSector.slice(0,100);
+    const simulation=get('simulacao_empresa');
+    if(simulation) {
+      try {
+        const values=JSON.parse(simulation);
+        if(simulation.length>2000 || !values || typeof values!=='object' || Object.values(values).some(value=>value!==null && (typeof value!=='number' || !Number.isFinite(value) || value<0))) throw Error();
+        details.simulacao_empresa=values;
+      } catch {return json(res,400,{success:false,message:'Simulação inválida.'});}
+    }
+    details.origem='empresas';
+  }
+  if (sandrine) details.preferencia_contacto = preference;
   const slug = get('produto');
   let productId = null;
   if (slug && /^[a-z0-9-]{1,100}$/.test(slug)) {
@@ -136,7 +215,7 @@ async function submit(req,res) {
   const enquiryRow={
     id,
     ...(campaign?{campaign_id:campaign}:{}),
-    name,email,message,phone,company,details,product_id:productId,source:get('source_page').slice(0,500) || '/contactos/'
+    name,email:email || null,message,phone,company,details,product_id:productId,source:sandrine?'sandrine':get('source_page').slice(0,500) || '/contactos/'
   };
   const explicitCode=get('codigo_referencia');
   if(explicitCode && !referralCode(explicitCode)) return json(res,400,{success:false,message:'Código de referência inválido.'});
@@ -144,25 +223,32 @@ async function submit(req,res) {
   const verified=await referralIdentity(req,db);
   const customer=verified && verified.email?.toLowerCase()===email.toLowerCase() ? verified.id : null;
   let error;
-  if(explicitCode || referral || customer) {
-    const result=await service.rpc('cms_referral_enquiry',{p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer});
+  if(explicitCode || referral || customer || chatKey) {
+    const params={p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer};
+    const result=chatKey
+      ? await service.rpc('luzion_submit_web_chat_enquiry',{...params,p_chat_key:chatKey})
+      : await service.rpc('cms_referral_enquiry',params);
     error=result.error;
     if(error?.code==='P0001') return json(res,400,{success:false,message:error.message});
-    if(!error && result.data===false) return json(res,200,{success:true,leadId:id});
+    if(!error && result.data===false) {
+      await notifyTeam(id);
+      return json(res,200,{success:true,leadId:id});
+    }
   } else {
     ({error}=await service.from('cms_enquiries').insert(enquiryRow));
   }
   if(error?.code==='23505' && visitId.test(requestId)) return json(res,200,{success:true,leadId:id});
   if (error) throw error;
+  await notifyTeam(id);
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
-    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);
+    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent','chat_session_id']) form.delete(field);
     try {
       const result = await fetch('https://api.web3forms.com/submit',{method:'POST',body:form,signal:AbortSignal.timeout(5000)});
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');
     } catch { console.error('Web3Forms notification failed'); }
   }
-  if(!preview && metaConversionsConfigured() && advertisingConsent) {
+  if(!preview && metaConversionsConfigured() && advertisingConsent && email) {
     try {
       const {data}=await db.from('cms_settings').select('data').eq('id','business').maybeSingle();
       const {metaPixel}=vendorConfig(data?.data?.integrations);
@@ -219,6 +305,90 @@ async function readAdminMember(req) {
   if(error || !identity.user) return {status:401};
   const {data:member}=await authenticated.from('cms_users').select('role').eq('user_id',identity.user.id).eq('enabled',true).maybeSingle();
   return {status:member?200:403,authenticated,role:member?.role,user:identity.user.id};
+}
+
+async function salesAdmin(req,res,path) {
+  const identity=await readAdminMember(req);
+  if(identity.status!==200)return json(res,identity.status,{message:'Acesso recusado.'});
+  const manager=['super','admin'].includes(identity.role);
+  if(!service)return json(res,503,{message:'Gestão da equipa indisponível.'});
+  if(req.method!=='GET' && !fromSite(req))return json(res,403,{message:'Origem inválida.'});
+
+  const conversationRoute=/^\/admin\/sales-leads\/([^/]+)\/conversation$/.exec(path);
+  if(conversationRoute)return crmConversation({req,res,id:conversationRoute[1],identity,service,transport:whatsappTransport,json});
+
+  const leadRoute=/^\/admin\/sales-leads\/([^/]+)\/(claim|retry)$/.exec(path);
+  if(leadRoute) {
+    const [,id,action]=leadRoute;
+    if(req.method!=='POST' || !salesId.test(id))return json(res,404,{message:'Pedido não encontrado.'});
+    if(action==='retry') {
+      if(!manager)return json(res,403,{message:'Acesso recusado.'});
+      const {data,error}=await service.from('cms_enquiries').select('id').eq('id',id)
+        .not('sales_contact_requested_at','is',null).maybeSingle();
+      if(error)throw error;
+      if(!data)return json(res,404,{message:'Não há pedido de contacto nesta ficha.'});
+      const {data:conversations,error:readError}=await service.from('luzion_whatsapp_leads').select('phone_number')
+        .eq('crm_enquiry_id',id).order('updated_at',{ascending:false}).limit(1);
+      if(readError)throw readError;
+      await salesDispatch.prepare(id,conversations?.[0]?.phone_number || null,null);
+      return json(res,200,await salesDispatch.flush({leadId:id,retry:true}));
+    }
+    const result=await salesDispatch.claim(id,{user:identity.user});
+    if(result.status==='forbidden')return json(res,403,{message:'Este alerta não está disponível para a tua conta comercial.'});
+    if(result.status==='taken')return json(res,409,{message:salesDispatch.claimReply(result)});
+    return json(res,200,{leadId:result.leadId,message:'A lead ficou atribuída a ti.'});
+  }
+
+  if(!manager)return json(res,403,{message:'Acesso recusado.'});
+  const agents=service.from('luzion_sales_agents');
+  const fields='id,name,phone,crm_user_id,active,sort_order';
+  const id=path.startsWith('/admin/sales-agents/')?path.slice('/admin/sales-agents/'.length):null;
+  if(req.method==='GET' && !id) {
+    const {data,error}=await agents.select(fields).is('archived_at',null).order('sort_order').order('name');
+    if(error)throw error;
+    return json(res,200,{agents:data,templateConfigured:salesDispatch.hasTemplate});
+  }
+  if(id && !salesId.test(id))return json(res,404,{message:'Comercial não encontrado.'});
+  const now=new Date().toISOString();
+  if(req.method==='DELETE' && id) {
+    const {data,error}=await agents.update({active:false,archived_at:now,updated_at:now}).eq('id',id)
+      .is('archived_at',null).select('id').maybeSingle();
+    if(error)throw error;
+    return json(res,data?200:404,data?{removed:true}:{message:'Comercial não encontrado.'});
+  }
+  if(!((req.method==='POST' && !id) || (req.method==='PATCH' && id)))return json(res,405,{message:'Método indisponível.'});
+  const chunks=[];
+  let size=0;
+  for await(const chunk of req) {
+    size+=chunk.length;
+    if(size>4096)return json(res,413,{message:'Dados demasiado extensos.'});
+    chunks.push(chunk);
+  }
+  let body;
+  try {body=JSON.parse(Buffer.concat(chunks).toString('utf8'));} catch {return json(res,400,{message:'Formato inválido.'});}
+  const name=typeof body?.name==='string'?body.name.trim():'';
+  const phone=typeof body?.phone==='string'?body.phone.trim():'';
+  const crmUser=body?.crm_user_id || null;
+  if(name.length<2 || name.length>100 || !/^\+[1-9]\d{6,14}$/.test(phone) || (crmUser && !salesId.test(crmUser))
+      || typeof body.active!=='boolean')return json(res,400,{message:'Indica um nome e um número internacional válido, como +351 seguido do número.'});
+  if(crmUser) {
+    const {data,error}=await service.from('cms_users').select('user_id').eq('user_id',crmUser).eq('enabled',true)
+      .in('role',['super','admin','commercial']).maybeSingle();
+    if(error)throw error;
+    if(!data)return json(res,400,{message:'Seleciona uma conta comercial ou administrativa ativa.'});
+  }
+  const values={name,phone,crm_user_id:crmUser,active:body.active,updated_at:now};
+  if(id) {
+    const {data:previous,error:readError}=await service.from('luzion_sales_agents').select('phone').eq('id',id).is('archived_at',null).maybeSingle();
+    if(readError)throw readError;
+    if(!previous)return json(res,404,{message:'Comercial não encontrado.'});
+    if(previous.phone!==phone)values.last_whatsapp_inbound_at=null;
+  }
+  const operation=id?agents.update(values).eq('id',id).is('archived_at',null):agents.insert(values);
+  const {data,error}=await operation.select(fields).maybeSingle();
+  if(error?.code==='23505')return json(res,409,{message:'O número ou a conta CRM já estão associados a outro comercial.'});
+  if(error)throw error;
+  return json(res,data?(id?200:201):404,data || {message:'Comercial não encontrado.'});
 }
 
 async function productPreview(req,res) {
@@ -286,6 +456,10 @@ async function reportIntegration(req,res,provider) {
 export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
+    if (path === '/api/support-chat') return await supportChat(req, res);
+    if (path==='/admin/sales-agents' || path.startsWith('/admin/sales-agents/') || path.startsWith('/admin/sales-leads/'))
+      return await salesAdmin(req,res,path);
+    if (path === '/api/whatsapp') return await whatsapp(req, res);
     if(req.method==='POST' && /^\/api\/referrals\/(validate|visit|clear|bind|contact)$/.test(path)) {
       return service ? await referrals.post(req,res,path) : json(res,503,{message:'Referências indisponíveis.'});
     }
@@ -304,10 +478,22 @@ export async function handleRequest(req,res,rewrittenPath) {
       res.writeHead(308,{Location:cookiePolicyPath});return res.end();
     }
     const adminHeaders = { 'X-Robots-Tag':'noindex, nofollow','Cache-Control':'no-store','X-Frame-Options':'DENY' };
-    if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain});
+    const campaignDocument=/^\/admin\/documents\/([a-z0-9-]+)\.pdf$/.exec(path);
+    if(campaignDocument) {
+      const filename=campaignDocuments.get(campaignDocument[1]);
+      if(!filename) return send(res,404,'Documento não encontrado.');
+      const {status}=await readAdminMember(req);
+      if(status!==200) return json(res,status,{message:'Acesso recusado.'});
+      return serveFile(res,'cms/campaign-documents/'+filename,{
+        ...adminHeaders,'Content-Disposition':`attachment; filename="${filename}"`,Vary:'Authorization'
+      });
+    }
+    if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain,supportAssistantName});
     const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);
     if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
+    if (path === '/admin/manifest.webmanifest')return send(res,200,await readFile(resolve(root,'cms/admin.webmanifest')),'application/manifest+json',adminHeaders);
+    if (path === '/admin/crm-icon.png' || path === '/admin/crm-icon-512.png')return serveFile(res,'cms/'+path.split('/').at(-1),adminHeaders);
     if (path === '/admin/admin.js') return await serveFile(res,'cms/admin.js',adminHeaders);
     if (path === '/admin/admin.ui.mjs') return await serveFile(res,'cms/admin.ui.mjs',adminHeaders);
     if (path === '/admin/admin.dashboard.mjs') return await serveFile(res,'cms/admin.dashboard.mjs',adminHeaders);
@@ -326,6 +512,7 @@ export async function handleRequest(req,res,rewrittenPath) {
     }
     if (path.startsWith('/assets/') || /^\/legalidades\/[a-z-]+\.html$/.test(path)) {
       const decoded = decodeURIComponent(path);
+      if (isSupplierPhoto(decoded)) return send(res,404,'Não encontrado.');
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));
     }
@@ -341,7 +528,8 @@ export async function handleRequest(req,res,rewrittenPath) {
     const business=preview || process.env.PUBLIC_ORIGIN?{...config.business,domain:PUBLIC_ORIGIN}:config.business;
     const vendors=preview?{}:{...config.vendors,
       ...(config.vendors.metaPixel && metaConversionsConfigured() && service?{metaConversions:true}:{})};
-    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true});
+    const chatEnquiry = Boolean(service && path === '/contactos/' && new URL(req.url,PUBLIC_ORIGIN).searchParams.get('origem') === 'sandrine');
+    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true,chatEnquiry});
     if (path === '/sitemap.xml') return send(res,200,renderer.sitemapFor(await renderer.getPages()).sitemap,'application/xml; charset=utf-8');
     const pages = renderer.routes();
     const oldProduct=/^\/produtos\/([a-z0-9-]{1,100})\/?$/.exec(path);

@@ -1,3 +1,5 @@
+import { vatAmount,withVat } from './admin.ui.mjs';
+
 export const initialReferences = ['30','29','28','27','26','2','9','5','7','6'];
 export const optionLabels = {
   interior:'Interior',wheels:'Wheels',roof:'Roof',hood:'Front hood',mirrors:'Mirrors',equipment:'Optional equipment'
@@ -121,6 +123,15 @@ export function mappedColours(sheet,map,existing=[]) {
 
 const columnNumber=label=>Array.from(label).reduce((total,letter)=>total*26+letter.charCodeAt(0)-64,0);
 const decimal=value=>value==null || value==='' ? null : Number(value);
+const euroRate=order=>order.currency==='EUR'?1:Number(order.eur_rate);
+
+export function containerAllocation(order,vehicles) {
+  const shipping=decimal(order.shipping);
+  const rate=euroRate(order);
+  const total=shipping==null || !(rate>0)?null:shipping*rate+Number(order.container_cost_eur || 0);
+  return {total,perVehicle:total!=null && vehicles>0?total/vehicles:null};
+}
+
 export function orderTotals(lines,order,parts=[]) {
   const ordered=lines.filter(line=>Number(line.quantity)>0);
   const units=ordered.reduce((total,line)=>total+Number(line.quantity),0);
@@ -128,28 +139,137 @@ export function orderTotals(lines,order,parts=[]) {
   const absent=billable.filter(line=>decimal(line.unit_price)==null).length;
   const subtotalCents=billable.reduce((total,line)=>total+Number(line.quantity)*Math.round((decimal(line.unit_price) || 0)*100),0);
   const cents=key=>Math.round(Number(order[key] || 0)*100);
+  const supplierTotal=absent?null:(subtotalCents-cents('discount')+cents('expenses'))/100;
   return {units,remaining:Number(order.target)-units,models:new Set(ordered.map(line=>line.model_id)).size,configurations:ordered.length,
-    absent,subtotal:subtotalCents/100,total:absent || decimal(order.shipping)==null ? null :
-      (subtotalCents-cents('discount')+cents('shipping')+cents('expenses'))/100};
+    absent,subtotal:subtotalCents/100,supplierTotal,total:supplierTotal==null || decimal(order.shipping)==null ? null :
+      supplierTotal+cents('shipping')/100};
 }
 export function landedCosts(lines,order,parts=[]) {
   const {units,total,subtotal}=orderTotals(lines,order,parts);
-  const rate=order.currency==='EUR'?1:Number(order.eur_rate);
+  const rate=euroRate(order);
+  const container=containerAllocation(order,units);
+  const profile=order.cost_profile || order.cms_purchase_order_cost_profiles || {};
+  const otherCosts=Array.isArray(profile.other_costs)?profile.other_costs:[];
+  const legalisation=Number(profile.legalisation_per_vehicle_eur || 0)*units;
+  const otherTotal=otherCosts.reduce((sum,cost)=>sum+Number(cost.amount_eur || 0)*(cost.unit==='vehicle'?units:1),0);
+  const vehicleCharges=(Number(order.per_vehicle_cost_eur || 0)+Number(profile.legalisation_per_vehicle_eur || 0)+
+    otherCosts.filter(cost=>cost.unit==='vehicle').reduce((sum,cost)=>sum+Number(cost.amount_eur || 0),0))*units;
   const extra=['insurance','duties','taxes','homologation_cost'].reduce((sum,key)=>sum+Number(order[key] || 0),0);
-  const landed=total==null || !rate?null:total*rate+extra;
+  const landed=total==null || !(rate>0)?null:total*rate+extra+Number(order.container_cost_eur || 0)+
+    Number(order.per_vehicle_cost_eur || 0)*units+legalisation+otherTotal;
   const standalone=parts.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.unit_price || 0),0);
   const ordered=[...lines.filter(line=>Number(line.quantity)>0),...parts];
   const sales=ordered.length && ordered.every(line=>line.snapshot?.retail_price!=null)?
     ordered.reduce((sum,line)=>sum+Number(line.quantity)*Number(line.snapshot.retail_price),0):null;
-  const vehicleCosts=landed==null?null:subtotal?landed*(subtotal-standalone)/subtotal:landed;
+  // Only costs shared with spare parts are split by merchandise value. Freight and per-vehicle charges go to vehicles.
+  const directVehicleCosts=(container.total ?? 0)+vehicleCharges;
+  const vehicleCosts=landed==null?null:subtotal?(landed-directVehicleCosts)*(subtotal-standalone)/subtotal+directVehicleCosts:landed;
   const profit=sales==null || landed==null?null:sales-landed;
-  return {landed,perVehicle:units && vehicleCosts!=null?vehicleCosts/units:null,sales,profit,
+  const perVehicle=units && vehicleCosts!=null?vehicleCosts/units:null;
+  return {landed,container,perVehicle,legalisation,otherTotal,sales,profit,vat:vatAmount(landed),landedWithVat:withVat(landed),
+    perVehicleWithVat:withVat(perVehicle),salesWithVat:withVat(sales),
     margin:profit!=null && sales>0?profit/sales:null,
     outstanding:total==null?null:Math.max(0,total-Number(order.paid || 0))};
 }
 
 const colours = {blue:'082746',accent:'2B77B8',light:'EDF4FC',white:'FFFFFF',ink:'12314C'};
 const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+argb}});
+
+export function receivingLines(order,lines,parts,vehicles,receivedParts) {
+  const legacyDelivery=['received','completed'].includes(order.status) && !receivedParts.length;
+  const vehicleCounts=Map.groupBy(vehicles,item=>item.position);
+  const partCounts=Map.groupBy(receivedParts,item=>item.ordered_part_id);
+  return {
+    vehicleLines:lines.filter(line=>line.quantity>0).map(line=>({...line,
+      pending:line.quantity-(vehicleCounts.get(line.position)?.length || 0)})),
+    partLines:parts.map(part=>({...part,pending:legacyDelivery?0:part.quantity-(partCounts.get(part.part_id) || [])
+      .reduce((sum,item)=>sum+item.quantity,0)}))
+  };
+}
+
+export function receiptChecklistWorkbook(Excel,{order,generatedAt,rows}) {
+  const book=new Excel.Workbook();
+  book.creator='Luzion';
+  const sheet=book.addWorksheet('Conferência',{
+    views:[{state:'frozen',ySplit:6,showGridLines:false}],
+    pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'6:6'},
+    headerFooter:{oddFooter:'&LConferência Luzion | '+order.number+'&RPágina &P de &N'}
+  });
+  sheet.columns=[17,31,43,12,12,12,12,32].map(width=>({width}));
+  sheet.mergeCells('A1:H1');
+  sheet.getCell('A1').value='Luzion | Conferência da encomenda '+order.number;
+  sheet.getCell('A1').font={name:'Calibri',size:16,bold:true,color:{argb:'FF'+colours.blue}};
+  sheet.getRow(1).height=27;
+  sheet.mergeCells('A2:H2');
+  sheet.getCell('A2').value='Fornecedor: '+order.supplier_snapshot.name;
+  sheet.mergeCells('A3:D3');
+  sheet.getCell('A3').value='Responsável: _________________________________________';
+  sheet.mergeCells('E3:H3');
+  sheet.getCell('E3').value='Data da conferência: ______________________';
+  sheet.getRow(3).height=23;
+  sheet.mergeCells('A4:H4');
+  sheet.getCell('A4').value='Registo do sistema em '+generatedAt+' (Lisboa). Conte apenas o que chegou nesta entrega.';
+  sheet.getRow(6).values=['Linha / referência','Material','Configuração encomendada','Encomendado','Já registado','Por receber','Contado agora','VIN / chassis ou diferenças'];
+  sheet.getRow(6).height=25;
+  for(const item of rows) {
+    const row=sheet.addRow([item.reference,item.material,item.configuration,item.quantity,item.quantity-item.pending,item.pending,null,null]);
+    row.height=Math.min(380,Math.max(30,Math.ceil(item.configuration.length/41)*13+6));
+  }
+  const edge={style:'thin',color:{argb:'FFBDC7D2'}};
+  for(let index=6;index<=sheet.rowCount;index++) {
+    const header=index===6;
+    for(let column=1;column<=8;column++) {
+      const cell=sheet.getCell(index,column);
+      cell.font={name:'Calibri',size:11,bold:header,color:{argb:'FF'+colours.ink}};
+      cell.alignment={vertical:'middle',horizontal:column>=4 && column<=7?'center':'left',wrapText:true};
+      cell.border={top:edge,left:edge,bottom:edge,right:edge};
+      if(header)cell.fill=fill(colours.light);
+    }
+  }
+  sheet.pageSetup.printArea='A1:H'+sheet.rowCount;
+  return book;
+}
+
+export function inventoryWorkbook(Excel,products,stockDate) {
+  const book=new Excel.Workbook();
+  book.creator='Luzion';
+  const sheet=book.addWorksheet('Inventário',{
+    views:[{state:'frozen',ySplit:5,showGridLines:false}],
+    pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0,printTitlesRow:'5:5'},
+    headerFooter:{oddFooter:'&LInventário Luzion&RPágina &P de &N'}
+  });
+  sheet.columns=[42,20,17,18,40].map(width=>({width}));
+  sheet.mergeCells('A1:E1');
+  sheet.getCell('A1').value='Luzion | Folha de contagem de inventário';
+  sheet.getCell('A1').font={name:'Calibri',size:16,bold:true,color:{argb:'FF'+colours.blue}};
+  sheet.getRow(1).height=27;
+  sheet.mergeCells('A2:E2');
+  sheet.getCell('A2').value='Stock registado em '+stockDate+' (hora de Lisboa). Inclui unidades reservadas.';
+  sheet.mergeCells('A3:B3');
+  sheet.getCell('A3').value='Responsável: ___________________________________';
+  sheet.mergeCells('C3:E3');
+  sheet.getCell('C3').value='Data e local da contagem: ________________________________________';
+  sheet.getRow(3).height=23;
+  sheet.getRow(5).values=['Produto','Referência','Stock registado','Quantidade contada','Observações'];
+  sheet.getRow(5).height=24;
+  const edge={style:'thin',color:{argb:'FFBDC7D2'}};
+  for(const product of products) {
+    sheet.addRow([product.name,product.sku || null,product.stock_quantity ?? 'Por confirmar',null,null]).height=30;
+  }
+  for(let index=5;index<=sheet.rowCount;index++) {
+    const header=index===5;
+    for(let column=1;column<=5;column++) {
+      const cell=sheet.getCell(index,column);
+      cell.font={name:'Calibri',size:11,bold:header,color:{argb:'FF'+colours.ink}};
+      cell.alignment={vertical:'middle',horizontal:column===3 || column===4?'center':'left',wrapText:true};
+      cell.border={top:edge,left:edge,bottom:edge,right:edge};
+      if(header)cell.fill=fill(colours.light);
+    }
+  }
+  sheet.pageSetup.printArea='A1:E'+sheet.rowCount;
+  return book;
+}
+
 const terms=['interior','wheels','roof','hood','mirrors'];
 const labelColour=item=>item.colour_name_status==='suggested' && item.colour_name ? item.colour_name+' (suggested)' : item.colour_name || '';
 
@@ -259,7 +379,7 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
         row.getCell(8+index).dataValidation={type:'list',allowBlank:true,formulae:['"'+values+'"'],showErrorMessage:true};
       }
     }
-    await photo(sheet,row,3,sharedExterior?.image || item.image);
+    await photo(sheet,row,3,item.image || sharedExterior?.image);
   }
   const end=Math.max(9,sheet.rowCount);
   formula(sheet.getCell('F5'),`SUM(G9:G${end})`,totals.units);
@@ -283,6 +403,7 @@ export async function purchaseWorkbook(Excel,{order,lines,catalogue,loadImage,lo
       if(model.options?.[key]?.length)append(options,[model.name,label,model.options[key].join(', ')]);
     }
     for(const example of model.options?.examples || []) {
+      if(example.kind==='visualisation')continue;
       const row=append(options,[model.name,example.label,example.description]);
       await photo(options,row,4,example.image);
     }

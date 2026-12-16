@@ -1,19 +1,42 @@
-import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
+import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
+import { downloadFile as download,lisbonDateTime,loadLibrary,VAT_RATE,withVat } from './admin.ui.mjs';
 
 const bucket='luzion-procurement';
 const imageTypes=['image/jpeg','image/png'];
 const fileTypes=[...imageTypes,'application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-const states={draft:'Rascunho',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada ao fornecedor',
+const states={draft:'Rascunho',processing:'Em processamento',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada ao fornecedor',
   quotation:'A aguardar cotação',confirmed:'Confirmada pelo fornecedor',deposit:'Sinal pago',production:'Em produção',
   ready_shipping:'Pronta para expedição',shipped:'Em trânsito',customs:'Na alfândega',received:'Recebida',completed:'Concluída',cancelled:'Cancelada'};
 const transitions={draft:['pending_approval','cancelled'],pending_approval:['draft','ready','cancelled'],ready:['draft','sent','cancelled'],
   sent:['quotation','confirmed','cancelled'],quotation:['draft','confirmed','cancelled'],confirmed:['deposit','production','cancelled'],
-  deposit:['production','cancelled'],production:['ready_shipping','cancelled'],ready_shipping:['shipped','cancelled'],shipped:['customs','received'],customs:['received'],received:['completed']};
+  deposit:['production','cancelled'],production:['ready_shipping','cancelled'],ready_shipping:['shipped','cancelled'],shipped:['customs'],received:['completed']};
+const removableStatuses=['draft','cancelled'];
 const labels={interior:'Interior',wheels:'Cor da jante',roof:'Tejadilho',hood:'Capô',mirrors:'Espelhos',equipment:'Equipamento opcional'};
 const roofChoices=['Body colour','Black','White'];
 const finishLabels={'Body colour':'Mesma cor do carro',Black:'Preto',White:'Branco',Beige:'Bege',Silver:'Prateado',Custom:'Personalizado'};
 const finishLabel=value=>Object.hasOwn(finishLabels,value)?finishLabels[value]:value;
+const configurationDescription=(line,includeReferences=false)=>[
+  ...Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
+    [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
+  ...(line.snapshot.supplier_options || []).map(option=>option.group+': '+option.name+
+    (includeReferences && option.reference?' ('+option.reference+')':''))
+];
+const receiptSpecifications=line=>[
+  ['Modelo',line.snapshot.model],
+  ['Cor exterior',line.snapshot.colour_name || line.snapshot.colour_reference || line.configuration.custom_colour],
+  ...Object.entries(labels).filter(([key])=>key!=='equipment').map(([key,label])=>[
+    label, line.configuration[key]==='Custom' && line.configuration[key+'_custom']?
+      line.configuration[key+'_custom']:finishLabel(line.configuration[key])
+  ]),
+  ...(line.configuration.equipment || []).map(value=>{
+    const separator=value.indexOf(': ');
+    return separator===-1?['Equipamento',value]:[value.slice(0,separator),value.slice(separator+2)];
+  }),
+  ...(line.snapshot.supplier_options || []).map(option=>[option.group,option.name])
+].filter(([,value])=>value);
 const nameStatuses={unconfirmed:'Por confirmar',suggested:'Nome sugerido',confirmed:'Nome confirmado'};
+const optionCompatibility=(option,override)=>override?.enabled ?? option.all_models;
+const optionModelKey=(option,model)=>option+'/'+model;
 const normalize=value=>String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const localeDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'});
 const day=()=>localeDate.format(new Date());
@@ -25,25 +48,12 @@ const optionList=(options,empty,label=value=>value)=>({'':empty,...Object.fromEn
 const currencyInput=input=>{input.required=true;input.maxLength=3;input.pattern='[A-Za-z]{3}';return input;};
 const presets=[
   ['overview','Visão geral'],['suppliers','Fornecedores'],['models','Catálogo'],['options','Configurações'],['parts','Peças'],
-  ['orders','Encomendas'],['new','Criar encomenda'],['shipments','Expedições'],['cost','Custos'],['imports','Importar / exportar'],['settings','Definições']
+  ['orders','Encomendas'],['new','Nova encomenda'],['shipments','Expedições'],['cost','Custos'],['imports','Importar / exportar'],['settings','Definições']
 ];
 const costLabels={insurance:'Seguro',duties:'Direitos aduaneiros',taxes:'Impostos não recuperáveis',
-  homologation_cost:'Homologação',recoverable_vat:'IVA recuperável'};
+  homologation_cost:'Homologação',recoverable_vat:'IVA recuperável apurado'};
 const attachmentKinds={invoice:'Fatura',packing:'Lista de embalagem',shipping:'Documento de transporte',
   payment:'Comprovativo de pagamento',quotation:'Cotação',other:'Outro'};
-
-const libraries=new Map();
-function loadLibrary(name,global) {
-  if(window[global])return Promise.resolve(window[global]);
-  if(!libraries.has(name)) libraries.set(name,new Promise((resolve,reject)=>{
-    const script=document.createElement('script');
-    script.src='/admin/'+name;
-    script.onload=()=>window[global]?resolve(window[global]):reject(Error('Biblioteca Excel indisponível.'));
-    script.onerror=()=>reject(Error('Não foi possível carregar a biblioteca Excel.'));
-    document.head.append(script);
-  }).catch(error=>{libraries.delete(name);throw error;}));
-  return libraries.get(name);
-}
 
 export function createProcurement(ui) {
   const {db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,requireClean,onSection}=ui;
@@ -74,24 +84,34 @@ export function createProcurement(ui) {
     db.from(table).select().eq(column,value).order('id'));
   const partsFor=id=>list(()=>db.from('cms_supplier_parts').select().eq('supplier_id',id).order('name').order('id'));
   const orderParts=id=>list(()=>db.from('cms_purchase_order_parts').select().eq('order_id',id).order('part_id'));
+  let checklistAvailable;
+  async function hasChecklist() {
+    if(checklistAvailable!==undefined)return checklistAvailable;
+    const {error}=await db.from('cms_supplier_receipt_lines').select('receipt_id').limit(1);
+    checklistAvailable=!error;
+    return checklistAvailable;
+  }
   const optionModels=id=>list(()=>db.from('cms_supplier_option_models').select().eq('supplier_id',id).order('option_id').order('model_id'));
   const exclusions=id=>list(()=>db.from('cms_supplier_option_exclusions').select().eq('supplier_id',id).order('option_id').order('incompatible_id'));
   const partModels=id=>list(()=>db.from('cms_supplier_part_models').select().eq('supplier_id',id).order('part_id').order('model_id'));
   const actions=new Map();
+  const signedPhotos=new Map();
   let activeSection='overview';
 
-  async function navigate(id,action) {
+  async function navigate(id,action,track=false) {
     if(!requireClean())return;
     done('');
     activeSection=id;
+    if(track)ui.onRoute?.(id);
     await (action || actions.get(id))();
   }
   function layout(title,description) {
     onSection?.(activeSection);
     heading(title,description);
+    if(['orders','new'].includes(activeSection))return;
     const nav=element('nav',null,main);nav.className='proc-tabs';nav.setAttribute('aria-label','Compras');
-    for(const [id,label] of presets) {
-      const link=button(label,nav,()=>navigate(id));
+    for(const [id,label] of presets.filter(([id])=>!['orders','new'].includes(id))) {
+      const link=button(label,nav,()=>navigate(id,null,true));
       if(id===activeSection) link.setAttribute('aria-current','page');
     }
   }
@@ -100,7 +120,14 @@ export function createProcurement(ui) {
     element('h2',title,node);return node;
   }
   function empty(text,parent) {element('p',text,parent);}
-  function sign(path) {return query(storage.createSignedUrl(path,300));}
+  function sign(path) {
+    const saved=signedPhotos.get(path);
+    if(saved && saved.expires>Date.now())return saved.url;
+    const entry={expires:Date.now()+240000,url:query(storage.createSignedUrl(path,300))};
+    signedPhotos.set(path,entry);
+    void entry.url.catch(()=>{if(signedPhotos.get(path)===entry)signedPhotos.delete(path);});
+    return entry.url;
+  }
   function photo(path,label,parent) {
     const figure=element('div',null,parent);figure.className='proc-photo';
     if(!path) {element('span','Sem fotografia',figure);return;}
@@ -146,13 +173,13 @@ export function createProcurement(ui) {
       download(data,file.name);
     });
   }
-  function download(blob,name) {
-    const url=URL.createObjectURL(blob);
-    const link=element('a',null,document.body);link.href=url;link.download=name;
-    link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
-  }
   function numeric(parent,label,value,min=0,step='.01') {
     const input=field(parent,label,value,'number');input.min=min;input.step=step;return input;
+  }
+  function showRetailVat(input) {
+    const preview=element('small',null,input.parentElement);preview.setAttribute('role','status');
+    const update=()=>{preview.textContent='Com IVA ('+VAT_RATE+'%): '+money(withVat(number(input)),'EUR');};
+    input.addEventListener('input',update);update();
   }
   function table(parent,headers,rows,emptyMessage='Sem registos para apresentar.') {
     if(!rows.length){empty(emptyMessage,parent);return null;}
@@ -251,6 +278,7 @@ export function createProcurement(ui) {
     }
   }
   function supplierEditor(item) {
+    if(item)ui.onRoute?.('suppliers',{fornecedor:item.id});
     layout(item?'Editar fornecedor':'Adicionar fornecedor');
     const form=panel('Ficha privada do fornecedor');
     const current=item?.private_data || {};
@@ -298,6 +326,7 @@ export function createProcurement(ui) {
     const category=field(form,'Categoria',item?.category);category.required=true;category.maxLength=100;
     const price=numeric(form,'Preço de compra',item?.price);
     const retail=numeric(form,'Preço recomendado (EUR, sem IVA)',item?.retail_price);
+    showRetailVat(retail);
     const products=await list(()=>db.from('cms_products').select('id,name').order('name').order('id'));
     const product=field(form,'Produto ligado ao inventário',item?.product_id,'text',choices(products,value=>value.name,'Sem ligação'));
     const stage=field(form,'Estado de produção',item?.production_status||'available','text',{available:'Disponível',planned:'Planeado',discontinued:'Descontinuado'});
@@ -380,7 +409,7 @@ export function createProcurement(ui) {
     control.onchange=load;
     await load();
   }
-  async function configurationLibrary() {
+  async function configurationLibrary(editId) {
     await supplierContext('Biblioteca de configurações',async(supplier,content)=>{
       const id=supplier.id;
       const [groups,options,vehicleModels,overrides,rules]=await Promise.all([
@@ -433,6 +462,8 @@ export function createProcurement(ui) {
       const output=table(section('Opções',content),['Grupo','Referência','Opção','Custo adicional','Estado','Ações'],
         options.map(item=>[groupsById.get(item.group_id),item.reference,item.name,item.surcharge,item.active?'Ativa':'Inativa']));
       Array.from(output?.rows || []).forEach((row,index)=>button('Editar',element('td',null,row),()=>showEditor(options[index])));
+      const current=options.find(option=>option.id===editId);
+      if(current)showEditor(current);
       if(!options.length)return;
       const optionLabel=item=>groupsById.get(item.group_id)+' · '+item.reference+' · '+item.name;
       if(vehicleModels.length) {
@@ -483,7 +514,10 @@ export function createProcurement(ui) {
         partsFor(id),models(id),partModels(id),rpc('cms_supplier_parts_on_order',{p_supplier:id})
       ]);
       content.replaceChildren();
-      const search=field(toolbar(content),'Pesquisar por OEM, nome ou categoria','','search');
+      const filters=toolbar(content);
+      const search=field(filters,'Pesquisar por OEM, nome ou categoria','','search');
+      const modelFilter=field(filters,'Modelo compatível','','text',choices(vehicleModels,item=>`${item.name} · ${item.reference}`,'Todos'));
+      const modelsByPart=Map.groupBy(links,item=>item.part_id);
       const editor=element('div',null,content);
       const results=element('div',null,content);
       const edit=item=>{
@@ -497,11 +531,13 @@ export function createProcurement(ui) {
           'Pneus','Suspensão','Travões','Interior','Carregadores','Acessórios'])element('option',null,categories).value=label;
         const cost=numeric(form,'Preço de compra',item?.price);
         const retail=numeric(form,'Preço de venda (EUR, sem IVA)',item?.retail_price);
+        showRetailVat(retail);
         const stock=numeric(form,'Stock',item?.stock ?? 0,0,'1');
         const minimum=numeric(form,'Stock mínimo',item?.minimum_stock ?? 0,0,'1');
         const days=numeric(form,'Prazo estimado em dias',item?.lead_days,0,'1');
         const warranty=field(form,'Garantia',item?.warranty,'textarea');
         const picture=imageField(form,'Fotografia');
+        if(item?.image)photo(item.image,item.name,form);
         const active=field(form,'Peça ativa',item?.active ?? true,'checkbox');
         const compatible=vehicleModels.map(model=>[model.id,field(form,model.name,
           links.some(link=>link.part_id===item?.id && link.model_id===model.id),'checkbox')]);
@@ -518,10 +554,12 @@ export function createProcurement(ui) {
       button('Adicionar peça',toolbar(content),()=>edit(null),true);
       const render=()=>{
         results.replaceChildren();
-        const found=parts.filter(item=>normalize([item.reference,item.name,item.category].join(' ')).includes(normalize(search.value)));
-        const body=table(results,['OEM','Peça','Categoria','Stock','Encomendadas','Compra','Ações'],
+        const term=normalize(search.value);
+        const found=parts.filter(item=>normalize([item.reference,item.name,item.category].join(' ')).includes(term) &&
+          (!modelFilter.value || modelsByPart.get(item.id)?.some(link=>link.model_id===modelFilter.value)));
+        const body=table(results,['OEM','Peça','Categoria','Stock','Encomendadas','Compra','Venda sem IVA','Venda com IVA ('+VAT_RATE+'%)','Ações'],
           found.map(item=>[item.reference,item.name,item.category,item.stock,ordered[item.id] || 0,
-            money(item.price,supplier.private_data.currency || 'EUR')]));
+            money(item.price,supplier.private_data.currency || 'EUR'),money(item.retail_price,'EUR'),money(withVat(item.retail_price),'EUR')]));
         Array.from(body?.rows || []).forEach((row,index)=>{
           const item=found[index],cell=element('td',null,row);
           button('Editar',cell,()=>edit(item));
@@ -534,15 +572,40 @@ export function createProcurement(ui) {
           });
         });
       };
-      search.oninput=render;render();
+      search.oninput=render;modelFilter.onchange=render;render();
     });
   }
+  async function sharedCatalogueColours(records,legacy) {
+    const groups=await list(()=>db.from('cms_supplier_option_groups').select('id,supplier_id').eq('slot','exterior').order('id'));
+    if(!groups.length)return legacy;
+    const [options,compatibility]=await Promise.all([
+      list(()=>db.from('cms_supplier_options').select().in('group_id',groups.map(group=>group.id)).order('id')),
+      list(()=>db.from('cms_supplier_option_models').select().in('supplier_id',[...new Set(groups.map(group=>group.supplier_id))])
+        .order('option_id').order('model_id'))
+    ]);
+    const bySupplier=Map.groupBy(options,item=>item.supplier_id);
+    const rules=new Map(compatibility.map(item=>[optionModelKey(item.option_id,item.model_id),item]));
+    const existing=new Set(legacy.map(item=>optionModelKey(normalize(item.reference),item.model_id)));
+    const shared=records.flatMap(model=>(bySupplier.get(model.supplier_id) || []).flatMap(option=>{
+      const isAvailable=optionCompatibility(option,rules.get(optionModelKey(option.id,model.id)));
+      if(!isAvailable || existing.has(optionModelKey(normalize(option.reference),model.id)))return [];
+      return [{...option,model_id:model.id,shared:true}];
+    }));
+    return [...legacy,...shared];
+  }
+
   async function catalogue(showColours) {
     layout(showColours?'Catálogo de cores':'Modelos de fornecedores','Pesquise fotografias, preços e configurações por fornecedor.');
-    const [people,records,variants]=await Promise.all([suppliers(),models(),colours()]);
+    const [people,records,legacy]=await Promise.all([suppliers(),models(),colours()]);
+    const variants=await sharedCatalogueColours(records,legacy);
     const peopleById=new Map(people.map(item=>[item.id,item]));
     const variantsByModel=Map.groupBy(variants,item=>item.model_id);
     const controls=toolbar();
+    button(showColours?'Ver modelos':'Ver catálogo de cores',controls,()=>{
+      browse.page=0;
+      if(showColours)browse.colour='';
+      return navigate(showColours?'models':'colours');
+    });
     button('+ Adicionar modelo',controls,()=>modelEditor(),true);
     button('+ Adicionar cor',controls,()=>colourEditor());
     button('Importar catálogo Excel',controls,()=>importer());
@@ -598,8 +661,13 @@ export function createProcurement(ui) {
         const {model,colour,active}=entry;
         if(active)button('Adicionar à encomenda',parent,colour || !variantsByModel.get(model.id)?.some(item=>item.active)?
           add(model,colour):()=>colourPicker(model,variantsByModel.get(model.id).filter(item=>item.active),add),true);
-        button('Editar',parent,()=>colour?colourEditor(colour):modelEditor(model));
+        button('Editar',parent,()=>{
+          if(!colour?.shared)return colour?colourEditor(colour):modelEditor(model);
+          librarySupplier=model.supplier_id;
+          return navigate('options',()=>configurationLibrary(colour.id));
+        });
         if(!colour) {
+          if(model.images?.length || model.options.examples?.length)button('Ver fotografias',parent,()=>modelGallery(model));
           button('Duplicar',parent,()=>modelEditor(model,true));
           button(model.active?'Arquivar':'Reativar',parent,async()=>{
             await query(db.from('cms_supplier_models').update({active:!model.active}).eq('id',model.id));
@@ -619,11 +687,14 @@ export function createProcurement(ui) {
         for(const entry of page) {
           const {model,person,colour,active}=entry;
           const card=element('article',null,grid);card.className='stock-card proc-card';
-          photo(colour?.image || model.image,model.name+(colour?' · '+colour.reference:''),card);
+          photo((!colour?.shared && colour?.image) || model.image,model.name,card);
           const content=element('div',null,card);content.className='stock-card-body';
           element('h2',model.name,content);
           element('p',[model.manufacturer,person.name,model.category].join(' · '),content);
-          if(colour)element('p','Cor '+colour.reference+' · '+(colour.name || 'Sem nome')+' · '+nameStatuses[colour.name_status],content);
+          if(colour) {
+            element('p','Cor '+colour.reference+' · '+(colour.name || 'Sem nome')+(colour.shared?'':' · '+nameStatuses[colour.name_status]),content);
+            if(colour.shared)colourSample(colour,content);
+          }
           element('p',Object.keys(labels).filter(key=>model.options[key]?.length).map(key=>labels[key]).join(' · '),content);
           element('p',money(model.price,model.currency)+' · '+(active?'Disponível':'Inativo'),content);
           action(toolbar(content),entry);
@@ -637,13 +708,36 @@ export function createProcurement(ui) {
     open.title='Abra a seleção e guarde-a como rascunho';
     render();
   }
+  function colourSample(colour,parent) {
+    if(!colour.image && !colour.hex)return;
+    const sample=element('div',null,parent);sample.className='proc-colour-sample';
+    if(colour.image)photo(colour.image,'Amostra de cor '+colour.reference,sample);
+    else {
+      const swatch=element('span',null,sample);swatch.className='proc-colour-swatch';swatch.style.backgroundColor=colour.hex;
+    }
+    element('small','Amostra de cor do fornecedor',sample);
+  }
+  function modelGallery(model) {
+    layout('Fotografias e acabamentos',model.name);
+    button('Voltar aos modelos',toolbar(),()=>catalogue(false));
+    const grid=element('div',null,main);grid.className='stock-grid';
+    const pictures=[...new Set([model.image,...(model.images || [])].filter(Boolean))].map((image,index)=>
+      ({image,label:'Fotografia do modelo '+(index+1)}));
+    for(const entry of [...pictures,...(model.options.examples || [])]) {
+      const card=element('article',null,grid);card.className='stock-card stock-card-body';
+      photo(entry.image,entry.label,card);
+      element('h2',entry.label,card);
+      if(entry.description)element('p',entry.description,card);
+    }
+  }
   function colourPicker(model,variants,add) {
     layout('Escolher cor',model.name);
     const grid=element('div',null,main);grid.className='stock-grid';
     for(const colour of variants) {
       const card=element('article',null,grid);card.className='stock-card stock-card-body';
-      photo(colour.image || model.image,model.name,card);
+      photo((!colour.shared && colour.image) || model.image,model.name,card);
       element('h2',colour.reference+' · '+(colour.name || 'Sem nome'),card);
+      if(colour.shared)colourSample(colour,card);
       button('Adicionar à encomenda',card,add(model,colour),true);
     }
   }
@@ -758,81 +852,249 @@ export function createProcurement(ui) {
 
   function newLine(model,colour) {
     const roof=model?.options.roof?.includes('Body colour')?'Body colour':'';
-    return {model_id:model?.id || null,colour_id:colour?.id || null,quantity:1,unit_price:model?.price ?? null,
-      configuration:{equipment:[],roof},instructions:'',notes:''};
+    return {model_id:model?.id || null,colour_id:colour?.shared?null:colour?.id || null,quantity:1,unit_price:model?.price ?? null,
+      configuration:{equipment:[],roof,...(colour?.shared?{supplier_options:[colour.id]}:{})},
+      ...(colour?.shared?{catalogueColour:true}:{}),instructions:'',notes:''};
   }
   const itemRows=id=>list(()=>db.from('cms_purchase_order_items').select().eq('order_id',id).order('position'));
-  async function orders(historyOnly=false) {
-    layout(historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
+  function orderRemovalAction(order,parent,refresh) {
+    if(!removableStatuses.includes(order.status))return;
+    const deleted=Boolean(order.deleted_at);
+    button(deleted?'Restaurar':'Eliminar',parent,async()=>{
+      const message=deleted?`Restaurar a encomenda ${order.number}?`:
+        `Eliminar a encomenda ${order.number}? Pode recuperá-la em Eliminadas.`;
+      if(!confirm(message))return;
+      await rpc('cms_set_purchase_order_deleted',{p_id:order.id,p_version:order.version,p_deleted:!deleted});
+      done(deleted?'Encomenda restaurada.':'Encomenda movida para Eliminadas.');
+      await refresh();
+    });
+  }
+  async function orders(historyOnly=false,pending=null,route={}) {
+    layout(pending?'Encomendas pendentes':historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
+    main.querySelector('.page-header .back-button')?.remove();
+    const header=main.querySelector('.page-header');header.classList.add('proc-orders-header');
+    button('+ Nova encomenda',header,()=>navigate('new',null,true),true);
+    if(pending)button('Ver todas as encomendas',header,()=>navigate('orders'));
     const people=await suppliers();
-    const controls=toolbar();
-    button('Criar encomenda',controls,()=>navigate('new'),true);
-    const supplier=field(controls,'Fornecedor','','text',choices(people,supplierLabel,'Todos'));
+    const controls=toolbar();controls.classList.add('proc-order-filters');
+    const term=field(controls,'Pesquisar por número ou fornecedor','','search');
     const state=field(controls,'Estado','','text',{'':'Todos os estados',...states});
-    const term=field(controls,'Número da encomenda','','search');
+    button('Gestão de compras',controls,()=>navigate('overview',null,true)).className='quiet';
+    const extra=element('div',null,main);extra.className='proc-extra-filters';extra.hidden=true;
+    const more=button('Mais filtros',controls,()=>{
+      extra.hidden=!extra.hidden;more.setAttribute('aria-expanded',String(!extra.hidden));
+    });more.setAttribute('aria-expanded','false');
+    const supplier=field(extra,'Fornecedor','','text',choices(people,supplierLabel,'Todos'));
+    const from=field(extra,'Desde','','date');
+    const until=field(extra,'Até','','date');
     const results=element('div',null,main);
-    let page=0,request=0;
+    for(const [input,value] of [[term,route.q],[state,route.estado],[supplier,route.fornecedor],[from,route.desde],[until,route.ate]])
+      if(value!==undefined)input.value=value;
+    let page=/^\d{1,5}$/.test(route.pagina || '')?Number(route.pagina):0,request=0,showDeleted=route.eliminadas==='1';
+    const removed=button('Mostrar eliminadas',extra,()=>{
+      showDeleted=!showDeleted;
+      removed.setAttribute('aria-pressed',String(showDeleted));
+      page=0;
+      return refresh();
+    });
+    removed.setAttribute('aria-pressed',String(showDeleted));
+    removed.hidden=Boolean(pending);
     async function refresh() {
+      if(!results.isConnected)return;
+      if(!pending)ui.onOrderFilters?.({q:term.value,estado:state.value,fornecedor:supplier.value,desde:from.value,ate:until.value,
+        eliminadas:showDeleted?'1':'',pagina:page || ''});
       const current=++request;
       results.textContent='A carregar…';
-      let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity)',{count:'exact'})
+      let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity),cms_purchase_order_parts(quantity)',{count:'exact'})
         .order('created_at',{ascending:false}).order('id').range(page*30,page*30+29);
+      operation=showDeleted?operation.not('deleted_at','is',null):operation.is('deleted_at',null);
       if(supplier.value)operation=operation.eq('supplier_id',supplier.value);
       if(state.value)operation=operation.eq('status',state.value);
-      else if(historyOnly)operation=operation.neq('status','draft');
-      if(term.value.trim())operation=operation.ilike('number','%'+term.value.trim().replace(/[%_]/g,'')+'%');
+      else if(historyOnly && !showDeleted)operation=operation.neq('status','draft');
+      if(from.value)operation=operation.gte('order_date',from.value);
+      if(until.value)operation=operation.lte('order_date',until.value);
+      const search=term.value.trim().replace(/[^\p{L}\p{N}\s-]/gu,'').slice(0,100);
+      let pendingCount;
+      if(pending) {
+        const needle=search.toLocaleLowerCase('pt-PT');
+        const matches=pending.filter(item=>
+          (!state.value || item.status===state.value) &&
+          (!supplier.value || item.supplier_id===supplier.value) &&
+          (!from.value || item.order_date>=from.value) &&
+          (!until.value || item.order_date<=until.value) &&
+          (!needle || [item.number,item.supplier].some(value=>String(value || '').toLocaleLowerCase('pt-PT').includes(needle))));
+        pendingCount=matches.length;
+        const ids=matches.slice(page*30,page*30+30).map(item=>item.id);
+        if(!ids.length){results.textContent='Sem encomendas para os filtros atuais.';return;}
+        operation=operation.in('id',ids).range(0,29);
+      }
+      if(search && !pending) {
+        const matching=people.filter(item=>item.name.toLocaleLowerCase('pt-PT').includes(search.toLocaleLowerCase('pt-PT'))).map(item=>item.id);
+        operation=operation.or('number.ilike.%'+search+'%'+(matching.length?',supplier_id.in.('+matching.join(',')+')':''));
+      }
       const {data,error,count}=await operation;
       if(current!==request || !results.isConnected)return;
       if(error){results.textContent='Não foi possível carregar as encomendas.';throw error;}
+      if(!data.length && page>0){page=Math.max(0,Math.ceil(count/30)-1);return refresh();}
       results.replaceChildren();
-      const body=table(results,['Encomenda','Fornecedor','Data','Estado','Unidades','Ações'],data.map(item=>[
-        item.number,item.supplier_snapshot.name,item.order_date,states[item.status],
-        item.cms_purchase_order_items.reduce((sum,line)=>sum+line.quantity,0)+' / '+item.target
-      ]),'Não existem encomendas nestes filtros.');
+      let received=new Map();
+      if(data.length) {
+        const ids=data.map(item=>item.id);
+        const [vehicles,parts,checklist]=await Promise.all([
+          list(()=>db.from('cms_received_vehicles').select('order_id').in('order_id',ids).order('order_id')),
+          list(()=>db.from('cms_received_parts').select('order_id,quantity').in('order_id',ids).order('order_id')),
+          (await hasChecklist())?list(()=>db.from('cms_supplier_receipt_lines').select('order_id,accepted').in('order_id',ids).order('order_id')):[]
+        ]);
+        if(current!==request || !results.isConnected)return;
+        received=new Map(ids.map(id=>[id,0]));
+        for(const item of vehicles)received.set(item.order_id,(received.get(item.order_id)||0)+1);
+        for(const item of parts)received.set(item.order_id,(received.get(item.order_id)||0)+Number(item.quantity));
+        for(const item of checklist)received.set(item.order_id,(received.get(item.order_id)||0)+Number(item.accepted));
+      }
+      const body=table(results,['Encomenda','Fornecedor','Data','Estado','Receção','Ações'],data.map(item=>{
+        const total=[...(item.cms_purchase_order_items || []),...(item.cms_purchase_order_parts || [])]
+          .reduce((sum,line)=>sum+Number(line.quantity),0);
+        return [item.number,item.supplier_snapshot.name,item.order_date,states[item.status],
+          item.status==='draft'?total+' unidades · Rascunho':
+            item.status==='processing' && (received.get(item.id)||0)>0?
+              'Receção parcial · '+(received.get(item.id)||0)+' de '+total+' recebidas':
+              (received.get(item.id)||0)+' de '+total+' recebidas'];
+      }),showDeleted?'Não existem encomendas eliminadas nestes filtros.':'Não existem encomendas nestes filtros.');
       Array.from(body?.rows || []).forEach((line,index)=>{
+        const order=data[index];
+        const reference=element('a',order.number);reference.href='#encomenda-'+encodeURIComponent(order.id);
+        reference.onclick=event=>{event.preventDefault();void orderDetails(order.id);};
+        line.cells[0].replaceChildren(reference);
         const cell=element('td',null,line);
-        button('Abrir',cell,()=>orderDetails(data[index].id));
+        cell.classList.add('proc-order-row-actions');
+        button('Checklist de receção',cell,()=>orderDetails(order.id,true));
+        const menu=element('details',null,cell);menu.className='card-menu';
+        element('summary','Mais ações',menu);
+        orderRemovalAction(order,menu,refresh);
       });
       const pages=toolbar(results);
       if(page>0)button('« Anterior',pages,()=>{page--;return refresh();});
-      if(count>(page+1)*30)button('Seguinte »',pages,()=>{page++;return refresh();});
+      if((pendingCount ?? count)>(page+1)*30)button('Seguinte »',pages,()=>{page++;return refresh();});
     }
-    button('Aplicar filtros',controls,()=>{page=0;return refresh();});
+    let timer;
+    term.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>{page=0;void refresh();},250);});
+    for(const input of [state,supplier,from,until])input.addEventListener('change',()=>{page=0;void refresh();});
     await refresh();
   }
 
   async function orderEditor(saved=null,savedLines=[],duplicate=false,savedParts=[]) {
-    layout(saved&&!duplicate?'Editar '+saved.number:'Criar encomenda','Selecione o fornecedor e configure cada linha. Pode guardar o rascunho com preços por confirmar.');
-    const [people,records,variants]=await Promise.all([suppliers(),models(),colours()]);
+    const costOnly=Boolean(saved && saved.status!=='draft' && !duplicate);
+    layout(costOnly?'Custos de '+saved.number:saved&&!duplicate?'Editar '+saved.number:'Nova encomenda',
+      costOnly?'Corrija os custos sem alterar os artigos ou o stock.':'Selecione o fornecedor e configure cada linha. Pode guardar o rascunho com preços por confirmar.');
+    const [people,records,variants,storedProfile]=await Promise.all([suppliers(),models(),colours(),
+      saved?query(db.from('cms_purchase_order_cost_profiles').select().eq('order_id',saved.id).maybeSingle()):Promise.resolve(null)]);
     const available=people.filter(item=>item.private_data.active!==false || item.id===saved?.supplier_id);
     if(!available.length){button('Adicionar fornecedor',main,()=>navigate('suppliers',()=>supplierEditor()),true);return;}
     const source=saved?{supplier:saved.supplier_id,currency:saved.currency,lines:savedLines,parts:savedParts}:basket;
     const id=saved&&!duplicate?saved.id:crypto.randomUUID();
-    const form=panel(null);
-    const steps=element('nav',null,form);steps.className='order-steps';steps.setAttribute('aria-label','Etapas da encomenda');
+    const form=panel(null);form.classList.add('proc-single-page-order');
     const setup=element('section',null,form);
-    element('h2','Fornecedor e condições',setup);
+    element('h2','Fornecedor',setup);
     const details=element('div',null,setup);details.className='proc-form-grid';
     const supplier=field(details,'Fornecedor',source.supplier || available[0].id,'text',choices(available,supplierLabel));
     const supplierCurrency=()=>available.find(item=>item.id===supplier.value)?.private_data.currency || 'EUR';
-    const currency=currencyInput(field(details,'Moeda (código ISO)',source.currency || supplierCurrency()));
-    const target=numeric(details,'Meta de unidades',saved?.target ?? 0,0,'1');target.required=true;target.max=100000;
+    const currencyCodeOptions=[...new Set(['EUR','USD',...available.map(item=>item.private_data.currency),source.currency].filter(Boolean))];
+    const currency=field(details,'Moeda',source.currency || supplierCurrency(),'text',
+      Object.fromEntries(currencyCodeOptions.map(code=>[code,code])));
+    const target=numeric(details,'Meta de veículos',saved?.target ?? 0,0,'1');target.required=true;target.max=100000;
     const due=field(details,'Entrega prevista',duplicate?'':saved?.expected_date,'date');
-    const discount=numeric(details,'Desconto',saved?.discount ?? 0);
-    const shipping=numeric(details,'Transporte estimado',saved?.shipping);
-    const expenses=numeric(details,'Despesas adicionais',saved?.expenses ?? 0);
-    const rate=numeric(details,'EUR por unidade de moeda do fornecedor',saved?.eur_rate,0.00000001,'0.00000001');
-    const costFields=Object.fromEntries(Object.entries(costLabels).map(([key,label])=>[key,numeric(details,label+' (EUR)',saved?.[key] ?? 0)]));
-    const internalNotes=field(setup,'Notas internas',saved?.internal_notes,'textarea');internalNotes.maxLength=6000;
-    const instructions=field(setup,'Instruções para o fornecedor',saved?.instructions,'textarea');instructions.maxLength=6000;
+    if(costOnly)for(const input of [supplier,currency,target,due])input.disabled=true;
+    const costs=element('section',null,form);costs.className='proc-order-costs';
+    function costGroup(title) {
+      const group=element('section',null,costs);group.className='proc-cost-group';
+      element('h3',title,group);
+      const fields=element('div',null,group);fields.className='proc-form-grid';
+      return fields;
+    }
+    const billed=costGroup('Preço do fornecedor');
+    const supplierPreview=element('p','',billed.parentElement);supplierPreview.className='section-note';
+    const discountToggle=button('Adicionar desconto',billed.parentElement,()=>{
+      discountGroup.hidden=false;discountToggle.hidden=true;discount.focus();updateSummary();form.oninput?.();
+    });
+    const discountGroup=element('div',null,billed.parentElement);discountGroup.className='proc-form-grid';
+    const discount=numeric(discountGroup,'Desconto na proforma',storedProfile?.discount_mode==='already_in_prices'?
+      storedProfile.proforma_discount:saved?.discount ?? 0);
+    const discountMode=field(discountGroup,'Como está refletido o desconto',storedProfile?.discount_mode || 'deduct','text',{
+      deduct:'Subtrair ao subtotal',already_in_prices:'Já incluído nos preços unitários'});
+    discountGroup.hidden=!(Number(discount.value)>0);
+    discountToggle.hidden=!discountGroup.hidden;
+    const rate=numeric(billed,'Taxa de câmbio',saved?.currency==='EUR'?null:saved?.eur_rate,0.00000001,'0.00000001');
+    const transportFields=costGroup('Transporte');
+    const shippingMode=field(transportFields,'O transporte está incluído no preço do fornecedor?',
+      storedProfile?.shipping_mode || (saved?(Number(saved.shipping)>0?'separate':'included'):''),'text',{
+        '':'Selecione',included:'Incluído no preço',separate:'Pago à parte'});
+    shippingMode.required=true;
+    const shipping=numeric(transportFields,'Transporte total',saved?.shipping ?? '');
+    const shippingIncluded=element('p','Já incluído no valor do fornecedor. Custo adicional: 0.',transportFields.parentElement);
+    shippingIncluded.className='section-note';
+    const portugal=costGroup('Custos em Portugal');
+    const legalisation=numeric(portugal,'Legalização por viatura (€)',storedProfile?.legalisation_per_vehicle_eur ?? 0);
+    const extraRows=element('div',null,portugal.parentElement);extraRows.className='proc-extra-costs';
+    const extraCosts=(storedProfile?.other_costs || []).map(item=>({...item}));
+    const addExtra=button('Adicionar outro custo',portugal.parentElement,()=>{
+      extraCosts.push({description:'',amount_eur:0,unit:'order'});renderExtraCosts();form.oninput?.();
+    });addExtra.className='quiet';
+    const costDetails=element('details',null,portugal.parentElement);costDetails.className='proc-order-advanced';
+    element('summary','Detalhes de custos',costDetails);
+    const additional=element('div',null,costDetails);additional.className='proc-form-grid';
+    const expenses=numeric(additional,'Outras despesas faturadas pelo fornecedor',saved?.expenses ?? 0);
+    const containerCost=numeric(additional,'Contentor e descarga pagos à parte (€)',saved?.container_cost_eur ?? 0);
+    const vehicleCost=numeric(additional,'Outros encargos antigos por viatura (€)',saved?.per_vehicle_cost_eur ?? 0);
+    const costFields=Object.fromEntries(Object.entries(costLabels).map(([key,label])=>[key,numeric(additional,
+      label+(key==='recoverable_vat'?' — separado do custo final (€)':' — já incluído no custo total (€)'),saved?.[key] ?? 0)]));
+    const planning=element('details',null,form);planning.className='proc-order-advanced';
+    element('summary','Planeamento e instruções',planning);
+    const internalNotes=field(planning,'Notas internas',saved?.internal_notes,'textarea');internalNotes.maxLength=6000;
+    const instructions=field(planning,'Instruções para o fornecedor',saved?.instructions,'textarea');instructions.maxLength=6000;
+    const currencyCode=()=>trim(currency).toUpperCase();
+    let rateCurrency=currencyCode();
+    function updateCurrencyLabels() {
+      const code=currencyCode();
+      const valid=/^[A-Z]{3}$/.test(code);
+      const denomination=valid?' ('+code+')':'';
+      discount.parentElement.firstChild.textContent='Desconto na proforma'+denomination;
+      shipping.parentElement.firstChild.textContent='Transporte total'+denomination;
+      expenses.parentElement.firstChild.textContent='Outras despesas faturadas pelo fornecedor'+denomination;
+      rate.parentElement.firstChild.textContent='Taxa de câmbio · 1 '+code+' = ___ EUR';
+      if(valid && rateCurrency!==code){rate.value='';rateCurrency=code;}
+      rate.disabled=!valid || code==='EUR';
+      rate.parentElement.hidden=rate.disabled;
+    }
+    function updateShipping() {
+      const included=shippingMode.value==='included';
+      shipping.parentElement.hidden=shippingMode.value!=='separate';
+      shippingIncluded.hidden=!included;
+      updateSummary();
+    }
+    function renderExtraCosts() {
+      extraRows.replaceChildren();
+      for(const [index,cost] of extraCosts.entries()) {
+        const row=element('div',null,extraRows);row.className='proc-extra-cost-row';
+        const description=field(row,'Descrição',cost.description);description.required=true;description.maxLength=150;
+        const amount=numeric(row,'Valor (€)',cost.amount_eur);amount.required=true;
+        const unit=field(row,'Unidade',cost.unit,'text',{order:'Total da encomenda',vehicle:'Por viatura'});
+        description.oninput=()=>{cost.description=description.value;updateSummary();};
+        amount.oninput=()=>{cost.amount_eur=number(amount);updateSummary();};
+        unit.onchange=()=>{cost.unit=unit.value;updateSummary();};
+        button('Remover custo',row,()=>{extraCosts.splice(index,1);renderExtraCosts();updateSummary();form.oninput?.();});
+      }
+    }
+    updateCurrencyLabels();
     const work=element('div',null,form);work.className='proc-order-layout';
     const workspace=element('section',null,work);
     const lineControls=toolbar(workspace);
-    element('h2','Configurações e quantidades',workspace);
+    element('h2','Modelos e variantes',workspace);
     const lineGrid=element('div',null,workspace);
     const partGrid=element('div',null,workspace);
-    const review=element('section',null,form);
-    const summary=section('Resumo da encomenda',work);summary.classList.add('proc-summary');summary.setAttribute('aria-live','polite');
+    const review=element('section',null,form);review.className='proc-line-table';
+    form.insertBefore(review,work);
+    if(costOnly){work.hidden=true;review.hidden=true;}
+    const summary=section('Resumo de custos',form);summary.classList.add('proc-summary');summary.setAttribute('aria-live','polite');
     const summaryData=element('dl',null,summary);
     const lines=(source.lines || []).map(line=>({...line,configuration:{equipment:[],...line.configuration}}));
     const parts=(source.parts || []).map(part=>({...part}));
@@ -854,7 +1116,7 @@ export function createProcurement(ui) {
     const activeModels=()=>records.filter(model=>model.supplier_id===supplier.value && model.active);
     const allowedOptions=modelId=>options.flatMap(option=>{
       const override=overrides.find(item=>item.option_id===option.id && item.model_id===modelId);
-      return option.active && (override?.enabled ?? option.all_models)?
+      return option.active && optionCompatibility(option,override)?
         [{...option,surcharge:override?.surcharge ?? option.surcharge,is_default:override?.is_default ?? option.is_default}]:[];
     });
     const conflicts=(selected,id)=>rules.some(rule=>
@@ -873,57 +1135,72 @@ export function createProcurement(ui) {
     }
     const usesSharedColour=line=>allowedOptions(line.model_id).some(option=>
       groups.some(group=>group.id===option.group_id && group.slot==='exterior') && line.configuration.supplier_options?.includes(option.id));
-    if(!saved)for(const line of lines)if(line.model_id && !line.configuration.supplier_options) {
-      line.configuration.supplier_options=defaultSelection(line.model_id);
-      if(line.colour_id && usesSharedColour(line))line.configuration.supplier_options=line.configuration.supplier_options.filter(id=>
-        !options.some(option=>option.id===id && groups.some(group=>group.id===option.group_id && group.slot==='exterior')));
+    if(!saved)for(const line of lines)if(line.model_id && (line.catalogueColour || !line.configuration.supplier_options)) {
+      const selected=line.configuration.supplier_options || [];
+      const presetGroups=new Set(options.filter(option=>selected.includes(option.id)).map(option=>option.group_id));
+      const defaults=defaultSelection(line.model_id).filter(id=>{
+        const group=groups.find(item=>item.id===options.find(option=>option.id===id)?.group_id);
+        return !presetGroups.has(group?.id) && !conflicts(selected,id) &&
+          (group?.slot!=='exterior' || (!line.colour_id && !usesSharedColour(line)));
+      });
+      line.configuration.supplier_options=[...selected,...defaults];
     }
     function previewLine(line) {
       const model=records.find(item=>item.id===line.model_id);
       const picked=line.configuration.supplier_options || [];
       const surcharge=allowedOptions(model?.id).filter(option=>picked.includes(option.id)).reduce((sum,option)=>sum+Number(option.surcharge),0);
       return {...line,snapshot:{retail_price:model?.retail_price},
-        unit_price:picked.length?(model?.price==null?null:Number(model.price)+surcharge):line.unit_price};
+        unit_price:costOnly?line.unit_price:picked.length && model?.price!=null?Number(model.price)+surcharge:line.unit_price};
     }
     const activeColours=id=>variants.filter(colour=>colour.model_id===id && colour.active)
       .sort((a,b)=>a.reference.localeCompare(b.reference,'pt-PT',{numeric:true}));
-    const getOrder=()=>({supplier_id:supplier.value,currency:trim(currency).toUpperCase(),target:number(target),
-      expected_date:due.value || null,discount:number(discount),shipping:number(shipping),expenses:number(expenses),instructions:trim(instructions),
-      internal_notes:trim(internalNotes),eur_rate:number(rate),parts:parts.map(({part_id,quantity})=>({part_id,quantity})),
+    const getOrder=()=>({supplier_id:supplier.value,currency:currencyCode(),target:number(target),
+      expected_date:due.value || null,discount:discountGroup.hidden || discountMode.value==='already_in_prices'?0:number(discount),
+      shipping:shippingMode.value==='separate'?number(shipping):0,expenses:number(expenses),instructions:trim(instructions),
+      internal_notes:trim(internalNotes),eur_rate:currencyCode()==='EUR'?1:number(rate),
+      container_cost_eur:number(containerCost) ?? 0,per_vehicle_cost_eur:number(vehicleCost) ?? 0,
+      cost_profile:{shipping_mode:shippingMode.value,discount_mode:discountGroup.hidden?'deduct':discountMode.value,
+        proforma_discount:discountGroup.hidden?0:number(discount) ?? 0,
+        legalisation_per_vehicle_eur:number(legalisation) ?? 0,other_costs:extraCosts.map(item=>({...item}))},
+      parts:parts.map(({part_id,quantity})=>({part_id,quantity})),
       ...Object.fromEntries(Object.entries(costFields).map(([key,input])=>[key,number(input) ?? 0]))});
     function updateSummary() {
       const formValues=getOrder();
-      const priced=lines.filter(line=>line.model_id &&
+      const priced=costOnly?lines.filter(line=>Number(line.quantity)>0):lines.filter(line=>line.model_id &&
         (line.colour_id || usesSharedColour(line) || activeColours(line.model_id).length===0)).map(previewLine);
       const totals=orderTotals(priced,formValues,parts);
       const analysis=landedCosts(priced,formValues,parts);
       const denom=/^[A-Z]{3}$/.test(formValues.currency)?formValues.currency:'EUR';
+      const rateValue=formValues.currency==='EUR'?1:Number(formValues.eur_rate);
+      const shippingValue=Number(formValues.shipping || 0);
+      const supplierValue=totals.supplierTotal;
+      const supplierEUR=supplierValue!=null && rateValue>0?supplierValue*rateValue:null;
+      const pendingLabel=rateValue<=0 && formValues.currency!=='EUR'?'Conversão por preencher':
+        totals.absent?'Preços por confirmar':'Por confirmar';
+      const otherPortugal=analysis.otherTotal+Number(formValues.container_cost_eur || 0)+
+        Number(formValues.per_vehicle_cost_eur || 0)*totals.units+
+        ['insurance','duties','taxes','homologation_cost'].reduce((sum,key)=>sum+Number(formValues[key] || 0),0);
+      supplierPreview.textContent='Subtotal das linhas: '+money(totals.subtotal,denom)+
+        (discountGroup.hidden?'':` · Desconto na proforma: ${money(number(discount),denom)}`);
       summaryData.replaceChildren();
-      for(const [label,value] of [['Meta',target.value || '0'],['Selecionadas',totals.units],['Em falta',Math.max(0,totals.remaining)],
-        ['Modelos',totals.models],['Linhas com unidades',totals.configurations],['Subtotal com preço',money(totals.subtotal,denom)],
-        ['Desconto',money(formValues.discount || 0,denom)],['Transporte',money(formValues.shipping,denom)],['Despesas',money(formValues.expenses || 0,denom)],
-        ['Total fornecedor',money(totals.total,denom)],['Custo em armazém',money(analysis.landed,'EUR')],
-        ['Custo médio por veículo',money(analysis.perVehicle,'EUR')],['Venda recomendada',money(analysis.sales,'EUR')],
-        ['Lucro bruto estimado',money(analysis.profit,'EUR')],['Margem bruta',analysis.margin==null?'Por confirmar':
-          new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1}).format(analysis.margin)]]) {
+      for(const [label,value] of [['Fornecedor',supplierValue==null?'Por confirmar':money(supplierValue,denom)],
+        ['Fornecedor em EUR',supplierEUR==null?pendingLabel:money(supplierEUR,'EUR')],
+        ['Transporte',shippingMode.value==='included'?'Incluído':formValues.shipping==null?'Por preencher':money(shippingValue,denom)],
+        ['Legalização',money(analysis.legalisation,'EUR')],
+        ['Outros custos em Portugal',money(otherPortugal,'EUR')],
+        ['Custo total da encomenda',analysis.landed==null?pendingLabel:money(analysis.landed,'EUR')],
+        ...(!parts.length && totals.units?[['Média por viatura',money(analysis.perVehicle,'EUR')]]:[])]) {
         element('dt',label,summaryData);element('dd',value,summaryData);
       }
-      if(totals.remaining!==0)element('p',totals.remaining>0?'Faltam '+totals.remaining+' unidades para a meta.':
-        'A encomenda excede a meta em '+Math.abs(totals.remaining)+' unidades.',summaryData);
       if(totals.absent)element('p',totals.absent+' linhas com unidades têm preço por confirmar.',summaryData);
-      const quantities=new Map();
-      for(const line of lines)quantities.set(line.model_id,(quantities.get(line.model_id)||0)+Number(line.quantity));
-      for(const item of activeModels()) {
-        const units=quantities.get(item.id);
-        if(units && item.minimum_quantity && units<item.minimum_quantity)element('p',item.name+' · mínimo indicado: '+item.minimum_quantity,summaryData);
-      }
+      if(Number(formValues.recoverable_vat)>0)element('p','IVA recuperável separado: '+money(formValues.recoverable_vat,'EUR'),summaryData);
     }
     function listen(input,callback) {
       input.oninput=()=>{
         callback();updateSummary();
       };
     }
-    const add=button('+ Adicionar veículo',lineControls,()=>{
+    const add=button('Adicionar artigo',lineControls,()=>{
       const eligible=activeModels();
       const model=eligible.length===1?eligible[0]:null;
       const line=newLine(model);
@@ -949,7 +1226,7 @@ export function createProcurement(ui) {
         const current=parts.find(part=>part.part_id===item.id);
         if(current)current.quantity++;
         else parts.push({part_id:item.id,quantity:1,unit_price:item.price,snapshot:item});
-        form.oninput?.();renderParts();updateSummary();
+        form.oninput?.();renderParts();updateSummary();renderReview();
       }).disabled=!selectable.length;
       for(const part of parts) {
         const controls=toolbar(sectionNode);
@@ -959,9 +1236,9 @@ export function createProcurement(ui) {
         element('strong',(part.snapshot?.reference || '')+' · '+(part.snapshot?.name || 'Peça'),controls);
         if(!current)empty('Peça indisponível neste fornecedor.',controls);
         const quantity=numeric(controls,'Quantidade',part.quantity,1,'1');quantity.required=true;quantity.max=100000;
-        listen(quantity,()=>{part.quantity=number(quantity);});
+        listen(quantity,()=>{part.quantity=number(quantity);renderReview();});
         button('Remover',controls,()=>{
-          parts.splice(parts.indexOf(part),1);form.oninput?.();renderParts();updateSummary();
+          parts.splice(parts.indexOf(part),1);form.oninput?.();renderParts();updateSummary();renderReview();
         });
       }
     }
@@ -981,7 +1258,7 @@ export function createProcurement(ui) {
         if(colour?.name)element('small',nameStatuses[colour.name_status]+': '+colour.name,preview);
         const fields=element('div',null,body);fields.className='proc-form-grid proc-vehicle-picks';
         const categories=[...new Set(eligible.map(item=>item.category))].sort((a,b)=>a.localeCompare(b,'pt-PT'));
-        const category=field(fields,'Categoria',line.category || model?.category || '','text',optionList(categories,'Todas as categorias'));
+        const category=field(fields,'Categoria',line.category || '','text',optionList(categories,'Todas as categorias'));
         category.onchange=()=>{
           line.category=category.value;
           if(model && line.category && model.category!==line.category)Object.assign(line,newLine(null),{quantity:line.quantity});
@@ -1011,11 +1288,12 @@ export function createProcurement(ui) {
           const next=item?'[data-colour-pick]:enabled, [data-unit-pick]:enabled':'[data-model-pick]';
           lineGrid.children[index]?.querySelector(next)?.focus();
         };
+        const hasSharedColour=allowedOptions(model?.id).some(option=>groups.some(group=>group.id===option.group_id && group.slot==='exterior'));
         const colourField=field(fields,'N.º da cor',line.colour_id,'text',choices(variants,
-          item=>item.reference+(item.name?' · '+item.name:''),!model?'Escolha o modelo':variants.length?'Selecione o número':'Sem cores numeradas'));
+          item=>item.reference+(item.name?' · '+item.name:''),!model?'Escolha o modelo':variants.length?'Selecione o número':
+            hasSharedColour?'Selecione em Cor exterior':'Sem cores numeradas'));
         colourField.dataset.colourPick='';
         colourField.disabled=!variants.length || usesSharedColour(line);
-        const hasSharedColour=allowedOptions(model?.id).some(option=>groups.some(group=>group.id===option.group_id && group.slot==='exterior'));
         colourField.required=variants.length>0 && !hasSharedColour;
         colourField.onchange=()=>{
           line.colour_id=colourField.value || null;renderLines();
@@ -1045,14 +1323,14 @@ export function createProcurement(ui) {
         listen(custom,()=>{line.configuration.custom_colour=trim(custom);});
         const priced=previewLine(line);
         const price=numeric(extras,'Preço por unidade',priced.unit_price);
-        price.readOnly=Boolean(line.configuration.supplier_options?.length);
+        price.readOnly=model?.price!=null && Boolean(line.configuration.supplier_options?.length);
         const lineTotal=element('p',null,extras);
         function priceLabel() {
           const denomination=/^[A-Z]{3}$/.test(trim(currency).toUpperCase())?trim(currency).toUpperCase():'EUR';
           const unit=previewLine(line).unit_price;
           lineTotal.textContent='Total da linha: '+money(unit==null?null:unit*line.quantity,denomination);
         }
-        listen(quantity,()=>{line.quantity=number(quantity) ?? 0;priceLabel();});
+        listen(quantity,()=>{line.quantity=number(quantity) ?? 0;priceLabel();renderReview();});
         listen(price,()=>{line.unit_price=number(price);priceLabel();});priceLabel();
         function customFinish(key,parent) {
           const input=field(parent,labels[key]+' personalizado (a confirmar)',line.configuration[key+'_custom']);input.maxLength=150;
@@ -1109,6 +1387,7 @@ export function createProcurement(ui) {
           const config=element('div',null,card);config.className='proc-form-grid';
           for(const group of groups) {
             const items=eligibleOptions.filter(item=>item.group_id===group.id);
+            if(group.slot==='exterior')items.sort((a,b)=>a.reference.localeCompare(b.reference,'pt-PT',{numeric:true}));
             if(!items.length)continue;
             const label=item=>item.reference+' · '+item.name+(item.surcharge?' · +'+money(item.surcharge,model.currency):'');
             const groupSelection=selected.filter(id=>!items.some(item=>item.id===id));
@@ -1172,7 +1451,7 @@ export function createProcurement(ui) {
         }
         if(model?.options.examples?.length) {
           const previews=element('details',null,card);
-          element('summary','Ver exemplos de configuração do fornecedor',previews);
+          element('summary','Ver exemplos de configuração e acabamentos',previews);
           previews.addEventListener('toggle',()=>{
             if(!previews.open || previews.querySelector('.stock-grid'))return;
             const grid=element('div',null,previews);grid.className='stock-grid';
@@ -1186,19 +1465,23 @@ export function createProcurement(ui) {
         button('Duplicar linha',commands,()=>{lines.splice(index+1,0,structuredClone(line));form.oninput?.();renderLines();});
         button('Remover linha',commands,()=>{lines.splice(index,1);form.oninput?.();renderLines();});
       }
-      updateSummary();
+      updateSummary();renderReview();
     }
     supplier.onchange=async()=>{
       currency.value=supplierCurrency();
+      updateCurrencyLabels();updateSummary();
       try {if(await loadLibraryForSupplier()){renderLines();renderParts();updateSummary();}}
       catch(error){done(error.message,'error');}
     };
+    currency.oninput=()=>{updateCurrencyLabels();updateSummary();};
     currency.onchange=renderLines;
-    for(const input of [target,discount,shipping,expenses,rate,...Object.values(costFields)])input.oninput=updateSummary;
-    let activeStep=0;
+    shippingMode.onchange=updateShipping;
+    discountMode.onchange=updateSummary;
+    for(const input of [target,discount,shipping,expenses,rate,legalisation,containerCost,vehicleCost,...Object.values(costFields)])
+      input.oninput=updateSummary;
     function renderReview() {
       review.replaceChildren();
-      element('h2','Rever configurações e quantidades',review);
+      element('h2','Artigos da encomenda',review);
       if(!lines.length)empty('Sem veículos nesta encomenda.',review);
       else {
         const table=makeTable(['Modelo','Ref. exterior','Cor exterior','Interior','Jantes','Tejadilho','Extras','Quantidade','Custo unitário','Subtotal','Notas'],review);
@@ -1233,46 +1516,34 @@ export function createProcurement(ui) {
         part.snapshot?.name || part.part_id,part.quantity,money(part.unit_price,getOrder().currency || 'EUR')
       ]));
     }
-    const pages=[setup,workspace,review];
-    const controls=['Fornecedor','Veículos e peças','Rever'].map((label,index)=>button((index+1)+'. '+label,steps,()=>showStep(index)));
-    function showStep(index,focus=true) {
-      activeStep=index;
-      if(index===1) {renderLines();renderParts();}
-      if(index===2) renderReview();
-      for(const [position,page] of pages.entries()) {
-        page.hidden=position!==index;
-        if(position===index)controls[position].setAttribute('aria-current','step');
-        else controls[position].removeAttribute('aria-current');
-      }
-      summary.hidden=index===0;
-      if(index===2) review.after(summary);
-      else work.append(summary);
-      next.hidden=index===2;
-      previous.hidden=index===0;
-      if(focus)controls[index].focus();
-    }
-    const footer=toolbar(form);
-    const previous=button('Anterior',footer,()=>showStep(activeStep-1));
-    const next=button('Continuar',footer,()=>showStep(activeStep+1),true);
-    form.addEventListener('invalid',event=>{
-      const step=pages.findIndex(page=>page.contains(event.target));
-      if(step>=0 && step!==activeStep) {
-        // Keep the invalid input mounted so the browser can focus it and explain the error.
-        activeStep=step;
-        for(const [index,page] of pages.entries()) {
-          page.hidden=index!==step;
-          if(index===step)controls[index].setAttribute('aria-current','step');
-          else controls[index].removeAttribute('aria-current');
-        }
-        summary.hidden=step===0;
-        next.hidden=step===2;previous.hidden=step===0;
-      }
-    },true);
-    renderParts();renderLines();showStep(0,false);
-    submitButton(form,'Guardar rascunho',async()=>{
+    const footer=toolbar(form);footer.classList.add('proc-order-footer');
+    footer.prepend(summary);
+    renderExtraCosts();
+    if(costOnly)updateSummary();else {renderParts();renderLines();renderReview();}
+    updateShipping();
+    let problem;
+    const showProblem=(message,input)=>{
+      problem?.remove();
+      problem=element('p',message,input?.parentElement || (costOnly?costs:lineGrid));
+      problem.className='form-error';problem.setAttribute('role','alert');
+      if(input){input.setAttribute('aria-invalid','true');input.focus();}
+      else (costOnly?costs:lineGrid).scrollIntoView({block:'center'});
+    };
+    form.addEventListener('input',()=>{problem?.remove();problem=null;form.querySelector('[aria-invalid="true"]')?.removeAttribute('aria-invalid');});
+    submitButton(form,costOnly?'Guardar custos':'Guardar encomenda',async()=>{
       const order=getOrder();
+      if(costOnly) {
+        try {await rpc('cms_update_purchase_order_costs',{p_id:id,p_version:saved.version,p_values:order});}
+        catch(error){showProblem(error.message || 'Não foi possível guardar os custos.',
+          /câmbio/i.test(error.message)?rate:/desconto/i.test(error.message)?discount:
+            /transporte/i.test(error.message)?shipping:null);return;}
+        done('Custos da encomenda atualizados. O stock não foi alterado.');await orderDetails(id);return;
+      }
       const modelIds=new Set(activeModels().filter(item=>item.currency===order.currency).map(item=>item.id));
-      if(lines.some(line=>!modelIds.has(line.model_id)))throw Error('Existem linhas de outro fornecedor, moeda ou com um modelo inativo. Reveja essas linhas.');
+      if(lines.some(line=>!modelIds.has(line.model_id))){
+        showProblem('Selecione um modelo ativo deste fornecedor e desta moeda em cada linha.',lineGrid.querySelector('[data-model-pick]'));
+        return;
+      }
       const grouped=new Map();
       for(const {model_id,colour_id,quantity,unit_price,configuration,instructions,notes} of lines) {
         const canonical=Object.fromEntries(Object.entries(configuration).sort(([a],[b])=>a.localeCompare(b))
@@ -1282,27 +1553,482 @@ export function createProcurement(ui) {
         if(found)found.quantity+=Number(quantity);
         else grouped.set(key,{model_id,colour_id,quantity:Number(quantity),unit_price,configuration:canonical,instructions,notes});
       }
-      await rpc('cms_save_purchase_order',{p_id:id,p_version:duplicate?null:saved?.version ?? null,p_order:order,
-        p_lines:[...grouped.values()]});
-      basket={};done('Rascunho guardado.');activeSection='orders';await orderDetails(id);
+      try {
+        await rpc('cms_save_purchase_order',{p_id:id,p_version:duplicate?null:saved?.version ?? null,p_order:order,
+          p_lines:[...grouped.values()]});
+      } catch(error) {
+        const message=error.message || 'Não foi possível guardar a encomenda.';
+        const input=/fornecedor/i.test(message)?supplier:/moeda|câmbio/i.test(message)?currency:
+          /meta/i.test(message)?target:/modelo|configura|cor|opç/i.test(message)?lineGrid.querySelector('[data-model-pick]'):null;
+        showProblem(message,input);return;
+      }
+      basket={};done('Encomenda guardada como rascunho.');activeSection='orders';await orderDetails(id);
     },footer);
   }
 
-  async function orderDetails(id) {
-    layout('Encomenda a fornecedor');
-    const [order,lines,parts,history,files,shared]=await Promise.all([
+  const orderReceipts=id=>Promise.all([
+    list(()=>db.from('cms_received_vehicles').select('serial,position,storage_location,received_configuration').eq('order_id',id).order('position').order('serial')),
+    list(()=>db.from('cms_received_parts').select('receipt_id,ordered_part_id,quantity,snapshot').eq('order_id',id).order('receipt_id'))
+  ]);
+
+  async function processingReceipt(order,lines,parts,container,loading,eligible) {
+    const [acceptedLines,[vehicles,oldParts],receipts,staff,supplierModels,supplierColours,allocations,
+      supplierOptions,optionGroups,optionLinks]=await Promise.all([
+      list(()=>db.from('cms_supplier_receipt_lines').select().eq('order_id',order.id).order('receipt_id')),
+      orderReceipts(order.id),
+      list(()=>db.from('cms_purchase_order_receipts').select('id,received_at,received_by,entry').eq('order_id',order.id).order('received_at',{ascending:false})),
+      list(()=>db.from('cms_users').select('user_id,display_name').order('user_id')),
+      models(order.supplier_id),colours(),
+      list(()=>db.from('cms_supplier_receipt_allocations').select().eq('order_id',order.id).order('receipt_id')),
+      rowsFrom('cms_supplier_options','supplier_id',order.supplier_id),
+      rowsFrom('cms_supplier_option_groups','supplier_id',order.supplier_id),optionModels(order.supplier_id)
+    ]);
+    if(!container.isConnected)return;
+    loading.remove();
+    element('h3','Conferência da entrega',container);
+    const descriptions={missing:'Em falta',damaged:'Danificado',wrong_variant:'Variante errada'};
+    const exteriorGroups=new Set(optionGroups.filter(value=>value.slot==='exterior').map(value=>value.id));
+    const exteriorOptions=supplierOptions.filter(value=>exteriorGroups.has(value.group_id));
+    const rows=[];
+    for(const line of lines.filter(item=>item.quantity>0)) {
+      const received=acceptedLines.filter(item=>item.kind==='vehicle'&&item.position===line.position)
+        .reduce((sum,item)=>sum+item.accepted,0)+vehicles.filter(item=>item.position===line.position).length;
+      rows.push({kind:'vehicle',position:line.position,ordered:line.quantity,received,source:line,
+        label:[line.snapshot.model,line.snapshot.colour_name || line.snapshot.colour_reference ||
+          line.snapshot.supplier_options?.find(option=>option.slot==='exterior')?.name].filter(Boolean).join(' · '),
+        specifications:receiptSpecifications(line)});
+    }
+    for(const part of parts.filter(item=>item.quantity>0)) {
+      const received=acceptedLines.filter(item=>item.kind==='part'&&item.part_id===part.part_id)
+        .reduce((sum,item)=>sum+item.accepted,0)+oldParts.filter(item=>item.ordered_part_id===part.part_id)
+          .reduce((sum,item)=>sum+item.quantity,0);
+      rows.push({kind:'part',part_id:part.part_id,ordered:part.quantity,received,
+        label:[part.snapshot.reference,part.snapshot.name].filter(Boolean).join(' · '),
+        specifications:[['Peça',part.snapshot.name],['Referência',part.snapshot.reference]].filter(([,value])=>value)});
+    }
+    if(!rows.length) {
+      empty('Esta encomenda ainda não tem artigos para conferir. Edite o rascunho e adicione os artigos.',container);
+      return;
+    }
+    const pending=rows.reduce((sum,item)=>sum+item.ordered-item.received,0);
+    const progress=element('p',order.status==='draft'?
+      'Finalize a encomenda para confirmar a receção e atualizar o stock.':
+      pending?`${rows.reduce((sum,item)=>sum+item.received,0)} de ${rows.reduce((sum,item)=>sum+item.ordered,0)} unidades recebidas`:
+      'Todas as unidades recebidas.',container);
+    progress.className='section-note';
+    const showSpecifications=(parent,item,editable)=>{
+      const specs=element('fieldset',null,parent);specs.className='proc-receipt-specs';
+      element('legend','Características encomendadas',specs);
+      return item.specifications.map(([name,value])=>{
+        const label=name+': '+value;
+        element('span',label,specs);
+      });
+    };
+    if(eligible && pending) {
+      const checklist=element('div',null,container);checklist.className='proc-receipt-checklist';
+      const attempts=new Map();
+      let busy=false;
+      const saveOne=async(item,{allocation=null,discrepancy='',note=''}={})=>{
+        if(busy)return;
+        const entries=rows.map(row=>{
+          const selected=row===item;
+          return {kind:row.kind,...(row.kind==='vehicle'?{position:row.position}:{part_id:row.part_id}),
+            accepted:selected && !discrepancy?1:0,discrepancy:selected?discrepancy:'',
+            discrepancy_quantity:selected && discrepancy?1:0,note:selected?note:'',
+            ...(row.kind==='vehicle'?{allocations:selected && allocation?[allocation]:[]}:{})};
+        });
+        const payload=JSON.stringify(entries);
+        let receiptId=attempts.get(payload);
+        if(!receiptId){receiptId=crypto.randomUUID();attempts.set(payload,receiptId);}
+        busy=true;
+        try {
+          await rpc('cms_confirm_supplier_receipt',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entries:entries});
+          done(discrepancy?'Diferença registada. A unidade continua por receber.':
+            item.kind==='vehicle'?'Unidade adicionada ao stock e disponível no catálogo público.':
+              'Unidade adicionada ao stock.');
+          await orderDetails(order.id,true);
+        } finally {busy=false;}
+      };
+      for(const item of rows) {
+        const remaining=item.ordered-item.received;
+        const card=element('section',null,checklist);card.className='proc-receipt-checklist-line';
+        const head=element('div',null,card);head.className='proc-receipt-card-head';
+        element('strong',item.kind==='vehicle'?`Linha ${item.position} · ${item.label}`:item.label,head);
+        element('span',remaining?`${remaining} por conferir`:'Recebida',head).className='proc-receipt-state';
+        showSpecifications(card,item,false);
+        if(!remaining)continue;
+        const actions=element('div',null,card);actions.className='proc-receipt-actions';
+        button('Correto',actions,()=>saveOne(item,{allocation:item.kind==='vehicle'?
+          {quantity:1,model_id:item.source.model_id,colour_id:item.source.colour_id,
+            configuration:item.source.configuration}:null}),true);
+        const correction=element('div',null,card);correction.className='proc-receipt-editor';correction.hidden=true;
+        button('Errado',actions,()=>{correction.hidden=!correction.hidden;});
+        if(item.kind==='vehicle') {
+          element('p','Confirme os dados da unidade que chegou. As outras unidades desta linha não são alteradas.',correction);
+          const controls=element('div',null,correction);controls.className='proc-form-grid';
+          const orderedOptions=item.source.configuration?.supplier_options || [];
+          const orderedExterior=orderedOptions.find(id=>exteriorOptions.some(option=>option.id===id));
+          const originalColour=item.source.colour_id?'colour:'+item.source.colour_id:
+            orderedExterior?'option:'+orderedExterior:'';
+          const colour=field(controls,'Cor exterior recebida','','text',{'':'Selecione a cor'});
+          const availableColours=supplierColours.filter(value=>value.model_id===item.source.model_id &&
+            (value.active!==false || value.id===item.source.colour_id));
+          const shared=exteriorOptions.filter(value=>(value.active!==false || value.id===orderedExterior) &&
+            (value.all_models || value.id===orderedExterior || optionLinks.some(link=>
+              link.model_id===item.source.model_id && link.option_id===value.id && link.enabled!==false)));
+          for(const value of availableColours)element('option',`${value.reference} · ${value.name || 'Cor do modelo'}`,colour).value='colour:'+value.id;
+          for(const value of shared)element('option',`${value.reference} · ${value.name}`,colour).value='option:'+value.id;
+          colour.value=originalColour;
+          element('small',`Encomendado: ${item.specifications.find(([label])=>label==='Cor exterior')?.[1] || 'Não indicado'}`,colour.parentElement);
+          const orderedSlot=slot=>item.source.snapshot.supplier_options?.find(option=>option.slot===slot)?.name;
+          const originalInterior=item.source.configuration?.interior || orderedSlot('interior') || '';
+          const originalWheels=item.source.configuration?.wheels || orderedSlot('wheels') || '';
+          const interior=field(controls,'Cor do interior recebida',originalInterior);
+          const wheels=field(controls,'Jantes recebidas',originalWheels);
+          for(const [input,original] of [[interior,originalInterior],[wheels,originalWheels]])
+            element('small',`Encomendado: ${original || 'Não indicado'}`,input.parentElement);
+          const error=element('p','',correction);error.className='form-error';error.setAttribute('role','alert');
+          button('Sim, confirmar correção e adicionar ao stock',correction,async()=>{
+            const actualInterior=interior.value.trim(),actualWheels=wheels.value.trim();
+            const changedColour=colour.value!==originalColour;
+            const changedInterior=actualInterior!==originalInterior;
+            const changedWheels=actualWheels!==originalWheels;
+            if(!changedColour&&!changedInterior&&!changedWheels) {
+              error.textContent='Não há diferenças. Use «Correto» para esta unidade.';return;
+            }
+            if(!colour.value && (availableColours.length || shared.length)) {
+              error.textContent='Selecione a cor exterior recebida.';colour.focus();return;
+            }
+            error.textContent='';
+            const configuration=structuredClone(item.source.configuration || {});
+            const removeSlot=slot=>{
+              configuration.supplier_options=(configuration.supplier_options || []).filter(id=>
+                !supplierOptions.some(option=>option.id===id && optionGroups.some(group=>
+                  group.id===option.group_id && group.slot===slot)));
+            };
+            if(changedColour) {
+              removeSlot('exterior');
+              if(colour.value.startsWith('option:'))configuration.supplier_options.push(colour.value.slice(7));
+            }
+            if(changedInterior){removeSlot('interior');configuration.interior=actualInterior;}
+            if(changedWheels){removeSlot('wheels');configuration.wheels=actualWheels;}
+            await saveOne(item,{allocation:{quantity:1,model_id:item.source.model_id,
+              colour_id:colour.value.startsWith('colour:')?colour.value.slice(7):null,configuration}});
+          },true);
+        } else element('p','Esta peça fica pendente se não corresponder ao artigo encomendado.',correction);
+        const pendingProblem=element('details',null,correction);
+        element('summary','Não é possível aceitar esta unidade',pendingProblem);
+        const reason=field(pendingProblem,'Motivo','','text',{'':'Selecione',...descriptions});
+        const note=field(pendingProblem,'Nota','','textarea');note.maxLength=1000;
+        button('Registar diferença e deixar pendente',pendingProblem,async()=>{
+          if(!reason.value){reason.setCustomValidity('Indique o motivo.');reason.reportValidity();reason.setCustomValidity('');return;}
+          if(reason.value!=='missing'&&!note.value.trim()){note.setCustomValidity('Descreva a diferença.');note.reportValidity();note.setCustomValidity('');return;}
+          await saveOne(item,{discrepancy:reason.value,note:note.value.trim()});
+        });
+      }
+    } else if(order.status==='draft') {
+      const preview=element('div',null,container);preview.className='proc-receipt-checklist';
+      for(const item of rows) {
+        const line=element('div',null,preview);line.className='proc-receipt-checklist-line';
+        element('strong',item.kind==='vehicle'?`Linha ${item.position} · ${item.label}`:item.label,line);
+        element('p',`Quantidade encomendada: ${item.ordered}`,line);
+        showSpecifications(line,item,false);
+      }
+    }
+    if(receipts.length) {
+      const history=element('details',null,container);element('summary','Histórico de receções',history);
+      for(const receipt of receipts) {
+        const items=acceptedLines.filter(item=>item.receipt_id===receipt.id);
+        if(!items.length)continue;
+        const receiver=staff.find(item=>item.user_id===receipt.received_by)?.display_name || 'Colaborador';
+        element('p',`${lisbonDateTime.format(new Date(receipt.received_at))} · ${receiver} · ${items.reduce((sum,item)=>sum+item.accepted,0)} unidades aceites`,history);
+        for(const entry of receipt.entry.lines || []) {
+          if(!entry.checks?.length)continue;
+          const item=rows.find(row=>row.kind===entry.kind && (entry.kind==='vehicle'?
+            row.position===entry.position:row.part_id===entry.part_id));
+          element('p',`${item?.label || 'Artigo'} · ${entry.accepted} · ${entry.checks.join(' · ')}`,history);
+        }
+        for(const allocation of allocations.filter(value=>value.receipt_id===receipt.id)) {
+          const ordered=rows.find(value=>value.kind==='vehicle'&&value.position===allocation.position);
+          const colourName=(id,configuration)=>supplierColours.find(value=>value.id===id)?.name ||
+            exteriorOptions.find(value=>(configuration?.supplier_options || []).includes(value.id))?.name || 'Não indicada';
+          const differences=[];
+          if(allocation.model_id!==allocation.original_model_id)differences.push(`Modelo: ${ordered?.source.snapshot.model || 'Encomendado'} → ${supplierModels.find(value=>value.id===allocation.model_id)?.name || 'Recebido'}`);
+          const originalColour=colourName(allocation.original_colour_id,allocation.original_configuration);
+          const actualColour=colourName(allocation.colour_id,allocation.configuration);
+          if(originalColour!==actualColour)differences.push(`Cor: ${originalColour} → ${actualColour}`);
+          for(const [key,label] of [['wheels','Jantes'],['roof','Tejadilho'],['battery','Bateria'],['equipment','Extras']]) {
+            const format=value=>Array.isArray(value)?value.join(', '):value || 'Não indicado';
+            const before=format(allocation.original_configuration?.[key]);
+            const after=format(allocation.configuration?.[key]);
+            if(before!==after)differences.push(`${label}: ${before} → ${after}`);
+          }
+          if(differences.length)element('p',`${ordered?.label || 'Viatura'} · ${allocation.quantity} ${allocation.quantity===1?'unidade':'unidades'} · ${differences.join(' · ')}`,history);
+        }
+        for(const item of items.filter(value=>value.discrepancy))element('p',
+          `${descriptions[item.discrepancy]}: ${item.discrepancy_quantity} · ${item.note}`,history);
+      }
+    }
+  }
+
+  async function orderReceiving(order,lines,parts,container,loading,eligible=false) {
+    const [[vehicles,receivedParts],movements]=await Promise.all([
+      orderReceipts(order.id),list(()=>db.from('cms_purchase_order_receipts').select('id,received_at,entry').eq('order_id',order.id).order('received_at',{ascending:false}))
+    ]);
+    if(!container.isConnected)return;
+    loading.remove();
+    const {vehicleLines,partLines}=receivingLines(order,lines,parts,vehicles,receivedParts);
+    const remainingVehicles=vehicleLines.filter(line=>line.pending>0);
+    const remainingParts=partLines.filter(part=>part.pending>0);
+    const byPosition=new Map(vehicleLines.map(line=>[line.position,line]));
+    const byPart=new Map(partLines.map(part=>[part.part_id,part]));
+    const optionName=(line,slot)=>line.snapshot.supplier_options?.find(option=>option.slot===slot)?.name;
+    const orderedColour=line=>line.snapshot.colour_name || line.snapshot.colour_reference || optionName(line,'exterior') || '';
+    const orderedInterior=line=>optionName(line,'interior') || finishLabel(line.configuration.interior);
+    const vehicleLabel=line=>[line.snapshot.model,orderedColour(line)].filter(Boolean).join(' · ');
+    const partLabel=part=>`${part.reference} · ${part.name}`;
+    const saveReceipt=()=>{
+      let payload,receiptId;
+      return async entry=>{
+        const next=JSON.stringify(entry);
+        if(next!==payload){payload=next;receiptId=crypto.randomUUID();}
+        const units=entry.kind==='vehicles'?entry.serials.length:entry.quantity;
+        if(!confirm('Confirmar a receção de '+units+(units===1?' unidade':' unidades')+'? O stock será atualizado.'))return;
+        await rpc('cms_receive_purchase_order',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entry:entry});
+        done('Entrada registada no inventário.');
+        await orderDetails(order.id,true);
+      };
+    };
+
+    if(!vehicleLines.length && !partLines.length)
+      empty('Esta encomenda ainda não tem artigos para conferir. Edite o rascunho e adicione os artigos.',container);
+    else if(remainingVehicles.length || remainingParts.length)
+      empty(eligible?'Registe só o material que chegou. O restante fica pendente. Se houver diferenças, indique o que recebeu e o motivo.':
+        order.status==='draft'?'Confira os artigos abaixo. Finalize a encomenda antes de registar uma entrega.':
+          ['received','completed'].includes(order.status)?'Esta encomenda foi tratada pelo processo de receção anterior. Consulte os movimentos registados abaixo.':
+            'Há unidades por receber. A receção pode ser registada quando a encomenda estiver em trânsito ou na alfândega.',container);
+    else empty('Todo o material desta encomenda já deu entrada.',container);
+    if(vehicleLines.length || partLines.length) table(container,['Produto','Encomendado','Recebido','Em falta'],[
+      ...vehicleLines.map(line=>[vehicleLabel(line),line.quantity,line.quantity-line.pending,line.pending]),
+      ...partLines.map(part=>[partLabel(part.snapshot),part.quantity,part.quantity-part.pending,part.pending])
+    ]);
+    const forms=element('div',null,container);forms.className='proc-receipt-forms';
+    forms.hidden=!eligible || container.dataset.open!=='true';
+    const batchAvailable=eligible && remainingVehicles.length+remainingParts.length>1 &&
+      remainingVehicles.every(line=>line.snapshot.product_id) && remainingVehicles.length+remainingParts.length<=50;
+    if(batchAvailable) {
+      const batch=panel('Registar material recebido',forms);
+      empty('As quantidades em falta estão preenchidas. Altere-as para registar uma entrega parcial; use 0 nas linhas que não chegaram.',batch);
+      const batchRows=[];
+      for(const line of remainingVehicles) {
+        const group=element('fieldset',null,batch);element('legend',vehicleLabel(line),group);
+        const quantity=numeric(group,'Quantidade recebida',line.pending,0,'1');quantity.required=true;quantity.max=line.pending;
+        const serials=field(group,'VIN ou chassis, um por linha','','textarea');serials.rows=Math.min(5,line.pending+1);
+        serials.required=true;serials.maxLength=10100;
+        quantity.oninput=()=>{serials.required=Number(quantity.value)>0;};
+        batchRows.push({kind:'vehicles',line,quantity,serials});
+      }
+      for(const part of remainingParts) {
+        const group=element('fieldset',null,batch);element('legend',partLabel(part.snapshot),group);
+        const quantity=numeric(group,'Quantidade recebida',part.pending,0,'1');quantity.required=true;quantity.max=part.pending;
+        batchRows.push({kind:'parts',part,quantity});
+      }
+      let payload,receiptId;
+      submitButton(batch,'Confirmar receção',async()=>{
+        const entries=[];
+        for(const row of batchRows) {
+          const units=Number(row.quantity.value);
+          if(!units)continue;
+          if(row.kind==='vehicles') {
+            const serials=row.serials.value.split(/\r?\n/).map(value=>value.trim().toUpperCase()).filter(Boolean);
+            if(serials.length!==units || new Set(serials).size!==units) {
+              row.serials.setCustomValidity('Indique um VIN ou chassis diferente por unidade recebida.');
+              row.serials.reportValidity();row.serials.setCustomValidity('');return;
+            }
+            entries.push({kind:'vehicles',position:row.line.position,serials});
+          } else entries.push({kind:'parts',ordered_part_id:row.part.part_id,quantity:units});
+        }
+        if(!entries.length)throw Error('Indique pelo menos uma unidade recebida.');
+        const units=entries.reduce((sum,entry)=>sum+(entry.kind==='vehicles'?entry.serials.length:entry.quantity),0);
+        if(!confirm('Confirmar a receção de '+units+(units===1?' unidade':' unidades')+'? O stock será atualizado.'))return;
+        const next=JSON.stringify(entries);
+        if(next!==payload){payload=next;receiptId=crypto.randomUUID();}
+        await rpc('cms_receive_purchase_order_batch',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entries:entries});
+        done(units+(units===1?' unidade recebida e adicionada':' unidades recebidas e adicionadas')+' ao stock.');
+        await orderDetails(order.id,true);
+      });
+    }
+    const individual=batchAvailable?element('details',null,forms):forms;
+    if(batchAvailable)element('summary','Registar uma linha com diferenças',individual);
+
+    if(eligible && remainingVehicles.length) {
+      const [supplierModels,categories]=await Promise.all([models(order.supplier_id),
+        list(()=>db.from('cms_categories').select('id,name').order('name').order('id'))]);
+      if(!container.isConnected)return;
+      const form=panel('Registar receção de veículos',individual);
+      const controls=element('div',null,form);controls.className='proc-form-grid';
+      const line=field(controls,'Linha da encomenda',String(remainingVehicles[0].position),'text',
+        Object.fromEntries(remainingVehicles.map(item=>[item.position,`${item.position} · ${vehicleLabel(item)} (${item.pending} por receber)`])));
+      const quantity=numeric(controls,'Quantidade recebida',remainingVehicles[0].pending,1,'1');quantity.required=true;
+      quantity.max=remainingVehicles[0].pending;
+      const location=field(controls,'Localização no armazém');location.maxLength=100;
+      const expected=element('p',null,form);
+      const serials=field(form,'VIN ou chassis, um por linha','','textarea');serials.required=true;serials.rows=3;serials.maxLength=10100;
+      const difference=element('details',null,form);element('summary','Corrigir detalhes do que chegou',difference);
+      const edits=element('div',null,difference);edits.className='proc-form-grid';
+      const actual=field(edits,'Modelo recebido','','text',choices(supplierModels,item=>`${item.name} · ${item.reference}`,'Como encomendado'));
+      const colour=field(edits,'Cor exterior recebida');colour.maxLength=180;
+      const interior=field(edits,'Interior recebido');interior.maxLength=180;
+      const configuration=field(difference,'Outras diferenças de configuração','','textarea');configuration.maxLength=1000;
+      const reason=field(difference,'Motivo da diferença','','textarea');reason.maxLength=1000;
+      const category=field(form,'Categoria do produto a criar em rascunho','','text',choices(categories,item=>item.name,'Selecione'));
+      const update=()=>{
+        const ordered=byPosition.get(Number(line.value));
+        const actualModel=supplierModels.find(item=>item.id===(actual.value || ordered.model_id));
+        const same=!actual.value || actual.value===ordered.model_id;
+        const needsProduct=!(same && ordered.snapshot.product_id) && !actualModel?.product_id;
+        category.required=needsProduct;category.parentElement.hidden=!needsProduct;
+        colour.placeholder=same?(orderedColour(ordered) || 'Por confirmar'):'';
+        interior.placeholder=same?(orderedInterior(ordered) || 'Por confirmar'):'';
+        const options=[...Object.entries(labels).flatMap(([key,label])=>ordered.configuration[key]?.length?
+          [label+' '+[ordered.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
+          ...(ordered.snapshot.supplier_options || []).map(option=>option.group+' '+option.name)];
+        expected.textContent='Encomendado · '+[vehicleLabel(ordered),...options].join(' · ');
+      };
+      line.onchange=()=>{
+        for(const input of [actual,colour,interior,configuration,reason,category])input.value='';
+        quantity.max=byPosition.get(Number(line.value)).pending;
+        quantity.value=quantity.max;
+        update();
+      };
+      actual.onchange=update;update();
+      const save=saveReceipt();
+      submitButton(form,'Registar receção dos veículos',async()=>{
+        const ordered=byPosition.get(Number(line.value));
+        const values=serials.value.split(/\r?\n/).map(value=>value.trim().toUpperCase()).filter(Boolean);
+        if(!values.length || values.length!==Number(quantity.value) || values.length>Math.min(100,ordered.pending) ||
+          new Set(values).size!==values.length || values.some(value=>value.length<3 || value.length>100))
+          throw Error('Introduza um VIN ou chassis por unidade recebida, até '+Math.min(100,ordered.pending)+' unidades, sem duplicados.');
+        await save({kind:'vehicles',position:ordered.position,serials:values,location:trim(location),model_id:actual.value,
+          colour:trim(colour),interior:trim(interior),configuration:trim(configuration),reason:trim(reason),category:category.required?category.value:''});
+      });
+    }
+
+    if(eligible && remainingParts.length) {
+      const catalogue=await partsFor(order.supplier_id);
+      if(!container.isConnected)return;
+      const form=panel('Registar receção de peças',individual);
+      const controls=element('div',null,form);controls.className='proc-form-grid';
+      const line=field(controls,'Peça encomendada',remainingParts[0].part_id,'text',Object.fromEntries(remainingParts.map(part=>[
+        part.part_id,`${partLabel(part.snapshot)} (${part.pending} por receber)`
+      ])));
+      const quantity=numeric(controls,'Quantidade recebida',remainingParts[0].pending,1,'1');quantity.required=true;quantity.max=remainingParts[0].pending;
+      const difference=element('details',null,form);element('summary','Corrigir a peça recebida',difference);
+      const actual=field(difference,'Peça recebida','','text',choices(catalogue,partLabel,'Como encomendada'));
+      const reason=field(difference,'Motivo da troca','','textarea');reason.maxLength=1000;
+      line.onchange=()=>{quantity.max=byPart.get(line.value).pending;quantity.value=quantity.max;actual.value='';reason.value='';};
+      const save=saveReceipt();
+      submitButton(form,'Registar receção das peças',()=>save({kind:'parts',ordered_part_id:line.value,part_id:actual.value,
+        quantity:number(quantity),reason:trim(reason)}));
+    }
+
+    if(vehicles.length || receivedParts.length) {
+      const history=element('details',null,container);element('summary','Material que já deu entrada',history);
+      if(vehicles.length)table(history,['VIN / chassis','Modelo recebido','Configuração recebida','Localização','Motivo'],vehicles.map(item=>{
+        const actual=item.received_configuration || {};
+        const ordered=byPosition.get(item.position);
+        return [item.serial,actual.model || ordered?.snapshot.model,
+          [actual.colour || (!actual.substituted && ordered && orderedColour(ordered)),
+            actual.interior || (!actual.substituted && ordered && orderedInterior(ordered)),actual.configuration].filter(Boolean).join(' · '),
+          item.storage_location,actual.reason];
+      }));
+      if(receivedParts.length)table(history,['Peça encomendada','Peça recebida','Quantidade','Motivo'],receivedParts.map(item=>[
+        byPart.get(item.ordered_part_id)?.snapshot.reference,partLabel(item.snapshot),item.quantity,item.snapshot.reason
+      ]));
+    }
+    if(movements.length) {
+      const history=element('details',null,container);element('summary','Movimentos de entrada desta encomenda',history);
+      table(history,['Data','Material','Quantidade','Referência'],movements.map(movement=>[
+        new Date(movement.received_at).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),
+        movement.entry.kind==='vehicles'?'Veículos':'Peças',
+        movement.entry.kind==='vehicles'?movement.entry.serials?.length:movement.entry.quantity,
+        movement.id
+      ]));
+    }
+  }
+
+  async function orderDetails(id,focusReceiving=false) {
+    const [order,lines,parts,history,files,shared,costProfile]=await Promise.all([
       one('cms_purchase_orders',id),itemRows(id),orderParts(id),
       list(()=>db.from('cms_purchase_order_history').select('id,actor,action,old_status,new_status,occurred_at,reason:details->>reason').eq('order_id',id).order('id',{ascending:false})),
       list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',id).order('added_at').order('id')),
-      query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle())
+      query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle()),
+      query(db.from('cms_purchase_order_cost_profiles').select().eq('order_id',id).maybeSingle())
     ]);
-    layout(order.number,[order.supplier_snapshot.name,states[order.status],order.order_date].join(' · '));
-    const commands=toolbar();
-    if(order.status==='draft')button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
-    button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
-    button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
-    const shareable=!['draft','pending_approval','cancelled'].includes(order.status);
-    if(shareable)button(shared?'Atualizar Excel no portal':'Disponibilizar Excel ao fornecedor',commands,async()=>{
+    const deleted=Boolean(order.deleted_at);
+    ui.onRoute?.('orders',{encomenda:id,rececao:focusReceiving?'1':''});
+    layout(order.number,[order.supplier_snapshot.name,states[order.status],deleted?'Eliminada':null,order.order_date].filter(Boolean).join(' · '));
+    const header=main.querySelector('.page-header');header.classList.add('proc-detail-header');
+    const commands=toolbar(header);
+    if(order.status==='draft' && !deleted) {
+      const finalize=button('Finalizar encomenda',commands,async()=>{
+        if(!confirm('Finalizar esta encomenda? O stock só será atualizado quando registar a receção.'))return;
+        await rpc('cms_finalize_purchase_order',{p_id:id,p_version:order.version});
+        done('Encomenda finalizada. O stock não foi alterado.');await orderDetails(id);
+      },true);
+      if(!await hasChecklist()) {
+        finalize.disabled=true;
+        finalize.title='A receção ficará disponível após a atualização da base de dados.';
+      }
+      button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts));
+    }
+    if(order.status!=='draft' && !deleted)button('Editar custos',commands,()=>orderEditor(order,lines,false,parts));
+    button('Descarregar Excel',commands,()=>exportOrder(id));
+    const menu=element('details',null,commands);menu.className='card-menu';
+    element('summary','Mais ações',menu);
+    if(!deleted)button('Duplicar encomenda',menu,()=>orderEditor(order,lines,true,parts));
+    if(!deleted && order.status!=='cancelled') {
+      const checklist=button('Descarregar folha de conferência (.xlsx)',menu,()=>exportReceiptChecklist(id));
+      if(!parts.length && !lines.some(line=>line.quantity>0)) {
+        checklist.disabled=true;
+        const note=element('p','Adicione material à encomenda para descarregar a folha de conferência.',main);
+        note.className='section-note';note.id='order-checklist-help';
+        checklist.setAttribute('aria-describedby',note.id);
+      }
+    }
+    orderRemovalAction(order,menu,()=>orders());
+    const eligible=!deleted && ['processing','shipped','customs'].includes(order.status);
+    const receiving=section('Receção da encomenda');
+    const hasItems=lines.some(line=>line.quantity>0) || parts.some(part=>part.quantity>0);
+    if(eligible || (!deleted && order.status==='draft' && hasItems)) {
+      const focus=()=>{
+        receiving.dataset.open='true';
+        const forms=receiving.querySelector('.proc-receipt-forms');if(forms)forms.hidden=false;
+        receiving.focus();receiving.scrollIntoView({block:'start'});
+      };
+      button(eligible?'Registar receção':'Checklist de receção',commands,focus);
+      if(focusReceiving)receiving.dataset.open='true';
+    }
+    {
+      receiving.tabIndex=-1;receiving.setAttribute('aria-busy','true');
+      const loading=element('p','A carregar a receção…',receiving);
+      try {
+        if((order.status==='draft' && !deleted && hasItems && await hasChecklist()) ||
+          order.status==='processing' || (['received','completed'].includes(order.status) && history.some(item=>item.action==='finalize')))
+          await processingReceipt(order,lines,parts,receiving,loading,eligible);
+        else await orderReceiving(order,lines,parts,receiving,loading,eligible);
+      }
+      catch(error) {
+        receiving.replaceChildren();
+        element('h2','Receção da encomenda',receiving);
+        element('p',error.message || 'Não foi possível carregar a receção.',receiving).setAttribute('role','alert');
+        button('Tentar novamente',receiving,()=>orderDetails(id,true));
+      } finally {receiving.removeAttribute('aria-busy');}
+      if(!receiving.isConnected)return;
+      if(focusReceiving){receiving.focus();receiving.scrollIntoView({block:'start'});}
+    }
+    const shareable=!deleted && !['draft','pending_approval','cancelled'].includes(order.status);
+    if(shareable)button(shared?'Atualizar Excel no portal':'Disponibilizar Excel ao fornecedor',menu,async()=>{
       if(!confirm('Disponibilizar este Excel às contas autorizadas do fornecedor?'))return;
       const {blob,filename,version}=await buildOrderFile(id);
       if(version!==order.version)throw Error('Reabra a encomenda antes de publicar o Excel.');
@@ -1318,32 +2044,54 @@ export function createProcurement(ui) {
       if(previous)await supplierFiles.remove([previous]).catch(()=>{});
       done('Excel disponível no portal do fornecedor.');await orderDetails(id);
     });
-    if(shared)button('Retirar Excel do portal',commands,async()=>{
+    if(shared && !deleted)button('Retirar Excel do portal',menu,async()=>{
       if(!confirm('Retirar o acesso a este ficheiro de encomenda?'))return;
       const previous=await rpc('cms_publish_supplier_order',{p_order:id,p_version:order.version,p_path:null,p_filename:null});
       if(previous)await supplierFiles.remove([previous]).catch(()=>{});
       done('Excel retirado do portal.');await orderDetails(id);
     });
     const totals=orderTotals(lines,order,parts);
-    const analysis=landedCosts(lines,order,parts);
+    const analysis=landedCosts(lines,{...order,cost_profile:costProfile},parts);
     const summary=section('Resumo');
     element('p',totals.units+' unidades de '+order.target+' previstas · '+totals.models+' modelos',summary);
     if(totals.remaining!==0)element('p',totals.remaining>0?'Faltam '+totals.remaining+' unidades à meta.':
       'Excede a meta em '+Math.abs(totals.remaining)+' unidades.',summary);
-    element('p','Subtotal com preço: '+money(totals.subtotal,order.currency)+' · Total: '+money(totals.total,order.currency),summary);
+    element('p','Subtotal com preço: '+money(totals.subtotal,order.currency)+' · Total do fornecedor: '+money(totals.supplierTotal,order.currency),summary);
+    if(!totals.absent && order.shipping==null) {
+      element('p','Total do fornecedor sem transporte: '+money(totals.subtotal-Number(order.discount || 0)+
+        Number(order.expenses || 0),order.currency),summary);
+    }
     if(totals.absent || order.shipping==null)element('p','Preços ou transporte por confirmar. Pode exportar a encomenda para pedir cotação.',summary);
     if(order.instructions)element('p',order.instructions,summary);
     if(order.internal_notes)element('p','Notas internas: '+order.internal_notes,summary);
-    element('p','Custo em armazém: '+money(analysis.landed,'EUR')+' · Em dívida: '+money(analysis.outstanding,order.currency),summary);
+    element('p','Custo sem IVA: '+money(analysis.landed,'EUR')+' · IVA estimado ('+VAT_RATE+'%): '+money(analysis.vat,'EUR')+
+      ' · Custo com IVA: '+money(analysis.landedWithVat,'EUR'),summary);
+    element('p','Em dívida ao fornecedor: '+money(analysis.outstanding,order.currency),summary);
+    if(Number(order.recoverable_vat)>0)element('p','IVA recuperável registado: '+money(order.recoverable_vat,'EUR'),summary);
+    if(analysis.container.perVehicle!=null)element('p','Contentor: '+money(analysis.container.total,'EUR')+' ÷ '+totals.units+
+      (totals.units===1?' veículo':' veículos')+' = '+money(analysis.container.perVehicle,'EUR')+' por veículo',summary);
+    if(Number(order.per_vehicle_cost_eur)>0)element('p','Encargos unitários: '+money(order.per_vehicle_cost_eur,'EUR')+' por veículo',summary);
+    if(Number(costProfile?.legalisation_per_vehicle_eur)>0)element('p','Legalização: '+
+      money(costProfile.legalisation_per_vehicle_eur,'EUR')+' por viatura · '+money(analysis.legalisation,'EUR')+' no total',summary);
+    const costs=element('details',null,summary);element('summary','Ver custos desta encomenda',costs);
+    const values=[['Transporte faturado',money(order.shipping,order.currency)],
+      ['Outras despesas faturadas',money(order.expenses,order.currency)],
+      ['Contentor e descarga',money(order.container_cost_eur,'EUR')],
+      ['Encargos por veículo',money(order.per_vehicle_cost_eur,'EUR')],
+      ...(costProfile?[['Transporte',costProfile.shipping_mode==='included'?'Incluído no preço':'Pago à parte'],
+        ['Legalização por viatura',money(costProfile.legalisation_per_vehicle_eur,'EUR')],
+        ...(costProfile.other_costs || []).map(item=>[item.description,
+          money(item.amount_eur,'EUR')+(item.unit==='vehicle'?' por viatura':' por encomenda')])]:[]),
+      ...Object.entries(costLabels).map(([key,label])=>[label,money(order[key],'EUR')])];
+    const breakdown=element('dl',null,costs);breakdown.className='details-list';
+    for(const [label,value] of values){element('dt',label,breakdown);element('dd',value,breakdown);}
     if(parts.length)table(section('Peças'),['OEM','Peça','Unidades','Preço unitário'],parts.map(part=>[
       part.snapshot.reference,part.snapshot.name,part.quantity,money(part.unit_price,order.currency)
     ]));
     table(section('Linhas guardadas'),['Modelo','Cor','Quantidade','Configuração','Preço por unidade','Notas internas'],
       lines.map(line=>[line.snapshot.model,[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · '),
-        line.quantity,[...Object.entries(labels).flatMap(([key,label])=>line.configuration[key]?.length?
-          [label+': '+[line.configuration[key]].flat().map(finishLabel).join(', ')]:[]),
-          ...(line.snapshot.supplier_options || []).map(option=>option.group+': '+option.name)].join(' · '),money(line.unit_price,order.currency),line.notes]));
-    if(!['draft','cancelled'].includes(order.status)) {
+        line.quantity,configurationDescription(line).join(' · '),money(line.unit_price,order.currency),line.notes]));
+    if(!deleted && !['draft','cancelled'].includes(order.status)) {
       const tracking=panel('Pagamentos e expedição');
       const amount=numeric(tracking,'Total pago ('+order.currency+')',order.paid);amount.required=true;
       const container=field(tracking,'Referência do contentor',order.container_reference);
@@ -1354,34 +2102,7 @@ export function createProcurement(ui) {
         done('Seguimento guardado.');await orderDetails(id);
       });
     }
-    if(['received','completed'].includes(order.status) && totals.units) {
-      const receipts=await list(()=>db.from('cms_received_vehicles').select().eq('order_id',id).order('serial'));
-      const receiving=panel('Receber veículos no inventário');
-      table(receiving,['VIN / chassis','Linha','Produto'],receipts.map(item=>[item.serial,item.position,item.product_id]));
-      const remaining=lines.filter(line=>line.quantity>receipts.filter(item=>item.position===line.position).length);
-      if(remaining.length) {
-        const line=field(receiving,'Linha',String(remaining[0].position),'text',Object.fromEntries(remaining.map(item=>[
-          item.position,item.position+' · '+item.snapshot.model
-        ])));
-        const serial=field(receiving,'VIN ou chassis');serial.required=true;serial.minLength=3;serial.maxLength=100;
-        const [catalogueModels,categories]=await Promise.all([models(order.supplier_id),
-          list(()=>db.from('cms_categories').select('id,name').order('name').order('id'))]);
-        const category=field(receiving,'Categoria para criar o produto em rascunho','','text',choices(categories,item=>item.name,'Selecione'));
-        const needsProduct=()=>{
-          const current=remaining.find(item=>item.position===Number(line.value));
-          return !current?.snapshot.product_id && !catalogueModels.find(model=>model.id===current?.model_id)?.product_id;
-        };
-        const updateCategory=()=>{category.required=needsProduct();category.parentElement.hidden=!category.required;};
-        line.onchange=updateCategory;updateCategory();
-        submitButton(receiving,'Receber veículo',async()=>{
-          const fields={p_order:id,p_position:Number(line.value),p_serial:trim(serial)};
-          if(needsProduct())await rpc('cms_receive_new_inventory_vehicle',{...fields,p_category:category.value});
-          else await rpc('cms_receive_vehicle',fields);
-          done('Unidade recebida no inventário.');await orderDetails(id);
-        });
-      } else empty('Todas as unidades foram recebidas.',receiving);
-    }
-    if(transitions[order.status]?.length) {
+    if(!deleted && order.status!=='draft' && transitions[order.status]?.length) {
       const form=panel('Alterar estado');
       const status=field(form,'Novo estado','','text',optionList([], 'Escolha o estado'));
       for(const item of transitions[order.status])element('option',states[item],status).value=item;
@@ -1393,21 +2114,25 @@ export function createProcurement(ui) {
         done('Estado atualizado.');await orderDetails(id);
       });
     }
-    const filesForm=panel('Documentos da encomenda');
+    const filesForm=deleted?section('Documentos da encomenda'):panel('Documentos da encomenda');
     attachments(files.map(item=>({...item,label:attachmentKinds[item.kind]+' · '+item.name})),toolbar(filesForm));
-    const fileKind=field(filesForm,'Tipo de documento','other','text',attachmentKinds);
-    const file=fileField(filesForm,'Anexar cotação, comprovativo ou documento');file.required=true;
-    submitButton(filesForm,'Guardar anexo',async()=>{
-      const original=file.files[0];const path=await upload(original,'orders/'+id);
-      await query(db.from('cms_purchase_order_attachments').upsert({order_id:id,name:original.name,path,kind:fileKind.value},{onConflict:'order_id,path',ignoreDuplicates:true}));
-      done('Documento guardado.');await orderDetails(id);
-    });
+    if(!deleted) {
+      const fileKind=field(filesForm,'Tipo de documento','other','text',attachmentKinds);
+      const file=fileField(filesForm,'Anexar cotação, comprovativo ou documento');file.required=true;
+      submitButton(filesForm,'Guardar anexo',async()=>{
+        const original=file.files[0];const path=await upload(original,'orders/'+id);
+        await query(db.from('cms_purchase_order_attachments').upsert({order_id:id,name:original.name,path,kind:fileKind.value},{onConflict:'order_id,path',ignoreDuplicates:true}));
+        done('Documento guardado.');await orderDetails(id);
+      });
+    }
     const people=await query(db.from('cms_users').select('user_id,display_name'));
     const users=new Map(people.map(person=>[person.user_id,person.display_name]));
+    const historyLabels={receipt:'Entrada em inventário',created:'Encomenda criada',tracking:'Seguimento atualizado',
+      deleted:'Encomenda eliminada',restored:'Encomenda restaurada'};
     table(section('Histórico'),['Data e hora','Responsável','Alteração','Motivo'],
       history.map(item=>[new Date(item.occurred_at).toLocaleString('pt-PT',{timeZone:'Europe/Lisbon'}),
         users.get(item.actor) || item.actor,item.action==='status'?states[item.old_status]+' → '+states[item.new_status]:
-          item.action==='created'?'Encomenda criada':item.action==='tracking'?'Seguimento atualizado':'Rascunho guardado',item.reason || '—']));
+          (historyLabels[item.action] || 'Rascunho guardado'),item.reason || '—']));
   }
 
   async function buildOrderFile(id) {
@@ -1438,6 +2163,24 @@ export function createProcurement(ui) {
     done('Ficheiro Excel preparado.');
   }
 
+  async function exportReceiptChecklist(id) {
+    const [order,lines,parts,[vehicles,receivedParts],Excel]=await Promise.all([
+      one('cms_purchase_orders',id),itemRows(id),orderParts(id),orderReceipts(id),loadLibrary('procurement-excel.js','ExcelJS')
+    ]);
+    if(order.deleted_at || order.status==='cancelled')throw Error('Esta encomenda já não está disponível para conferência.');
+    const {vehicleLines,partLines}=receivingLines(order,lines,parts,vehicles,receivedParts);
+    const rows=[...vehicleLines.map(line=>{
+      const colour=[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · ');
+      return {reference:[line.position,line.snapshot.reference].filter(Boolean).join(' · '),material:line.snapshot.model,
+        configuration:[colour && 'Cor exterior: '+colour,...configurationDescription(line,true)].filter(Boolean).join(' · '),
+        quantity:line.quantity,pending:line.pending};
+    }),...partLines.map(part=>({reference:'OEM '+part.snapshot.reference,material:part.snapshot.name,
+      configuration:'',quantity:part.quantity,pending:part.pending}))];
+    if(!rows.length)throw Error('A encomenda ainda não tem material para conferir.');
+    const workbook=receiptChecklistWorkbook(Excel,{order,generatedAt:lisbonDateTime.format(new Date()),rows});
+    download(new Blob([await workbook.xlsx.writeBuffer()],{type:fileTypes[3]}),'Luzion_Conferencia_'+order.number+'.xlsx');
+  }
+
   async function settings() {
     layout('Definições de compras','Estes dados entram nos novos documentos enviados ao fornecedor.');
     const item=await one('cms_procurement_settings',true);
@@ -1453,13 +2196,16 @@ export function createProcurement(ui) {
   async function orderCostRows(filters={}) {
     const orders=await list(()=>{
       let request=db.from('cms_purchase_orders').select('*,vehicles:cms_purchase_order_items(quantity,unit_price,model_id,snapshot),parts:cms_purchase_order_parts(quantity,unit_price)')
-        .order('order_date',{ascending:false}).order('id');
+        .is('deleted_at',null).order('order_date',{ascending:false}).order('id');
       if(filters.from)request=request.gte('order_date',filters.from);
       if(filters.to)request=request.lte('order_date',filters.to);
       if(filters.supplier)request=request.eq('supplier_id',filters.supplier);
       return request;
     });
-    return orders.map(order=>({order,totals:orderTotals(order.vehicles,order,order.parts),analysis:landedCosts(order.vehicles,order,order.parts)}));
+    const profiles=orders.length?await list(()=>db.from('cms_purchase_order_cost_profiles').select().in('order_id',orders.map(item=>item.id)).order('order_id')):[];
+    const byOrder=new Map(profiles.map(item=>[item.order_id,item]));
+    return orders.map(order=>({order,totals:orderTotals(order.vehicles,order,order.parts),
+      analysis:landedCosts(order.vehicles,{...order,cost_profile:byOrder.get(order.id)},order.parts)}));
   }
   async function shipmentList() {
     layout('Expedições');
@@ -1467,7 +2213,11 @@ export function createProcurement(ui) {
       .in('status',['production','ready_shipping','shipped','customs','received']).order('expected_date').order('id'));
     const body=table(main,['Encomenda','Fornecedor','Estado','Contentor','Chegada prevista','Ações'],
       rows.map(order=>[order.number,order.supplier_snapshot.name,states[order.status],order.container_reference || '—',order.expected_date || '—']));
-    Array.from(body?.rows || []).forEach((row,index)=>button('Abrir',element('td',null,row),()=>orderDetails(rows[index].id)));
+    Array.from(body?.rows || []).forEach((row,index)=>{
+      const order=rows[index],cell=element('td',null,row);
+      button('Abrir',cell,()=>orderDetails(order.id));
+      if(['shipped','customs'].includes(order.status))button('Registar receção',cell,()=>orderDetails(order.id,true),true);
+    });
   }
   async function costAnalysis() {
     layout('Análise de custos');
@@ -1483,9 +2233,10 @@ export function createProcurement(ui) {
       try {
         const rows=(await orderCostRows({from:from.value,to:to.value,supplier:supplier.value})).filter(({order})=>order.status!=='cancelled');
         output.replaceChildren();
-        const body=table(output,['Encomenda','Estado','Fornecedor','Total fornecedor','Saldo','Custo em armazém','Custo por veículo','Venda recomendada','Lucro estimado','Margem','Ações'],
+        const body=table(output,['Encomenda','Estado','Fornecedor','Total fornecedor','Saldo','Custo sem IVA','IVA estimado','Custo com IVA','Custo líquido por veículo','Venda c/ IVA','Lucro estimado','Margem','Ações'],
           rows.map(({order,totals,analysis})=>[order.number,states[order.status],order.supplier_snapshot.name,money(totals.total,order.currency),money(analysis.outstanding,order.currency),
-            money(analysis.landed,'EUR'),money(analysis.perVehicle,'EUR'),money(analysis.sales,'EUR'),money(analysis.profit,'EUR'),
+            money(analysis.landed,'EUR'),money(analysis.vat,'EUR'),money(analysis.landedWithVat,'EUR'),money(analysis.perVehicle,'EUR'),
+            money(analysis.salesWithVat,'EUR'),money(analysis.profit,'EUR'),
             analysis.margin==null?'—':new Intl.NumberFormat('pt-PT',{style:'percent',maximumFractionDigits:1}).format(analysis.margin)]));
         Array.from(body?.rows || []).forEach((row,index)=>button('Abrir',element('td',null,row),()=>orderDetails(rows[index].order.id)));
       }catch(error){output.textContent='Não foi possível carregar os custos.';throw error;}
@@ -1639,10 +2390,12 @@ export function createProcurement(ui) {
   actions.set('options',configurationLibrary);actions.set('parts',spareParts);actions.set('cost',costAnalysis);
   actions.set('shipments',shipmentList);actions.set('imports',importExport);actions.set('settings',settings);
   return {
-    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:()=>navigate('orders'),
+    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:(route={})=>navigate('orders',()=>orders(false,null,route)),
+    pendingOrders:items=>navigate('orders',()=>orders(false,items)),
     options:()=>navigate('options'),parts:()=>navigate('parts'),
     newOrder:()=>navigate('new'),newSupplier:()=>navigate('suppliers',()=>supplierEditor()),
+    openView:key=>actions.has(key)?navigate(key):navigate('overview'),
     openSupplier:async id=>navigate('suppliers',async()=>supplierEditor(await one('cms_partners',id))),
-    openOrder:id=>navigate('orders',()=>orderDetails(id))
+    openOrder:(id,focusReceiving=false)=>navigate('orders',()=>orderDetails(id,focusReceiving))
   };
 }

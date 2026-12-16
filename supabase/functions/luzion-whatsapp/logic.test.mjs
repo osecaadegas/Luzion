@@ -3,10 +3,22 @@ import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import {
   classifyLead,
+  conversationForGemini,
   extractCustomerText,
+  geminiModel,
+  isRecentCustomerMessage,
   parseGeminiAnswer,
+  requestsHuman,
   verifyMetaSignature,
 } from './logic.mjs';
+
+test('only a recent customer event can start an automatic WhatsApp reply', () => {
+  const now=Date.parse('2026-12-15T15:00:00Z');
+  assert.equal(isRecentCustomerMessage(String(now/1000-60),now),true);
+  assert.equal(isRecentCustomerMessage(String(now/1000-3600),now),false);
+  assert.equal(isRecentCustomerMessage(String(now/1000+3600),now),false);
+  assert.equal(isRecentCustomerMessage(undefined,now),false);
+});
 
 test('distinguishes a price question from a sales handoff', () => {
   const information = parseGeminiAnswer(JSON.stringify({
@@ -32,6 +44,30 @@ test('carries purchase intent across messages and hands off a test drive', () =>
   assert.equal(result.model_interest, 'modelo de três rodas');
   assert.equal(result.wants_test_drive, true);
   assert.equal(result.handoff, true);
+});
+
+test('qualifies actionable requests and keeps general human support separate', () => {
+  for (const [intent,kind] of [['wantsQuote','proposta'],['wantsTestDrive','test-drive'],['wantsDemo','demonstracao'],['wantsFinance','financiamento'],['readyToBuy','proposta']]) {
+    const result=classifyLead({}, {[intent]:true});
+    assert.equal(result.qualified,true);
+    assert.equal(result.handoff,true);
+    assert.equal(result.enquiryType,kind);
+  }
+  const support=classifyLead({}, {wantsHuman:true});
+  assert.equal(support.handoff,true);
+  assert.equal(support.qualified,false);
+  assert.equal(support.enquiryType,'informacao');
+  assert.equal(classifyLead({}, {modelInterest:'Raider S4'}).status,'considering');
+  assert.equal(requestsHuman('Olá! Quero falar com uma pessoa, por favor.'),true);
+  assert.equal(requestsHuman('humano'),true);
+  assert.equal(requestsHuman('Não quero falar com uma pessoa.'),false);
+});
+
+test('uses Gemini Pro and limits the information sent to the model', () => {
+  assert.equal(geminiModel(),'gemini-3.1-pro-preview');
+  assert.throws(()=>geminiModel('gemini-3.8-flash'));
+  const [clean]=conversationForGemini([{direction:'inbound',phone:'351912345678',body:'Email teste@example.com. Ligue +351 912 345 678. IBAN PT50 0000 0000 0000 0000 0000 0.'}]);
+  assert.deepEqual(clean,{direction:'inbound',body:'Email [email]. Ligue [número]. IBAN [IBAN].'});
 });
 
 test('rejects unusable AI output and extracts supported WhatsApp replies', () => {

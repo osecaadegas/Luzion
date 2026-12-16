@@ -1,0 +1,7 @@
+private-media/
+assets/manufacturer/xiangyuan/
+assets/configurador-xiangyuan/amostras-fabricante/
+.vercel-static/
+node_modules/
+.git/
+.env*

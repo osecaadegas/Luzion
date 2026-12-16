@@ -17,10 +17,86 @@ export async function uploadCommercialPdf(db,group,id,file,label) {
 export function createReferralAdmin(ui) {
   const {db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,downloadCsv,role,publicOrigin,showLeads}=ui;
   const rpc=(name,input)=>query(db.rpc(name,input));
-  const canEdit=()=>['admin','super','manager','affiliate_manager'].includes(role());
-  const canPay=()=>['admin','super','manager','finance_manager'].includes(role());
+  const canEdit=()=>['admin','super','affiliate_manager'].includes(role());
+  const canPay=()=>['admin','super','finance_manager'].includes(role());
   const option=(records,empty)=>({'':empty,...Object.fromEntries(records.map(item=>[item.id,item.name]))});
   const num=input=>input.value===''?null:Number(input.value);
+
+  async function createLink() {
+    if(!canEdit())throw new Error('A sua conta não pode criar ligações de parceiro.');
+    heading('Criar link de parceiro','Escolha o parceiro, o destino e a comissão. A ligação fica pronta após guardar.');
+    const report=await rpc('cms_affiliate_report',{p_start:date(0),p_end:date(0),p_affiliate:null});
+    const partners=report.affiliates || [];
+    const codes=[...(report.codes || [])].sort((a,b)=>String(b.updated_at || '').localeCompare(String(a.updated_at || '')));
+    const form=panel('Nova ligação de referência');form.classList.add('referral-quick-form');
+    const affiliate=field(form,'Parceiro','','text',{'':'Selecione um parceiro',
+      ...Object.fromEntries(partners.filter(item=>item.enabled).map(item=>[item.id,item.name])),__new__:'Criar novo parceiro'});
+    affiliate.required=true;
+    const newPartner=element('div',null,form);newPartner.className='referral-new-partner';
+    const name=field(newPartner,'Nome do novo parceiro');name.maxLength=150;
+    const email=field(newPartner,'Email para entrar no portal','','email');email.maxLength=254;
+    const destination=field(form,'Destino','/produtos/','text',{'/produtos/':'Catálogo de produtos','/':'Página inicial',custom:'Outra página do site'});
+    const custom=field(form,'Endereço da página','/','text');custom.placeholder='/produtos/';
+    const code=field(form,'Código sugerido');code.required=true;code.maxLength=40;
+    const codeError=element('small',null,code.parentElement);codeError.className='form-error';codeError.setAttribute('role','alert');codeError.hidden=true;
+    const rate=field(form,'Comissão por unidade (€)','','number');rate.required=true;rate.min='0';rate.step='.01';
+    const rateHelp=element('small','Pode usar a comissão de uma ligação anterior deste parceiro ou indicar outro valor.',rate.parentElement);
+    rateHelp.className='section-note';
+    const suggest=value=>'LZ-'+String(value || 'PARCEIRO').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,20)+'-'+crypto.randomUUID().slice(0,4).toUpperCase();
+    let editedCode=false;
+    code.oninput=()=>{editedCode=true;codeError.hidden=true;};
+    const update=()=>{
+      const creating=affiliate.value==='__new__';
+      newPartner.hidden=!creating;name.required=creating;email.required=creating;
+      custom.parentElement.hidden=destination.value!=='custom';custom.required=destination.value==='custom';
+      if(!editedCode)code.value=suggest(creating?name.value:partners.find(item=>item.id===affiliate.value)?.name);
+      const previous=codes.find(item=>item.affiliate_id===affiliate.value);
+      if(previous && !rate.value)rate.value=previous.rate;
+    };
+    affiliate.onchange=update;name.oninput=()=>{if(!editedCode)code.value=suggest(name.value);};
+    destination.onchange=update;update();
+    const advanced=element('details',null,form);advanced.className='referral-advanced';
+    element('summary','Mais condições e regras de comissão',advanced);
+    element('p','Depois de criar a ligação, abra o código na lista de parceiros para configurar campanhas, produtos elegíveis, escalões ou datas.',advanced);
+    submitButton(form,'Criar link de parceiro',async()=>{
+      codeError.hidden=true;
+      const finalCode=code.value.trim().toUpperCase();
+      const path=destination.value==='custom'?custom.value.trim():destination.value;
+      if(!/^[A-Z0-9][A-Z0-9-]{2,39}$/.test(finalCode)) {
+        codeError.textContent='Use 3 a 40 letras, números ou hífenes.';codeError.hidden=false;code.focus();return;
+      }
+      if(!/^\/([a-z0-9][a-z0-9-]*\/){0,12}$/.test(path) || /^\/(admin|api|assets|account|parceiros|r|media)(\/|$)/.test(path)) {
+        custom.parentElement.hidden=false;custom.setCustomValidity('Escolha um endereço público do site, terminado em /.');
+        custom.reportValidity();custom.setCustomValidity('');return;
+      }
+      let partnerId=affiliate.value;
+      if(partnerId==='__new__') {
+        partnerId=await rpc('cms_save_affiliate',{p_id:null,p_name:name.value.trim(),p_email:email.value.trim(),p_enabled:true});
+        const created={id:partnerId,name:name.value.trim(),email:email.value.trim(),enabled:true};
+        partners.push(created);element('option',created.name,affiliate).value=partnerId;
+        affiliate.value=partnerId;newPartner.hidden=true;
+      }
+      try {
+        await rpc('cms_save_referral_code',{p_id:null,p_values:{affiliate_id:partnerId,code:finalCode,destination:path,
+          platform:'',rate:num(rate),window_days:90,starts_on:date(0),status:'active',notes:''}});
+      } catch(error) {
+        codeError.textContent=/unique|duplicate|cms_referral_codes_code_key/i.test(error.message)?
+          'Este código já existe. Escolha outro e volte a guardar.':error.message;
+        codeError.hidden=false;code.focus();return;
+      }
+      done('Link de parceiro criado.');
+      heading('Link de parceiro criado');
+      const result=panel('Pronto a partilhar');result.classList.add('referral-link-result');
+      const url=new URL('/r/'+encodeURIComponent(finalCode),publicOrigin).href;
+      element('p',partners.find(item=>item.id===partnerId)?.name || 'Parceiro',result);
+      const address=element('output',url,result);address.setAttribute('aria-label','Ligação de parceiro');
+      const actions=toolbar(result);
+      button('Copiar link',actions,async()=>{await navigator.clipboard.writeText(url);done('Link copiado.');},true);
+      button('Copiar código',actions,async()=>{await navigator.clipboard.writeText(finalCode);done('Código copiado.');});
+      button('Voltar a parceiros',actions,dashboard);
+    });
+  }
 
   async function dashboard() {
     heading('Referências e parceiros','Acompanhe os contactos confirmados, vendas e comissões por parceiro.');
@@ -34,8 +110,8 @@ export function createReferralAdmin(ui) {
     const body=element('div',null,main);let request=0,busy=false,previousData='',latest,selectedCode='',selectedMetric='clicks',view='performance';
     const selections=new Set();
     if(canEdit()) {
-      button('Adicionar parceiro',commands,()=>affiliateForm(),true);
-      button('Adicionar código',commands,()=>codeForm());
+      button('Criar link de parceiro',commands,createLink,true);
+      button('Adicionar parceiro',commands,()=>affiliateForm());
     }
     const selectPreset=()=>{
       const current=date(0);
@@ -175,7 +251,7 @@ export function createReferralAdmin(ui) {
       }
       const links=element('section',null,panels.partners);links.className='panel';element('h2','Códigos de referência',links);
       const grid=element('div',null,links);grid.className='stock-grid';
-      if(canEdit())button('+ Adicionar código',grid,()=>codeForm()).className='stock-create';
+      if(canEdit())button('Criar link de parceiro',grid,createLink).className='stock-create';
       if(!data.codes.length)element('p','Ainda não existem códigos nesta seleção.',grid);
       for(const code of data.codes) {
         const card=element('article',null,grid);card.className='stock-card stock-card-body';
@@ -366,5 +442,5 @@ export function createReferralAdmin(ui) {
     const timer=setInterval(()=>{if(!body.isConnected){clearInterval(timer);return;}void refresh(true);},20000);
     await refresh();
   }
-  return {dashboard};
+  return {dashboard,createLink};
 }

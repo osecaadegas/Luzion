@@ -101,7 +101,8 @@ test('referral attribution, verified accounts, completion, commission and payout
       '20261203101000_luzion_business_intelligence','20261203102000_luzion_catalogue_workflows',
       '20261203143000_luzion_vehicle_configurations','20261203145150_luzion_procurement','20261203173000_luzion_referrals',
       '20261203174000_luzion_affiliate_finance','20261203175000_luzion_partner_documents','20261203180000_luzion_supplier_portal',
-      '20261203181000_luzion_campaign_archive','20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview'];
+      '20261203181000_luzion_campaign_archive','20261204093137_luzion_supplier_catalogue_workflow','20261204100000_luzion_admin_overview',
+      '20261204130515_luzion_standard_vat','20261209120000_luzion_staff_email_directory'];
     for (const migration of migrations) await db.exec(await readFile(new URL('../supabase/migrations/'+migration+'.sql',import.meta.url),'utf8'));
     const [admin,firstUser,secondUser,customer,existing]=Array.from({length:5},()=>randomUUID());
     await db.query(`insert into auth.users(id,email,email_confirmed_at) values
@@ -119,6 +120,12 @@ test('referral attribution, verified accounts, completion, commission and payout
       return (await db.query('select public.'+name+'('+placeholders+') as value',args)).rows[0].value;
     };
     await as('authenticated',admin);
+    const directory=await db.query('select user_id,email,role from public.cms_staff_directory()');
+    assert.deepEqual(directory.rows.find(item=>item.user_id===existing),
+      {user_id:existing,email:'existing@example.invalid',role:'commercial'});
+    await as('authenticated',existing);
+    await assert.rejects(db.query('select * from public.cms_staff_directory()'),{code:'42501'});
+    await as('authenticated',admin);
     await assert.rejects(call('cms_revoke_staff_access',[admin]),{code:'42501'});
     await call('cms_revoke_staff_access',[existing]);
     assert.deepEqual((await db.query('select role,enabled from public.cms_users where user_id=$1',[existing])).rows,
@@ -129,8 +136,15 @@ test('referral attribution, verified accounts, completion, commission and payout
     const terms={destination:'/produtos/',platform:'Instagram',rate:300,window_days:90,starts_on:'2000-01-01',status:'active',notes:''};
     const firstCode=await call('cms_save_referral_code',[null,{...terms,affiliate_id:first,code:'CREATOR01',product_id:'car',campaign_id:campaign}]);
     await call('cms_save_referral_code',[null,{...terms,affiliate_id:second,code:'CREATOR02'}]);
+    const quickCode=await call('cms_save_referral_code',[null,{affiliate_id:second,code:'QUICK03',destination:'/',
+      platform:'',rate:200,window_days:90,starts_on:'2000-01-01',status:'active',notes:''}]);
+    await db.exec('reset role');
+    assert.deepEqual((await db.query('select platform,notes from public.cms_referral_codes where id=$1',[quickCode])).rows,
+      [{platform:'',notes:''}]);
+    await as('authenticated',admin);
     await assert.rejects(call('cms_save_referral_code',[null,{...terms,affiliate_id:second,code:'EVIL03',destination:'//example.invalid/'}]),{code:'23514'});
     await as('anon');
+    await assert.rejects(db.query('select * from public.cms_staff_directory()'),{code:'42501'});
     await assert.rejects(call('cms_revoke_staff_access',[existing]),{code:'42501'});
     await assert.rejects(call('cms_resolve_referral',['CREATOR01']),{code:'42501'});
     await as('service_role');
@@ -186,9 +200,11 @@ test('referral attribution, verified accounts, completion, commission and payout
     assert.deepEqual(await call('cms_my_commercial_documents',['enquiries']),[]);
     await as('authenticated',admin);
     const {today}=(await db.query("select (now() at time zone 'Europe/Lisbon')::date::text as today")).rows[0];
-    const register=async(id,qty,payment)=>call('cms_register_configured_sale',[id,'car',lead,null,null,today,qty,1000,0,23,500,40,payment,null,null]);
+    const register=async(id,qty,payment)=>call('cms_register_configured_sale',[id,'car',lead,null,null,today,qty,1000,0,6,500,40,payment,null,null]);
     const sale=randomUUID(), secondSale=randomUUID();
     await register(sale,1,'pending');
+    const saleTax=(await db.query('select vat_rate::int,vat_amount::int from public.cms_sales where id=$1',[sale])).rows[0];
+    assert.deepEqual(saleTax,{vat_rate:23,vat_amount:230});
     await assert.rejects(call('cms_finish_affiliate_sale',[sale,null,'not_applicable','pending']),/pagamento integral/);
     await db.query("update public.cms_sales set payment_status='paid' where id=$1",[sale]);
     await call('cms_finish_affiliate_sale',[sale,'STOCK-1','not_applicable','pending']);
@@ -224,11 +240,12 @@ test('referral attribution, verified accounts, completion, commission and payout
     assert.equal((await db.query("select event from public.cms_lead_activity where lead_id=$1 and stage='negotiation'",[lead])).rows[0].event,'stage_changed');
     await call('cms_move_lead_stage',[lead,'negotiation','won']);
     const proposal=randomUUID();
-    assert.equal(await call('cms_make_lead_proposal',[proposal,lead,'car',2,990,23,today,'Entrega a combinar.']),proposal);
-    const quote=(await db.query('select product_name,unit_net,quantity,terms from public.cms_lead_proposals where id=$1',[proposal])).rows[0];
+    assert.equal(await call('cms_make_lead_proposal',[proposal,lead,'car',2,990,13,today,'Entrega a combinar.']),proposal);
+    const quote=(await db.query('select product_name,unit_net,quantity,vat_rate,terms from public.cms_lead_proposals where id=$1',[proposal])).rows[0];
     assert.equal(quote.product_name,'Veículo de teste');
     assert.equal(Number(quote.unit_net),990);
     assert.equal(quote.quantity,2);
+    assert.equal(Number(quote.vat_rate),23);
     const supplier=(await db.query("insert into public.cms_partners(kind,name) values('supplier','Fornecedor de teste') returning id")).rows[0].id;
     const model=(await db.query("insert into public.cms_supplier_models(supplier_id,manufacturer,name,reference,category,currency,product_id) values($1,'Fábrica','Veículo de teste','A','Microcarros','EUR','car') returning id",[supplier])).rows[0].id;
     const order=randomUUID();

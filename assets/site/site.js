@@ -5,6 +5,7 @@ const {categories,publishedProducts,specificationLabels} = embedded
   : await import('../../data/catalogue.mjs');
 const getCategory = id => categories.find(category => category.id === id);
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
+import { chatEnquirySessionStorage, validEnquiryPhone } from './support-chat-links.mjs';
 
 const adminLink=document.querySelector('[data-admin-link]');
 if(adminLink) void (async()=>{
@@ -15,7 +16,7 @@ if(adminLink) void (async()=>{
     const {data:{user},error}=await db.auth.getUser();
     if(error || !user) return;
     const accountLink=document.querySelector('[data-luzion-account]');
-    if(accountLink) accountLink.textContent='Minha conta';
+    if(accountLink) accountLink.textContent='A minha conta';
     const {data:member, error:memberError}=await db.from('cms_users').select('role').eq('user_id',user.id).eq('enabled',true).maybeSingle();
     if(!memberError && ['admin','super'].includes(member?.role)) adminLink.hidden=false;
   } catch { /* The public site remains usable when account services are unavailable. */ }
@@ -223,27 +224,37 @@ if (gallery) {
   const mainImage = gallery.querySelector('.gallery-main img');
   const zoomImage = document.querySelector('#image-dialog img');
   const position = gallery.querySelector('[data-gallery-position]');
+  const thumbnailStrip = gallery.querySelector('.gallery-thumbs');
+  const visibleThumbnails = () => thumbnailStrip?.hidden ? [] : thumbnails.filter(button => !button.hidden);
   const showImage = index => {
-    const thumbnail = thumbnails[(index + thumbnails.length) % thumbnails.length];
+    const visible = visibleThumbnails();
+    const thumbnail = visible[(index + visible.length) % visible.length];
     const selected = thumbnail?.querySelector('img');
     if (!selected || !mainImage) return;
-    mainImage.src = selected.src;
-    mainImage.alt = selected.alt;
-    mainImage.style.objectFit = selected.style.objectFit;
-    mainImage.style.objectPosition = selected.style.objectPosition;
-    if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+    if (!gallery.dataset.vehicleMounted) {
+      mainImage.src = selected.src;
+      mainImage.alt = selected.alt;
+      mainImage.style.objectFit = selected.style.objectFit;
+      mainImage.style.objectPosition = selected.style.objectPosition;
+      if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+    }
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
-    if (position) position.textContent = `${Number(thumbnail.dataset.galleryIndex) + 1} de ${thumbnails.length} fotografias`;
+    if (position) position.textContent = `${visible.indexOf(thumbnail) + 1} de ${visible.length} fotografias`;
     thumbnail.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    gallery.dispatchEvent(new CustomEvent('luzion:gallery-change', { detail:Number(thumbnail.dataset.galleryIndex) }));
   };
   thumbnails.forEach((button, index) => button.addEventListener('click', () => showImage(index)));
-  gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') - 1));
-  gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + 1));
+  const currentIndex = () => visibleThumbnails().findIndex(button => button.getAttribute('aria-pressed') === 'true');
+  gallery.querySelector('[data-gallery-previous]')?.addEventListener('click', () => showImage(currentIndex() - 1));
+  gallery.querySelector('[data-gallery-next]')?.addEventListener('click', () => showImage(currentIndex() + 1));
   gallery.addEventListener('keydown', event => {
-    if (!thumbnails.length || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    if (visibleThumbnails().length < 2 || !['ArrowLeft', 'ArrowRight'].includes(event.key) ||
+        !event.target.closest('[data-gallery-index], [data-gallery-previous], [data-gallery-next], [data-zoom]')) return;
     event.preventDefault();
-    showImage(thumbnails.findIndex(button => button.getAttribute('aria-pressed') === 'true') + (event.key === 'ArrowRight' ? 1 : -1));
+    showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
+  const config = gallery.querySelector('[data-vehicle-config]');
+  if (config) void import('./vehicle-configurator.mjs?v=acabamentos-luzion').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -262,9 +273,28 @@ if (form) {
   const selectedProduct = publishedProducts.find(item => item.slug === params.get('produto'));
   const selectedCategory = categories.find(item => item.id === params.get('categoria'));
   if (selectedType && [...type.options].some(option => option.value === selectedType)) type.value = selectedType;
+  else if (location.pathname === '/contactos/') type.value = 'test-drive';
   if (selectedProduct) product.value = selectedProduct.slug;
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
+  if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
+    void import('./vehicle-configurations.mjs?v=acabamentos-luzion').then(({selectionSummary}) => {
+      const message = form.querySelector('#form-message');
+      const selection = selectionSummary(selectedProduct.slug, params);
+      if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;
+    });
+  }
   form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
+  const preference = form.querySelector('#form-contact-preference');
+  const updateContactPreference = () => {
+    if (!preference) return;
+    const wantsPhone = preference.value === 'telefone';
+    form.querySelector('#form-email').required = !wantsPhone;
+    form.querySelector('#form-phone').required = wantsPhone;
+    form.querySelector('#sandrine-email-required').hidden = wantsPhone;
+    form.querySelector('#sandrine-phone-required').hidden = !wantsPhone;
+  };
+  preference?.addEventListener('change', updateContactPreference);
+  updateContactPreference();
   const updateContext = () => {
     const selected = publishedProducts.find(item => item.slug === product.value);
     form.querySelectorAll('#form-product option[data-category]').forEach(option => { option.hidden = Boolean(categorySelect.value && option.dataset.category !== categorySelect.value); });
@@ -302,15 +332,21 @@ if (form) {
     let first = null;
     for (const [id, errorId] of required) {
       const input = form.querySelector(`#${id}`); const error = form.querySelector(`#${errorId}`);
-      const valid = input.value.trim() && input.checkValidity();
+      const valid = input.value.trim() ? input.checkValidity() : !input.required;
       error.textContent = valid ? '' : 'Preencha este campo corretamente.';
       input.setAttribute('aria-invalid', String(!valid));
       if (!valid && !first) first = input;
     }
     const phone = form.querySelector('#form-phone'); const phoneError = form.querySelector('#error-phone');
-    const validPhone = !phone.value.trim() || /^(\+351)?[29]\d{8}$/.test(phone.value.replace(/[\s()-]/g, ''));
-    phoneError.textContent = validPhone ? '' : 'Introduza um número português válido ou deixe o campo vazio.';
+    const phoneValue = phone.value.trim();
+    const validPhone = phoneValue ? (preference ? validEnquiryPhone(phoneValue) : /^(\+351)?[29]\d{8}$/.test(phoneValue.replace(/[\s()-]/g, ''))) : !phone.required;
+    phoneError.textContent = validPhone ? '' : preference ? 'Introduza um número de telefone válido.' : 'Introduza um número português válido ou deixe o campo vazio.';
     phone.setAttribute('aria-invalid', String(!validPhone)); if (!validPhone && !first) first = phone;
+    if(form.dataset.b2bForm && !phoneValue && !form.querySelector('#form-email').value.trim()) {
+      phoneError.textContent='Indique um email ou um telefone para podermos responder.';
+      phone.setAttribute('aria-invalid','true');
+      if(!first) first=phone;
+    }
     const consent = form.querySelector('#form-privacy');
     form.querySelector('#error-privacy').textContent = consent.checked ? '' : 'Confirme que leu a Política de Privacidade.';
     if (!consent.checked && !first) first = consent;
@@ -326,6 +362,12 @@ if (form) {
       if(new URL(form.action).pathname==='/api/enquiries' && globalThis.crypto?.randomUUID) {
         requestId ??= crypto.randomUUID();
         payload.set('request_id',requestId);
+        if(payload.get('origem')==='sandrine') {
+          try {
+            const chatSession=sessionStorage.getItem(chatEnquirySessionStorage);
+            if(chatSession)payload.set('chat_session_id',chatSession);
+          } catch {}
+        }
       }
       let send=fetch;
       if(new URL(form.action).pathname==='/api/enquiries' && document.querySelector('[data-luzion-account]')) {
@@ -334,13 +376,17 @@ if (form) {
         if(session) send=(endpoint,options)=>fetch(endpoint,{...options,headers:{...options.headers,Authorization:'Bearer '+session.access_token}});
       }
       const confirmation=await submitEnquiry(form.action,payload,send);
+      if(payload.has('chat_session_id')) {
+        try { sessionStorage.removeItem(chatEnquirySessionStorage); } catch {}
+      }
       if(confirmation.leadId) document.dispatchEvent(new CustomEvent('luzion:verified-lead',{detail:{id:confirmation.leadId}}));
       requestId=null;
       track('contact_form_submitted',enquiryContext());
+      if(form.dataset.b2bForm) track('b2b_proposal_submitted',{sector:form.querySelector('#form-business-sector')?.value || '',product:product.value});
       if(type.value==='financiamento') track('financing_requested',enquiryContext());
       if(type.value==='test-drive') track('test_drive_requested',enquiryContext());
       status.textContent = 'Pedido recebido. A equipa entrará em contacto consigo.';
-      form.reset(); updateContext();
+      form.reset(); updateContext(); updateContactPreference();
     } catch (error) { status.textContent = `Não foi possível enviar o pedido: ${error.message}`; }
     finally { button.disabled = false; button.textContent = 'Enviar pedido'; }
   });

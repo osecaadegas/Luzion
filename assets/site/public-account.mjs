@@ -30,6 +30,7 @@ function field(parent,label,type,value='') {
 }
 function rows(parent,headers,values) {
   if(!values.length) {make('p','Sem registos para apresentar.',parent);return;}
+  parent.classList.add('account-panel-wide');
   const wrapper=make('div',null,parent);wrapper.className='account-table-scroll';
   const table=make('table',null,wrapper);const head=make('tr',null,make('thead',null,table));
   for(const name of headers) {const item=make('th',name,head);item.scope='col';}
@@ -205,17 +206,22 @@ async function customerDashboard(db,profile,supplier) {
   const actions=make('div',null,portal);actions.className='actions';
   if(profile.affiliate || supplier.enabled) anchor(actions,'Portal de parceiros','/parceiros/');
   if(profile.staff) anchor(actions,'Administração','/admin/');
-  const personal=section('Perfil',portal);
-  make('p',profile.email,personal);
-  const name=field(personal,'Nome','text',profile.profile?.name || '');name.maxLength=150;
-  const phone=field(personal,'Telefone','tel',profile.profile?.phone || '');phone.maxLength=80;
-  button(personal,'Guardar perfil',async()=>{
+  const personal=section('Os seus dados',portal);personal.classList.add('account-profile');
+  make('p','Confirme os seus contactos para que a equipa Luzion possa responder aos seus pedidos.',personal).className='account-panel-copy';
+  const email=make('div',null,personal);email.className='account-email';
+  make('span','Email da conta Google',email);make('strong',profile.email,email);
+  const fields=make('div',null,personal);fields.className='account-profile-fields';
+  const name=field(fields,'Nome','text',profile.profile?.name || '');name.maxLength=150;name.autocomplete='name';
+  const phone=field(fields,'Telefone','tel',profile.profile?.phone || '');phone.maxLength=80;phone.autocomplete='tel';
+  button(personal,'Guardar alterações',async()=>{
     await rpc(db,'cms_save_customer_profile',{p_name:name.value,p_phone:phone.value});show('Perfil atualizado.');
-  });
-  const referral=field(personal,'Código de referência para o próximo pedido','text');referral.maxLength=40;
-  const feedback=make('span',null,personal);feedback.setAttribute('role','status');
+  }).className='button button-primary';
+  const referralBox=section('Código de referência',portal);referralBox.classList.add('account-referral-entry');
+  make('p','Recebeu um código de parceiro? Use-o no seu próximo pedido.',referralBox).className='account-panel-copy';
+  const referral=field(referralBox,'Código para o próximo pedido','text');referral.maxLength=40;
+  const feedback=make('span',null,referralBox);feedback.setAttribute('role','status');
   referralInput(referral,feedback);
-  button(personal,'Usar código num pedido',async()=>{
+  button(referralBox,'Usar código num pedido',async()=>{
     const code=referral.value.trim().toUpperCase();
     const response=await referralPost('validate',{code});
     if((await response.json()).status!=='active') throw new Error('Código indisponível.');
@@ -261,19 +267,29 @@ if(portal) void (async()=>{
     if(oauthCode || oauthError) history.replaceState(null,'',location.pathname);
     const session=data.session;
     if(!session) {
-      show(error || oauthError?'Não foi possível iniciar sessão. Pode tentar novamente.':'Entre com a sua conta Google.');
-      button(portal,'Continuar com Google',async()=>{
+      portal.classList.add('account-login');
+      const card=make('div',null,portal);card.className='account-signin-card';
+      make('span','Acesso seguro',card).className='eyebrow';
+      make('h2','Bem-vindo à Luzion.',card);
+      make('p','Entre com a sua conta Google para acompanhar a sua atividade.',card).className='account-panel-copy';
+      card.append(notice);
+      show(error || oauthError?'Não foi possível iniciar sessão. Tente novamente.':'');
+      const google=button(card,'Continuar com Google',async()=>{
         const next=safeReturn(query.get('next'));
         if(next) sessionStorage.setItem('luzion-account-next',next);
         else sessionStorage.removeItem('luzion-account-next');
         const result=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
         if(result.error) throw result.error;
       });
-      anchor(portal,'Política de Privacidade','/politica-privacidade/');
-      anchor(portal,'Termos e cookies','/termos-utilizacao/');
+      google.className='account-google-button';
+      const mark=make('span','G',null);mark.className='account-google-mark';mark.setAttribute('aria-hidden','true');google.prepend(mark);
+      const legal=make('div',null,card);legal.className='account-legal';
+      anchor(legal,'Privacidade','/politica-privacidade/');
+      anchor(legal,'Termos e cookies','/termos-utilizacao/');
       return;
     }
     show('');
+    portal.closest('.account-stage')?.classList.add('is-authenticated');
     await bindReferral(session.access_token).catch(()=>{});
     const [profile,supplier]=await Promise.all([rpc(db,'cms_customer_portal'),rpc(db,'cms_supplier_portal')]);
     if(oauthCode) {
@@ -282,7 +298,8 @@ if(portal) void (async()=>{
       if(intended) {location.replace(intended);return;}
       if((profile.affiliate || supplier.enabled) && portal.dataset.portal==='customer') {location.replace('/parceiros/');return;}
     }
-    button(portal,'Terminar sessão',async()=>{const result=await db.auth.signOut();if(result.error)throw result.error;location.reload();});
+    const topActions=make('div',null,portal);topActions.className='account-top-actions';
+    button(topActions,'Terminar sessão',async()=>{const result=await db.auth.signOut();if(result.error)throw result.error;location.reload();});
     if(portal.dataset.portal==='partner') {
       if(!profile.affiliate && !supplier.enabled) make('p','A Luzion precisa de autorizar o email desta conta para abrir o portal.',portal);
       if(supplier.enabled) await supplierDashboard(db,supplier);

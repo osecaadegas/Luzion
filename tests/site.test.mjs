@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
+import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
@@ -11,6 +13,36 @@ import { createRenderer } from '../scripts/render-site.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
 const sitemap = read('sitemap.xml');
+
+test('received stock is visible on the public product and catalogue pages',async()=>{
+  const product=products.find(item=>item.slug==='xiangyuan-sx-sq4');
+  const renderer=createRenderer({dynamic:true,publishedProducts:[{...product,stockStatus:'Em stock'}]});
+  const pages=await renderer.getPages();
+  assert.match(pages.get('/produtos/xiangyuan-sx-sq4/'),/Em stock na Luzion/);
+  assert.match(pages.get('/produtos/'),/class="product-stock-status">Em stock/);
+});
+
+test('company sectors have photographed cards and pages with published solutions', async () => {
+  const renderer = createRenderer();
+  const pages = await renderer.getPages();
+  const companies = pages.get('/empresas/');
+  const sectors = ['jardinagem-e-agricultura', 'autarquias', 'construcao', 'aluguer-de-equipamentos', 'instituicoes', 'transporte-interno'];
+  assert.equal((companies.match(/class="sector-card"/g) || []).length, sectors.length);
+  for (const slug of sectors) {
+    const path = `/empresas/${slug}/`;
+    assert.ok(companies.includes(`href="${path}"`));
+    const page = pages.get(path);
+    assert.ok(page && page.includes('Onde podemos ajudar'));
+    assert.match(page, /class="sector-detail-media"><img src="\/assets\//);
+    assert.match(page, /href="\/empresas\/#pedido"/);
+    assert.match(page, /href="\/empresas\/"/);
+    assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
+  }
+  assert.match(pages.get('/empresas/transporte-interno/'), /href="\/produtos\/xiangyuan-sq4-cargo-box\/"/);
+  assert.match(pages.get('/empresas/construcao/'), /href="\/maquinaria\/"/);
+  const limited = await createRenderer({publishedProducts: publishedProducts.filter(product => product.slug !== 'xiangyuan-sq4-cargo-box')}).getPages();
+  assert.doesNotMatch(limited.get('/empresas/transporte-interno/'), /href="\/produtos\/xiangyuan-sq4-cargo-box\/"/);
+});
 
 test('terms collect the cookie and analytics notices, preserving CMS text and the former URL', async () => {
   const renderer=createRenderer({trafficEnabled:true,content:{cookies:{heading:'Preferências atualizadas pela Luzion'},terms:{heading:'Condições publicadas'}}});
@@ -56,6 +88,98 @@ test('catalogue publishes only complete, uniquely identified products', () => {
   assert.ok(existsSync(join(root, 'produtos/luzion-tres-rodas/index.html')));
 });
 
+test('manufacturer sheets show the translated specifications of each model beside its gallery', async () => {
+  const expected = new Map([
+    ['xiangyuan-sx-sq4', ['Até 100 km', '282 kg', '125/65-12']],
+    ['luzion-tres-rodas', ['Até 100 km', '270 kg', '120/70-12']],
+    ['xiangyuan-triciclo-lazer', ['Até 100 km', '270 kg', '120/70-12']],
+    ['xiangyuan-sq3-pickup', ['Até 100 km', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-pickup', ['Até 100 km', '320 kg', '135/70-12']],
+    ['xiangyuan-sq4-cargo-box', ['Até 100 km', '360 kg', '1 140 × 1 100 × 920 mm']]
+  ]);
+  const pages = await createRenderer().getPages();
+  for (const [slug, values] of expected) {
+    const path = `/produtos/${slug}/`;
+    for (const page of [pages.get(path), read(`${path.slice(1)}index.html`)]) {
+      const sheet = page.match(/<section class="manufacturer-sheet"[\s\S]*?<\/section>/)?.[0];
+      assert.ok(sheet, `Missing sheet for ${slug}`);
+      assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
+      assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
+      assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
+      assert.match(sheet, /Ficha técnica do fabricante[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
+      assert.match(sheet, /Autonomia<\/th><td>[^<]*conforme a bateria e a versão/);
+      for (const value of values) assert.ok(sheet.includes(value), `${value} missing for ${slug}`);
+    }
+  }
+  assert.doesNotMatch(pages.get('/produtos/luzion-microcarro-eletrico/'), /class="manufacturer-sheet"/);
+  const sxSq4 = products.find(product => product.slug === 'xiangyuan-sx-sq4');
+  const preview = createRenderer({ dynamic: true }).productPage({ ...sxSq4, specs: { ...sxSq4.specs, range: 'Até 95 km na versão Luzion' } });
+  assert.match(preview, /Até 100 km/);
+  assert.match(preview, /Até 95 km na versão Luzion/);
+  const cms = createRenderer({ dynamic: true });
+  const luzionMicrocar = products.find(product => product.slug === 'luzion-microcarro-eletrico');
+  assert.doesNotMatch(cms.productPage({ ...luzionMicrocar, model: 'SX-SQ4' }), /class="manufacturer-sheet"/);
+  const pickup=products.find(product => product.slug === 'xiangyuan-sq4-pickup');
+  for(const page of [pages.get('/produtos/xiangyuan-sq4-pickup/'),cms.productPage(pickup)]) {
+    assert.match(page, /<p class="product-lead">Pickup elétrico compacto de quatro rodas da gama Luzion/);
+    assert.match(page, /<div class="product-range">[\s\S]*?<strong>Até 100 km<\/strong>[\s\S]*?Varia com a bateria/);
+    assert.doesNotMatch(page, /<p class="product-lead">[^<]*Xiangyuan/);
+    assert.doesNotMatch(page, /<dt>Fabricante<\/dt><dd>Taizhou Xiangyuan/);
+    assert.match(page, /Condução e configuração[\s\S]*Categoria AM[\s\S]*L6e na versão Luzion homologada/);
+    assert.match(page, /Autonomia indicada<\/dt><dd>Até 100 km<\/dd>/);
+    assert.match(page, /Pedir ficha da versão/);
+    assert.doesNotMatch(page, /<h2>Garantia e segurança<\/h2>/);
+  }
+  const threeWheelPickup = pages.get('/produtos/xiangyuan-sq3-pickup/');
+  assert.match(threeWheelPickup, /Categoria AM[\s\S]*L2e na versão Luzion homologada/);
+  assert.match(threeWheelPickup, /As opções da ficha do fabricante podem incluir versões com outra homologação/);
+  assert.match(threeWheelPickup, /confirme a ficha da unidade, a potência, a autonomia/);
+  assert.match(pages.get('/produtos/luzion-microcarro-eletrico/'), /<h3>Ficha técnica<\/h3>/);
+  for (const [slug, model, reference] of [['luzion-tres-rodas', 'SQ3', 'AERA-SQ3'], ['xiangyuan-triciclo-lazer', 'AERA-Leisure', 'AERA-Tricycle-Leisure']]) {
+    const product = products.find(item => item.slug === slug);
+    assert.ok(cms.productPage({ ...product, model }).includes(`<p class="manufacturer-sheet-model">${reference}</p>`));
+  }
+});
+
+test('Xiangyuan galleries use Luzion colour chips and each roof finish in two views', () => {
+  assert.deepEqual(paintColours.map(paint => Number(paint.id)), Array.from({length:30},(_,index) => index+1));
+  assert.deepEqual(roofFinishes.map(roof => roof.id), ['mesma-cor', 'branco', 'preto']);
+  const configurable = publishedProducts.filter(product => anglesFor(product.slug));
+  assert.equal(configurable.length,6);
+  for (const product of configurable) {
+    const page = read(`produtos/${product.slug}/index.html`);
+    const angles = anglesFor(product.slug);
+    assert.ok(angles.length>=2);
+    assert.equal((page.match(/data-vehicle-paint="\d+"/g) || []).length,30);
+    assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
+    const roofSelect = page.match(/<select name="acabamento"[^>]*>([\s\S]+?)<\/select>/)?.[1] || '';
+    assert.deepEqual([...roofSelect.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([,id,label]) => ({id,label})),
+      roofFinishes.map(({id,label}) => ({id,label})));
+    assert.doesNotMatch(page, /data-paint-mode|amostras-fabricante|assets\/manufacturer\/xiangyuan/);
+    assert.match(page,/site\.js\?v=acabamentos-luzion/);
+    assert.ok(paintColours.some(paint => paint.id === defaultPaintFor(product.slug)));
+    for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
+    for (const paint of paintColours) assert.ok(page.includes("--vehicle-paint:" + paint.hex), paint.id);
+    const colourPhotos = paintColours.flatMap(paint => roofFinishes.flatMap(({ id }) =>
+      [paintPhotoFor(product.slug,paint.id,false,id),paintPhotoFor(product.slug,paint.id,true,id)]));
+    assert.equal(new Set(colourPhotos).size,180);
+    for (const photo of colourPhotos) assert.ok(existsSync(join(root,photo.slice(1))), photo);
+  }
+  for (const sample of [...cabins,...wheels]) assert.ok(existsSync(join(root,sample.src.slice(1))));
+  const choice = new URLSearchParams('cor=23&interior=bege&jantes=pretas');
+  assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),'Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas');
+  for (const { id, label } of roofFinishes) {
+    choice.set('acabamento', id);
+    assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),`Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas · ${label}`);
+  }
+  assert.match(read('contactos/index.html'),/site\.js\?v=contactos-form-focus/);
+  assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none&acabamento=incorreto')),'');
+  assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
+  assert.equal(paintPhotoFor('xiangyuan-sx-sq4','31'),null);
+  assert.equal(paintPhotoFor('luzion-microcarro-eletrico','3'),null);
+  assert.equal(paintPhotoFor('xiangyuan-sx-sq4','3',false,'incorreto'),null);
+});
+
 test('every internal page link and local media reference resolves', () => {
   const paths = [...sitemap.matchAll(/<loc>https:\/\/luzion\.pt([^<]+)<\/loc>/g)].map(match => match[1]);
   const routeFiles = [
@@ -83,7 +207,7 @@ test('every internal page link and local media reference resolves', () => {
       assert.ok(existsSync(join(root, target)), `Broken link ${url} in ${file}`);
     }
     for (const [, src] of html.matchAll(/\b(?:src|data-src)="([^"]+)"/g)) {
-      if (src.startsWith('/')) assert.ok(existsSync(join(root, decodeURI(src.slice(1)))), `Missing asset ${src} in ${file}`);
+      if (src.startsWith('/')) assert.ok(existsSync(join(root, decodeURI(src.split(/[?#]/)[0].slice(1)))), `Missing asset ${src} in ${file}`);
     }
   }
 });
@@ -101,12 +225,44 @@ test('microcars lead the category grid and scooters keep their own entrance', ()
   }
 });
 
+test('the homepage keeps equipment out of urban mobility and featured vehicles', async () => {
+  const renderer = createRenderer({
+    dynamic: true,
+    categories: categories.map(category => ({ ...category, homepage: true })),
+    publishedProducts: publishedProducts.map(product => ({
+      ...product, featured: product.featured || product.categoryId === 'garden'
+    }))
+  });
+  const cmsHome = (await renderer.getPages()).get('/');
+
+  for (const html of [read('index.html'), cmsHome]) {
+    const section = name => html.match(new RegExp(`<section [^>]+aria-labelledby="${name}"[^>]*>[\\s\\S]*?<\\/section>`))?.[0];
+    const mobility = section('home-mobility-title');
+    const featured = section('home-featured-title');
+    const equipment = section('home-equipment-title');
+    const other = section('home-other-title');
+
+    assert.match(html, /href="#categorias"[^>]*>Explorar mobilidade urbana/);
+    assert.match(mobility, /\/mobilidade-urbana\/microcarros\/[\s\S]*\/mobilidade-urbana\/scooters-eletricas\//);
+    assert.doesNotMatch(mobility, /href="\/(?:jardinagem|maquinaria)\//);
+    assert.deepEqual(new Set([...featured.matchAll(/data-category="([^"]+)"/g)].map(([, category]) => category)), new Set(['urban']));
+    assert.match(equipment, /Equipamentos para empresas e particulares/);
+    assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
+    assert.match(equipment, /href="\/jardinagem\/"/);
+    assert.match(equipment, /href="\/maquinaria\/"/);
+    assert.match(equipment, /href="\/contactos\/\?tipo=proposta"/);
+    assert.match(other, /href="\/mobilidade-assistida\/"/);
+    assert.ok(html.indexOf(mobility) < html.indexOf(featured));
+    assert.ok(html.indexOf(featured) < html.indexOf(equipment));
+  }
+});
+
 test('urban photos show the red microcar and the separate three-wheel model', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
   const carIntro = car.split('<section class="section detail-body">')[0];
   assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
-  assert.ok(threeWheels.includes('src="/assets/manufacturer/xiangyuan/aera-sq3-blue-front.png"'));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
 });
 
@@ -152,21 +308,23 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
   assert.ok(threeWheels.includes('"manufacturer":{'));
   assert.ok(threeWheels.includes('AERA-SQ3'));
-  assert.ok(threeWheels.includes('aera-sq3-blue-front.png'));
-  assert.ok(threeWheels.includes('aera-sq3-green-rear.png'));
-  assert.ok(threeWheels.includes('conforme a versão (fabricante)'));
-  assert.ok(threeWheels.includes('ainda não foram confirmados'));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
+  assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas').at(-1).src));
+  assert.ok(threeWheels.includes('Os valores e equipamentos indicados podem variar conforme a versão.'));
+  assert.ok(threeWheels.includes('Categoria AM'));
+  assert.ok(threeWheels.includes('Confirme a categoria na ficha da unidade proposta.'));
   assert.ok(read('mobilidade-urbana/veiculos-tres-rodas/index.html').includes('data-slug="luzion-tres-rodas"'));
 });
 
-test('all six supplied Xiangyuan models have distinct enquiry pages and manufacturer photos', () => {
+test('all six Xiangyuan models have distinct enquiry pages without original supplier photos', () => {
   const slugs = ['luzion-tres-rodas', 'xiangyuan-sx-sq4', 'xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box', 'xiangyuan-triciclo-lazer'];
   for (const slug of slugs) {
     const page = read(`produtos/${slug}/index.html`);
     assert.ok(page.includes('Sob consulta'), slug);
     assert.ok(page.includes('Pedir informações'), slug);
-    assert.ok(page.includes('/assets/manufacturer/xiangyuan/'), slug);
-    assert.ok(page.includes('Catálogo do fabricante'), slug);
+    assert.ok(page.includes(anglesFor(slug)[0].src), slug);
+    assert.doesNotMatch(page, /assets\/manufacturer\/xiangyuan|amostras-fabricante|xiangyuan\.top/, slug);
+    assert.ok(page.includes('Ficha técnica do fabricante'), slug);
     assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
@@ -176,13 +334,29 @@ test('all six supplied Xiangyuan models have distinct enquiry pages and manufact
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
 
+test('configured social profiles appear in the homepage hero and footer', async () => {
+  const links={instagram:'https://www.instagram.com/luzion.pt/',facebook:'https://www.facebook.com/luzion.pt',
+    tiktok:'https://www.tiktok.com/@luzion-example',whatsapp:'351924698832'};
+  const page=(await createRenderer({business:{...business,...links}}).getPages()).get('/');
+  for(const area of ['hero-social','footer-social']) {
+    const navigation=page.match(new RegExp('<nav class="social-links '+area+'"[^>]*>(.*?)</nav>'))?.[1];
+    assert.ok(navigation,area);
+    for(const url of [links.instagram,links.facebook,links.tiktok,'https://wa.me/'+links.whatsapp]) {
+      assert.ok(navigation.includes('href="'+url+'"'),url);
+    }
+  }
+  assert.doesNotMatch(read('index.html'),/class="social-links hero-social"/);
+});
+
 test('new manuals are assigned only to their documented product families', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const mower = read('produtos/corta-relvas-amd/index.html');
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
-  assert.ok(read('index.html').includes('Mais de 45 km'));
-  assert.ok(!read('index.html').includes('Até 100km'));
+  const hero = read('index.html').split('<section class="section categories-home"')[0];
+  assert.match(hero, /Até 100 km<\/span><span class="label">autonomia conforme a versão/);
+  assert.match(hero, /45 km\/h<\/span><span class="label">velocidade máxima/);
+  assert.ok(car.includes('Mais de 45 km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
   assert.ok(mower.includes(encodeURI('MANUAL TRADUZIDO MOINHO CORTAR RELVA.pdf')));
   assert.ok(!mower.includes('45°'));
@@ -227,7 +401,12 @@ test('published product pages show their own price, documented specs and gallery
     assert.ok(page.includes('data-gallery-next') === (product.images.length > 1), product.slug);
     const expectedPrice = product.price?.amount != null ? `${new Intl.NumberFormat('de-DE').format(product.price.amount)} €` : 'Sob consulta';
     assert.ok(page.includes(expectedPrice), product.slug);
-    for (const value of Object.values(product.specs)) assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
+    const sheet = xiangyuanSpecSheet(product);
+    const translatedKeys = new Set(sheet?.groups.flatMap(([, rows]) => rows.map(([key]) => key)));
+    for (const [key, value] of Object.entries(product.specs)) {
+      if (translatedKeys.has(key) && /\((?:catálogo do )?fabricante\)$/iu.test(value)) continue;
+      assert.ok(page.includes(value.replaceAll('&', '&amp;')), `${product.slug}: ${value}`);
+    }
   }
 });
 

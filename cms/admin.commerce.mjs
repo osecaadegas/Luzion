@@ -1,5 +1,6 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
-import { formatDay,readPreference,writePreference } from './admin.ui.mjs';
+import { downloadFile,formatDay,lisbonDateTime,loadLibrary,readPreference,writePreference,VAT_RATE,vatAmount,withVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
+import { inventoryWorkbook } from './admin.procurement-xlsx.mjs';
 import { studioCover } from '/assets/site/product-studio.mjs';
 
 const money=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
@@ -24,7 +25,7 @@ export function createCommerce(ui) {
     slugify,validatedSlug,downloadCsv,memberId,openOrder}=ui;
   const select=(table,columns)=>db.from(table).select(columns);
   const options=(records,key='id',label='name',empty='Selecionar')=>({'':empty,...Object.fromEntries(records.map(x=>[x[key],x[label]]))});
-  const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status').order('name').limit(1000));
+  const productOptions=()=>query(select('cms_products','id,name,stock_quantity,status,price_mode,price,promotional_price,vat_included').order('name').limit(1000));
   const configurations=()=>query(select('cms_vehicle_configurations','id,product_id,exterior,interior,stock_quantity').order('exterior').order('interior'));
   const campaignOptions=(includeArchived=true)=>query((includeArchived?select('cms_campaigns','id,name'):
     select('cms_campaigns','id,name').eq('archived',false)).order('name').limit(500));
@@ -63,14 +64,16 @@ export function createCommerce(ui) {
     if((page+1)*25<total) button('Seguinte',controls,()=>change(page+1));
   }
 
-  async function inventory() {
-    heading('Inventário','Consulta o stock, gere reservas e consulta o histórico de movimentos.');
+  async function inventory(initialLow=false,initialProduct=null) {
+    heading('Stock','Consulta as unidades disponíveis, as reservas e os movimentos.');
     const [products,settings,reservations,combinations]=await Promise.all([
-      query(select('cms_products','id,slug,name,stock_quantity,status,data,price,price_mode,promotional_price').order('name').limit(1000)),
+      query(select('cms_products','id,slug,name,sku,stock_quantity,status,data,price,price_mode,promotional_price,vat_included').order('name').limit(1000)),
       query(select('cms_product_operations','*')),
       query(select('cms_reservations','id,product_id,configuration_id,quantity,status,created_at').eq('status','active').order('created_at',{ascending:false})),
       configurations()
     ]);
+    const stockDate=new Date();
+    const productsById=new Map(products.map(product=>[product.id,product]));
     const metadata=new Map(settings.map(x=>[x.product_id,x]));
     const reserved=new Map();
     const byCombination=new Map();
@@ -78,16 +81,35 @@ export function createCommerce(ui) {
       reserved.set(entry.product_id,(reserved.get(entry.product_id) || 0)+entry.quantity);
       if(entry.configuration_id) byCombination.set(entry.configuration_id,(byCombination.get(entry.configuration_id) || 0)+entry.quantity);
     }
+    if(initialProduct && productsById.has(initialProduct))return editStock(productsById.get(initialProduct));
     const filters=toolbar();
     const search=field(filters,'Pesquisar modelo','','search');
-    const onlyLow=field(filters,'Apenas stock baixo',false,'checkbox');
+    const onlyLow=field(filters,'Apenas stock baixo',initialLow,'checkbox');
     const showInactive=field(filters,'Incluir produtos sem publicação e sem stock',false,'checkbox');
     const stockFilter=field(filters,'Disponibilidade',readPreference('stock-view') || '','text',
       {'':'Todas',available:'Disponível',reserved:'Com reservas',unavailable:'Indisponível',unknown:'Por confirmar'});
+    button('Descarregar folha Excel para impressão',filters,async()=>{
+      const visible=filteredStock();
+      if(!visible.length)throw Error('Sem produtos para exportar. Altere os filtros e tente novamente.');
+      const excel=await loadLibrary('procurement-excel.js','ExcelJS');
+      const book=inventoryWorkbook(excel,visible.map(({product})=>product),lisbonDateTime.format(stockDate));
+      const file=new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      downloadFile(file,'Luzion_Inventario_'+day.format(stockDate)+'.xlsx');
+      done('Folha de inventário pronta. Abra o ficheiro no Excel para imprimir.');
+    });
     const summary=section('Stock por produto');
-    const table=makeTable(['Produto','Stock','Preço de venda','Custo unitário','Configurações','Ações'],summary,'inventory');
-    function render() {
-      table.replaceChildren();
+    const columnPreference='inventory-vat-columns';
+    if(readPreference('table-'+columnPreference)==null) {
+      const previous=readPreference('table-inventory');
+      if(Array.isArray(previous)) {
+        const oldToNew={1:1,2:3,3:4,4:6};
+        writePreference('table-'+columnPreference,previous.map(index=>oldToNew[index]).filter(index=>index!=null));
+      }
+    }
+    const table=makeTable(['Produto','Stock','Venda sem IVA','Venda com IVA','Custo unitário sem IVA','Custo unitário com IVA','Configurações','Ações'],summary,columnPreference);
+    function filteredStock() {
+      const visible=[];
+      const term=search.value.trim().toLocaleLowerCase('pt-PT');
       for(const product of products) {
         const held=reserved.get(product.id) ?? 0;
         const available=product.stock_quantity==null?null:product.stock_quantity-held;
@@ -98,10 +120,18 @@ export function createCommerce(ui) {
         })[stockFilter.value];
         if(!matches)continue;
         if(!showInactive.checked && product.status!=='published' && !held && !product.stock_quantity) continue;
-        if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(search.value.trim().toLocaleLowerCase('pt-PT'))) continue;
+        if((onlyLow.checked && !low) || !product.name.toLocaleLowerCase('pt-PT').includes(term)) continue;
+        visible.push({product,held,available,low});
+      }
+      return visible;
+    }
+    function render() {
+      table.replaceChildren();
+      for(const {product,held,available,low} of filteredStock()) {
         const variants=combinations.filter(item=>item.product_id===product.id);
-        const tr=row(table,[null,null,product.price_mode==='promotion'?amount(product.promotional_price):amount(product.price),
-          amount(metadata.get(product.id)?.unit_cost),null,null]);
+        const saleGross=productGrossPrice(product),saleNet=productNetPrice(product);
+        const costNet=metadata.get(product.id)?.unit_cost ?? null;
+        const tr=row(table,[null,null,amount(saleNet),amount(saleGross),amount(costNet),amount(withVat(costNet)),null,null]);
         const identity=element('div',null,tr.cells[0]);identity.className='product-identity';
         const cover=studioCover(product,product.data.images?.[0]) || product.data.images?.[0];
         const local=cover?.src?.startsWith('/assets/')?cover.src:null;
@@ -117,16 +147,16 @@ export function createCommerce(ui) {
         element('span',label,tr.cells[1]).className='status-tag '+(available>0?'status-published':'');
         if(available!=null)element('small',numeric(available)+' livres · '+numeric(held)+' reservadas',tr.cells[1]).className='stock-quantity';
         if(low)element('small','Stock baixo',tr.cells[1]).className='stock-quantity';
-        const variantsCell=tr.cells[4];
+        const variantsCell=tr.cells[6];
         if(variants.length) {
           const list=element('ul',null,variantsCell);
           for(const variant of variants) element('li',`${configurationLabel(variant)} · ${numeric(variant.stock_quantity-(byCombination.get(variant.id) || 0))} disponíveis`,list);
           const unassigned=available==null?0:available-variants.reduce((total,item)=>total+item.stock_quantity-(byCombination.get(item.id) || 0),0);
           if(unassigned>0) element('li',`${numeric(unassigned)} ainda sem combinação`,list);
         } else element('span','—',variantsCell);
-        button('Gerir',tr.cells[5],()=>editStock(product));
+        button('Gerir',tr.cells[7],()=>editStock(product));
       }
-      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=6;
+      if(!table.rows.length) element('td','Sem produtos neste filtro.',element('tr',null,table)).colSpan=8;
     }
     search.oninput=render;onlyLow.onchange=render;showInactive.onchange=render;
     stockFilter.onchange=()=>{writePreference('stock-view',stockFilter.value);render();};
@@ -153,12 +183,12 @@ export function createCommerce(ui) {
           selected.clear();done(updated+' localização(ões) atualizada(s).');await loadUnits();
         });
         const updateSelection=()=>{selection.textContent=selected.size+' selecionadas';save.disabled=!selected.size;};
-        const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda','Encomenda'],unitRows);
+        const body=makeTable(['VIN / chassis','Modelo e configuração','Estado','Localização','Chegada','Fornecedor','Compra','Venda com IVA','Encomenda'],unitRows);
         for(const item of items) {
-          const tr=row(body,[null,[item.model || item.name,item.colour,item.interior].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
+          const tr=row(body,[null,[item.model || item.name,item.colour,item.interior,item.configuration].filter(Boolean).join(' · '),item.sold?'Vendido':'Recebido',
             item.storage_location || '—',formatDay(item.received_at),item.supplier || '—',
             item.unit_price==null?'—':new Intl.NumberFormat('pt-PT',{style:'currency',currency:item.currency}).format(item.unit_price),
-            amount(item.price_mode==='promotion'?item.promotional_price:item.price)]);
+            amount(productGrossPrice(productsById.get(item.product_id) || item))]);
           const check=field(tr.cells[0],item.serial,selected.has(item.serial),'checkbox');
           check.onchange=()=>{
             if(check.checked)selected.add(item.serial);else selected.delete(item.serial);
@@ -177,7 +207,7 @@ export function createCommerce(ui) {
     }
     serial.oninput=()=>{request++;clearTimeout(timer);page=0;selected.clear();timer=setTimeout(loadUnits,200);};
     void loadUnits();
-    const incoming=section('Veículos a receber');
+    const incoming=section('Material a receber');
     const incomingBody=element('div',null,incoming);
     const transit=field(toolbar(incoming),'Estado','','text',{'':'Todos',ordered:'Encomendado',transit:'Em trânsito'});
     let deliveryVersion=0;
@@ -188,18 +218,21 @@ export function createCommerce(ui) {
       const statuses=transit.value==='ordered'?ordered:transit.value==='transit'?travelling:[...ordered,...travelling];
       incomingBody.textContent='A carregar expedições…';
       try {
-        const records=await query(select('cms_purchase_orders','id,number,status,expected_date,supplier_snapshot,cms_purchase_order_items(quantity,snapshot)')
+        const records=await query(select('cms_purchase_orders','id,number,status,expected_date,supplier_snapshot,cms_purchase_order_items(quantity,snapshot),cms_purchase_order_parts(quantity,snapshot)')
           .in('status',statuses).order('expected_date',{nullsFirst:false}).order('number').limit(50));
         if(request!==deliveryVersion || !incomingBody.isConnected)return;
         incomingBody.replaceChildren();
-        const active=records.filter(order=>order.cms_purchase_order_items.some(line=>line.quantity>0));
-        if(!active.length){element('p','Sem veículos a receber neste estado.',incomingBody);return;}
-        const body=makeTable(['Encomenda','Fornecedor','Modelos','Unidades','Estado','Chegada prevista','Ações'],incomingBody);
+        const active=records.filter(order=>order.cms_purchase_order_items.some(line=>line.quantity>0) || order.cms_purchase_order_parts?.length);
+        if(!active.length){element('p','Sem material a receber neste estado.',incomingBody);return;}
+        const body=makeTable(['Encomenda','Fornecedor','Material','Unidades encomendadas','Estado','Chegada prevista','Ações'],incomingBody);
         for(const order of active) {
           const lines=order.cms_purchase_order_items.filter(line=>line.quantity>0);
-          const entry=row(body,[order.number,order.supplier_snapshot.name,[...new Set(lines.map(line=>line.snapshot.model))].join(', '),
-            lines.reduce((sum,line)=>sum+line.quantity,0),travelling.includes(order.status)?'Em trânsito':'Encomendado',formatDay(order.expected_date)]);
-          button('Abrir encomenda',element('td',null,entry),()=>openOrder(order.id));
+          const parts=order.cms_purchase_order_parts || [];
+          const material=[...new Set([...lines.map(line=>line.snapshot.model),...parts.map(part=>part.snapshot.name)])];
+          const canReceive=travelling.includes(order.status);
+          const entry=row(body,[order.number,order.supplier_snapshot.name,material.join(', '),
+            [...lines,...parts].reduce((sum,line)=>sum+line.quantity,0),canReceive?'Em trânsito':'Encomendado',formatDay(order.expected_date)]);
+          button(canReceive?'Dar entrada':'Abrir encomenda',element('td',null,entry),()=>openOrder(order.id,canReceive));
         }
         if(records.length===50)element('p','A mostrar até 50 encomendas. Consulte Encomendas para ver todos os registos.',incomingBody);
       } catch {
@@ -226,18 +259,29 @@ export function createCommerce(ui) {
       }
     }
     async function editStock(product) {
+      ui.onStockRoute?.({produto:product.id});
       heading(product.name,'Stock físico, custo de compra e reservas.');
-      button('Voltar ao inventário',toolbar(),inventory);
+      button('Voltar ao inventário',toolbar(),()=>ui.backToArea?.('Stock'));
       const saved=metadata.get(product.id);
       const configuration=panel('Stock e custo interno');
       const physical=pricedField(configuration,'Stock físico (unidades)',product.stock_quantity,'1');
       const threshold=pricedField(configuration,'Alerta a partir deste stock disponível',saved?.low_stock ?? 0,'1');
       const cost=pricedField(configuration,'Custo unitário sem IVA (€)',saved?.unit_cost);
+      const costPreview=element('output',null,configuration);costPreview.className='stock-quantity';
+      const updateCostPreview=()=>{
+        const net=number(cost);
+        costPreview.textContent=net==null || !Number.isFinite(net)?'IVA ('+VAT_RATE+'%): — · Custo com IVA: —':
+          'IVA ('+VAT_RATE+'%): '+amount(vatAmount(net))+' · Custo com IVA: '+amount(withVat(net));
+      };
+      cost.addEventListener('input',updateCostPreview);updateCostPreview();
+      const reason=field(configuration,'Motivo do ajuste de stock','','textarea');reason.maxLength=500;
+      const updateReason=()=>{reason.required=number(physical)!==product.stock_quantity;reason.parentElement.hidden=!reason.required;};
+      physical.addEventListener('input',updateReason);updateReason();
       element('p','O custo de compra está reservado à equipa de gestão e serve de referência para novos registos de venda.',configuration);
       submitButton(configuration,'Guardar configuração',async()=>{
-        await query(db.rpc('cms_adjust_inventory',{p_product:product.id,p_expected:product.stock_quantity,
-          p_stock:number(physical),p_low:number(threshold) ?? 0,p_cost:number(cost)}));
-        done();
+        await query(db.rpc('cms_adjust_inventory_with_reason',{p_product:product.id,p_expected:product.stock_quantity,
+          p_stock:number(physical),p_low:number(threshold) ?? 0,p_cost:number(cost),p_reason:text(reason)}));
+        done('Configuração de stock guardada.');
         await inventory();
       });
       const variants=combinations.filter(item=>item.product_id===product.id);
@@ -249,6 +293,27 @@ export function createCommerce(ui) {
         const held=byCombination.get(variant.id) || 0;
         const tr=row(variantTable,[variant.exterior,variant.interior,variant.stock_quantity,held,variant.stock_quantity-held]);
         button('Editar unidades',element('td',null,tr),()=>editCombination(variant));
+      }
+      const {data:supplierVariantRows,error:supplierVariantError}=await select('cms_supplier_stock_variants',
+        'model_id,colour_id,configuration,stock_quantity').eq('product_id',product.id).order('model_id');
+      const supplierVariants=supplierVariantError?[]:supplierVariantRows;
+      if(supplierVariants.length) {
+        const received=section('Variantes recebidas de fornecedores');
+        element('p','Unidades registadas nas receções de encomendas, por variante exata.',received);
+        const [models,colours,options]=await Promise.all([
+          query(select('cms_supplier_models','id,name').in('id',[...new Set(supplierVariants.map(item=>item.model_id))])),
+          query(select('cms_supplier_colours','id,name').in('id',[...new Set(supplierVariants.map(item=>item.colour_id).filter(Boolean))])),
+          query(select('cms_supplier_options','id,name').in('id',[...new Set(supplierVariants.flatMap(item=>item.configuration?.supplier_options || []))]))
+        ]);
+        const modelNames=new Map(models.map(item=>[item.id,item.name]));
+        const colourNames=new Map(colours.map(item=>[item.id,item.name]));
+        const optionNames=new Map(options.map(item=>[item.id,item.name]));
+        const variantRows=makeTable(['Modelo','Cor / opções','Unidades recebidas em stock'],received);
+        for(const item of supplierVariants)row(variantRows,[modelNames.get(item.model_id) || 'Modelo indisponível',
+          [colourNames.get(item.colour_id),...Object.entries(item.configuration || {}).flatMap(([key,value])=>
+            key==='supplier_options'?value.map(id=>optionNames.get(id) || 'Opção indisponível'):
+              [Array.isArray(value)?value.join(', '):value])].filter(Boolean).join(' · ') || 'Sem opções',
+          item.stock_quantity]);
       }
       const editor=element('div',null,details);
       button('Adicionar combinação',toolbar(details),()=>editCombination(null));
@@ -281,18 +346,22 @@ export function createCommerce(ui) {
         await inventory();
       });
       const history=section('Movimentos recentes');
-      const entries=await query(select('cms_stock_history','before_quantity,after_quantity,sale_id,occurred_at')
+      const entries=await query(select('cms_stock_history','before_quantity,after_quantity,sale_id,reason,order_id,receipt_id,occurred_at')
         .eq('product_id',product.id).order('occurred_at',{ascending:false}).limit(50));
       if(!entries.length) element('p','Ainda não existem movimentos registados.',history);
       else {
-        const timeline=makeTable(['Data','Operação','Stock anterior','Stock após movimento'],history);
-        for(const entry of entries) row(timeline,[dateText(entry.occurred_at),entry.sale_id?'Venda':'Acerto de inventário',
-          numeric(entry.before_quantity),numeric(entry.after_quantity)]);
+        const timeline=makeTable(['Data','Operação','Motivo','Stock anterior','Stock após movimento','Ações'],history);
+        for(const entry of entries) {
+          const item=row(timeline,[dateText(entry.occurred_at),entry.sale_id?'Venda':entry.order_id?'Receção de encomenda':'Acerto de inventário',
+            entry.reason || '—',numeric(entry.before_quantity),numeric(entry.after_quantity)]);
+          const actions=element('td',null,item);
+          if(entry.order_id)button('Abrir encomenda',actions,()=>openOrder(entry.order_id));
+        }
       }
     }
   }
 
-  async function sales(initialLead=null,create=false) {
+  async function sales(initialLead=null,create=false,initialSale=null) {
     heading('Vendas','Regista vendas, acompanha pagamentos e consulta margens.');
     const [products,employees]=await Promise.all([productOptions(),query(select('cms_users','user_id,display_name,role,enabled'))]);
     const names=options(products);
@@ -334,35 +403,8 @@ export function createCommerce(ui) {
               done('Estado do pagamento atualizado.');
             });
           }
-          button('Ver venda',element('td',null,tr),async()=>{
-            const sale=await query(select('cms_sales','*').eq('id',entry.id).single());
-            const [lead,campaign,referral]=await Promise.all([
-              sale.lead_id?query(select('cms_enquiries','name').eq('id',sale.lead_id).maybeSingle()):null,
-              sale.campaign_id?query(select('cms_campaigns','name').eq('id',sale.campaign_id).maybeSingle()):null,
-              sale.lead_id?db.rpc('cms_lead_referral',{p_id:sale.lead_id}):null
-            ]);
-            heading('Venda — '+(names[sale.product_id] || sale.product_id));
-            const detail=section('Condições da venda');
-            labelledValues(detail,[['Data',dateText(sale.sold_on)],['Combinação',configurationLabel(sale)],['Quantidade',sale.quantity],['Colaborador',salespersonNames[sale.salesperson] || '—'],
-              ['Cliente associado',lead?.name || '—'],['Campanha',campaign?.name || '—'],['Preço unitário sem IVA',amount(sale.unit_price_net)],
-              ['Desconto',amount(sale.discount_net)],['Receita sem IVA',amount(sale.net_revenue)],['IVA',amount(sale.vat_amount)],
-              ['Custo unitário',amount(sale.unit_cost)],['Custos adicionais',amount(sale.additional_cost)],['Lucro bruto',amount(sale.gross_profit)],
-              ['Margem bruta',sale.net_revenue>0?percent.format(sale.gross_profit/sale.net_revenue):'—'],['Pagamento',payments[sale.payment_status]],
-              ['Venda concluída',sale.completed_at?dateText(sale.completed_at):'Por confirmar'],
-              ['Código de referência',referral?.data?.code || '—'],['Parceiro',referral?.data?.affiliate || '—']]);
-            {
-              const finish=panel(sale.completed_at?'Atualizar entrega':'Confirmar conclusão');
-              const vehicle=field(finish,'Referência do veículo (quando aplicável)',sale.vehicle_ref);vehicle.maxLength=80;
-              const financing=field(finish,'Financiamento',sale.financing_status,'text',{not_applicable:'Sem financiamento',approved:'Aprovado',pending:'Em análise',declined:'Recusado'});
-              financing.disabled=Boolean(sale.completed_at);
-              const delivery=field(finish,'Entrega',sale.delivery_status,'text',{pending:'Pendente',scheduled:'Agendada',delivered:'Entregue'});
-              submitButton(finish,sale.completed_at?'Guardar entrega':'Concluir venda',async()=>{
-                if(!sale.completed_at && !confirm('Confirma que a venda está paga e pode concluir a venda e calcular a comissão?'))return;
-                await query(db.rpc('cms_finish_affiliate_sale',{p_sale:sale.id,p_vehicle:text(vehicle),p_financing:financing.value,p_delivery:delivery.value}));
-                done(sale.completed_at?'Entrega atualizada.':'Venda concluída.');await sales();
-              });
-            }
-          });
+          button('Ver venda',element('td',null,tr),()=>showSale(entry.id));
+
         }
         renderPages(output,total,page,load);
       } catch {
@@ -386,7 +428,40 @@ export function createCommerce(ui) {
         entries.map(entry=>[entry.sold_on,names[entry.product_id],entry.exterior,entry.interior,salespersonNames[entry.salesperson],entry.quantity,entry.net_revenue,entry.vat_amount,entry.gross_profit,payments[entry.payment_status]]));
     });
 
+    async function showSale(id) {
+      const sale=await query(select('cms_sales','*').eq('id',id).single());
+      ui.onSaleRoute?.({venda:id});
+      const [lead,campaign,referral]=await Promise.all([
+        sale.lead_id?query(select('cms_enquiries','name').eq('id',sale.lead_id).maybeSingle()):null,
+        sale.campaign_id?query(select('cms_campaigns','name').eq('id',sale.campaign_id).maybeSingle()):null,
+        sale.lead_id?db.rpc('cms_lead_referral',{p_id:sale.lead_id}):null
+      ]);
+      heading('Venda — '+(names[sale.product_id] || sale.product_id));
+      const detail=section('Condições da venda');
+      labelledValues(detail,[['Data',dateText(sale.sold_on)],['Combinação',configurationLabel(sale)],['Quantidade',sale.quantity],['Colaborador',salespersonNames[sale.salesperson] || '—'],
+        ['Cliente associado',lead?.name || '—'],['Campanha',campaign?.name || '—'],['Preço unitário sem IVA',amount(sale.unit_price_net)],
+        ['Desconto',amount(sale.discount_net)],['Receita sem IVA',amount(sale.net_revenue)],['IVA',amount(sale.vat_amount)],
+        ['Custo unitário',amount(sale.unit_cost)],['Custos adicionais',amount(sale.additional_cost)],['Lucro bruto',amount(sale.gross_profit)],
+        ['Margem bruta',sale.net_revenue>0?percent.format(sale.gross_profit/sale.net_revenue):'—'],['Pagamento',payments[sale.payment_status]],
+        ['Venda concluída',sale.completed_at?dateText(sale.completed_at):'Por confirmar'],
+        ['Código de referência',referral?.data?.code || '—'],['Parceiro',referral?.data?.affiliate || '—']]);
+      {
+        const finish=panel(sale.completed_at?'Atualizar entrega':'Confirmar conclusão');
+        const vehicle=field(finish,'Referência do veículo (quando aplicável)',sale.vehicle_ref);vehicle.maxLength=80;
+        const financing=field(finish,'Financiamento',sale.financing_status,'text',{not_applicable:'Sem financiamento',approved:'Aprovado',pending:'Em análise',declined:'Recusado'});
+        financing.disabled=Boolean(sale.completed_at);
+        const delivery=field(finish,'Entrega',sale.delivery_status,'text',{pending:'Pendente',scheduled:'Agendada',delivered:'Entregue'});
+        submitButton(finish,sale.completed_at?'Guardar entrega':'Concluir venda',async()=>{
+          if(!sale.completed_at && !confirm('Confirma que a venda está paga e pode concluir a venda e calcular a comissão?'))return;
+          await query(db.rpc('cms_finish_affiliate_sale',{p_sale:sale.id,p_vehicle:text(vehicle),p_financing:financing.value,p_delivery:delivery.value}));
+          done(sale.completed_at?'Entrega atualizada.':'Venda concluída.');await showSale(sale.id);
+        });
+      }
+    }
+    if(initialSale)return showSale(initialSale);
+
     async function edit(leadRecord) {
+      ui.onSaleRoute?.({venda:'nova',contacto:leadRecord?.id});
       heading('Registar venda','O stock e o pedido associado são atualizados quando a venda é guardada.');
       const [campaigns,leads,reservations,combinations]=await Promise.all([
         campaignOptions(false),
@@ -406,15 +481,17 @@ export function createCommerce(ui) {
       const quantity=pricedField(form,'Quantidade',1,'1');quantity.required=true;quantity.min='1';
       const price=pricedField(form,'Preço unitário sem IVA (€)');price.required=true;
       const discount=pricedField(form,'Desconto total sem IVA (€)',0);
-      const vat=pricedField(form,'Taxa de IVA (%)');vat.required=true;vat.max='100';
+      const vat=pricedField(form,'Taxa de IVA (%)',VAT_RATE);vat.readOnly=true;
       const cost=pricedField(form,'Custo de compra unitário sem IVA (€)');
       element('small','Deixe vazio para usar o custo interno guardado no Inventário.',form);
       const additional=pricedField(form,'Custos adicionais da venda (€)',0);
       const payment=field(form,'Estado do pagamento','pending','text',payments);
       const total=element('p',null,form);total.setAttribute('role','status');
       function updateTotal() {
-        const revenue=(number(price) ?? 0)*(number(quantity) ?? 0)-(number(discount) ?? 0);
-        total.textContent='Receita líquida '+amount(revenue)+' · Total com IVA '+amount(revenue*(1+(number(vat) ?? 0)/100));
+        const unit=number(price),units=number(quantity);
+        const revenue=unit==null || units==null?null:unit*units-(number(discount) ?? 0);
+        total.textContent=revenue==null?'Indique o preço unitário sem IVA.':revenue<0?'O desconto ultrapassa o subtotal da venda.':
+          'Receita sem IVA '+amount(revenue)+' · IVA '+amount(vatAmount(revenue))+' · Total com IVA '+amount(withVat(revenue));
       }
       function updateReservations() {
         reservation.replaceChildren();
@@ -434,7 +511,11 @@ export function createCommerce(ui) {
         combination.parentElement.hidden=!variants.length;
         combination.disabled=false;
       }
-      product.onchange=updateReservations;
+      const updateProduct=()=>{
+        price.value=productNetPrice(products.find(item=>item.id===product.value)) ?? '';
+        updateReservations();updateTotal();
+      };
+      product.onchange=updateProduct;
       reservation.onchange=()=>{
         const chosen=reservations.find(item=>item.id===reservation.value);
         combination.disabled=Boolean(chosen);
@@ -443,17 +524,17 @@ export function createCommerce(ui) {
           quantity.value=chosen.quantity;if(chosen.lead_id) lead.value=chosen.lead_id;updateTotal();
         }
       };
-      for(const field of [quantity,price,discount,vat]) field.addEventListener('input',updateTotal);
-      updateReservations();updateTotal();
+      for(const field of [quantity,price,discount]) field.addEventListener('input',updateTotal);
+      updateProduct();
       const id=crypto.randomUUID();
       submitButton(form,'Confirmar venda',async()=>{
         if(!confirm('Registar a venda e abater as unidades ao stock?')) return;
         await query(db.rpc('cms_register_configured_sale',{p_id:id,p_product:product.value,p_lead:lead.value || null,p_campaign:campaign.value || null,
           p_reservation:reservation.value || null,p_sold_on:sold.value,p_quantity:number(quantity),p_unit_price:number(price),
-          p_discount:number(discount) ?? 0,p_vat:number(vat),p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
+          p_discount:number(discount) ?? 0,p_vat:VAT_RATE,p_cost:number(cost),p_additional:number(additional) ?? 0,p_payment:payment.value,
           p_salesperson:seller.value || null,p_configuration:combination.value || null}));
         done('Venda registada.');
-        await sales();
+        await showSale(id);
       });
     }
 
