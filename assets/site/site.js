@@ -1,4 +1,69 @@
-import { categories, publishedProducts, getCategory, specificationLabels } from '../../data/catalogue.mjs';
+import { categories, publishedProducts, getCategory, specificationLabels } from '../../data/catalogue/index.mjs';
+import { defaultPaintFor, paintColours, paintPhotoFor } from './vehicle-configurations.mjs';
+
+const homeMenu = document.querySelector('[data-home-menu]');
+homeMenu?.addEventListener('click', () => {
+  const panel = document.getElementById(homeMenu.getAttribute('aria-controls'));
+  const open = homeMenu.getAttribute('aria-expanded') !== 'true';
+  homeMenu.setAttribute('aria-expanded', String(open));
+  panel.hidden = !open;
+});
+
+const homeTrack = document.getElementById('home-product-track');
+document.querySelectorAll('[data-home-category]').forEach(button => button.addEventListener('click', () => {
+  const category = button.dataset.homeCategory;
+  document.querySelectorAll('[data-home-category]').forEach(item => {
+    const active = item === button;
+    item.classList.toggle('is-active', active);
+    item.setAttribute('aria-pressed', String(active));
+  });
+  homeTrack.querySelectorAll('.premium-product-card').forEach(card => {
+    card.hidden = category !== 'all' && card.dataset.category !== category;
+  });
+  homeTrack.scrollTo({ left: 0, behavior: 'instant' });
+}));
+document.querySelectorAll('[data-carousel-direction]').forEach(button => button.addEventListener('click', () => {
+  homeTrack?.scrollBy({ left: Number(button.dataset.carouselDirection) * 350, behavior: 'smooth' });
+}));
+
+const homeModel = document.getElementById('home-config-model');
+const homePaint = document.getElementById('home-config-paint');
+const homeRoof = document.getElementById('home-config-roof');
+const updateHomeConfiguration = () => {
+  const paint = paintColours.find(item => item.id === homePaint.value);
+  const src = paintPhotoFor(homeModel.value, paint.id, false, homeRoof.value);
+  const image = document.getElementById('home-config-image');
+  const product = publishedProducts.find(item => item.slug === homeModel.value);
+  if (!src || !product) return;
+  image.src = src;
+  image.alt = `${product.name}, cor ${paint.label}`;
+  document.getElementById('home-config-status').textContent = `Vista ilustrativa · ${paint.label}`;
+  document.getElementById('home-config-enquiry').href = `/contactos/?tipo=produto&produto=${encodeURIComponent(product.slug)}&cor=${encodeURIComponent(paint.id)}&acabamento=${encodeURIComponent(homeRoof.value)}`;
+};
+homeModel?.addEventListener('change', () => {
+  homePaint.value = defaultPaintFor(homeModel.value);
+  updateHomeConfiguration();
+});
+[homePaint, homeRoof].forEach(control => control?.addEventListener('change', updateHomeConfiguration));
+if (homeModel) {
+  homePaint.value = defaultPaintFor(homeModel.value);
+  updateHomeConfiguration();
+}
+
+if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const revealObserver = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add('is-revealed');
+      revealObserver.unobserve(entry.target);
+    });
+  }, { threshold: 0.08 });
+  document.querySelectorAll('.home-redesign .premium-section').forEach(section => {
+    if (section.getBoundingClientRect().top <= innerHeight) return;
+    section.classList.add('will-reveal');
+    revealObserver.observe(section);
+  });
+}
 import { estimateMicrocarDelivery, submitEnquiry } from './logic.mjs';
 
 const menuToggle = document.getElementById('menu-toggle');
@@ -168,6 +233,14 @@ if (form) {
       const selection = selectionSummary(selectedProduct.slug, params);
       if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;
     });
+  }
+  if (selectedType === 'financiamento') {
+    const deposit = Number(params.get('entrada'));
+    const term = params.get('prazo');
+    const details = [selectedProduct && `Veículo: ${selectedProduct.name}`,
+      params.get('entrada')?.trim() && Number.isFinite(deposit) && deposit >= 0 && `Entrada pretendida: ${deposit} €`,
+      ['24', '36', '48'].includes(term) && `Prazo pretendido: ${term} meses`].filter(Boolean);
+    form.querySelector('#form-message').value = `Gostaria de receber uma proposta de financiamento.${details.length ? `\n${details.join('\n')}` : ''}\n\n`;
   }
   form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
   const updateContext = () => {

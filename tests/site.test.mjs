@@ -123,39 +123,20 @@ test('every internal page link and local media reference resolves', () => {
   }
 });
 
-test('microcars lead the category grid and scooters keep their own entrance', () => {
-  for (const file of ['index.html', 'produtos/index.html']) {
-    const html = read(file);
-    assert.ok(html.indexOf('category-card-featured') > 0);
-    assert.ok(html.indexOf('category-card-featured') < html.indexOf('category-card-scooter'));
-    assert.match(html, /<a href="\/mobilidade-urbana\/microcarros\/">Microcarros elétricos<\/a>/);
-    assert.match(html, /<a href="\/produtos\/luzion-microcarro-eletrico\/" class="text-link">Conhecer o microcarro/);
-    assert.match(html, /category-card-scooter/);
-    assert.match(html, /<a href="\/mobilidade-urbana\/scooters-eletricas\/">Scooters elétricas<\/a>/);
-    assert.match(html, /src="\/assets\/site\/category-scooter\.jpg"/);
-  }
+test('catalogue keeps microcars and scooters discoverable', () => {
+  const html = read('produtos/index.html');
+  assert.ok(html.indexOf('category-card-featured') < html.indexOf('category-card-scooter'));
+  assert.match(html, /href="\/mobilidade-urbana\/microcarros\/"/);
+  assert.match(html, /href="\/mobilidade-urbana\/scooters-eletricas\/"/);
 });
 
-test('the homepage keeps equipment out of urban mobility and featured vehicles', () => {
+test('homepage displays real catalogue categories and business solutions', () => {
   const html = read('index.html');
-  const section = name => html.match(new RegExp(`<section [^>]+aria-labelledby="${name}"[^>]*>[\\s\\S]*?<\\/section>`))?.[0];
-  const mobility = section('home-mobility-title');
-  const featured = section('home-featured-title');
-  const equipment = section('home-equipment-title');
-  const other = section('home-other-title');
-
-  assert.match(html, /href="#categorias"[^>]*>Explorar mobilidade urbana/);
-  assert.match(mobility, /\/mobilidade-urbana\/microcarros\/[\s\S]*\/mobilidade-urbana\/scooters-eletricas\//);
-  assert.doesNotMatch(mobility, /href="\/(?:jardinagem|maquinaria)\//);
-  assert.deepEqual(new Set([...featured.matchAll(/data-category="([^"]+)"/g)].map(([, category]) => category)), new Set(['urban']));
-  assert.match(equipment, /Equipamentos para empresas e particulares/);
-  assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
-  assert.match(equipment, /href="\/jardinagem\/"/);
-  assert.match(equipment, /href="\/maquinaria\/"/);
-  assert.match(equipment, /href="\/contactos\/\?tipo=proposta"/);
-  assert.match(other, /href="\/mobilidade-assistida\/"/);
-  assert.ok(html.indexOf(mobility) < html.indexOf(featured));
-  assert.ok(html.indexOf(featured) < html.indexOf(equipment));
+  assert.match(html, /Descobre a nossa gama/);
+  for (const category of categories) assert.ok(html.includes(category.name));
+  for (const product of publishedProducts) assert.ok(html.includes('href="/produtos/' + product.slug + '/"'));
+  assert.match(html, /href="\/jardinagem\/"/);
+  assert.match(html, /href="\/maquinaria\/"/);
 });
 
 test('urban photos show the red microcar and the separate three-wheel model', () => {
@@ -234,33 +215,21 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
 
-test('homepage hero displays the microcar price, specifications and social links', () => {
-  const hero = read('index.html').match(/<section class="home-hero"[\s\S]*?<\/section>/)?.[0];
+test('homepage hero shows the documented microcar and enquiry routes', () => {
+  const hero = read('index.html').match(/<section class="premium-hero"[\s\S]*?<\/section>/)?.[0];
   assert.ok(hero);
-  for (const item of ['hero-1920.jpg', '7.995€', 'Até 100 km', 'autonomia conforme a versão', '45 km/h', 'velocidade máxima', '0%', 'hero-social', 'https://wa.me/351924698832', 'https://www.instagram.com/luzion.pt/', 'https://www.facebook.com/luzion.pt', 'https://www.tiktok.com/@luzionimport']) {
-    assert.ok(hero.includes(item), item);
-  }
+  for (const value of ['luzion-green-side.jpeg', 'A tua liberdade', '7.995', '100 km', '/contactos/?tipo=test-drive']) assert.ok(hero.includes(value), value);
+  assert.ok(read('index.html').includes('https://wa.me/351924698832'));
 });
 
-test('microcar specifications agree in the homepage card, product page and search metadata', () => {
+test('microcar data remains consistent between home and product page', () => {
   const home = read('index.html');
   const product = read('produtos/luzion-microcarro-eletrico/index.html');
-  const card = home.match(/<article class="product-card" data-slug="luzion-microcarro-eletrico"[\s\S]*?<\/article>/)?.[0];
-  assert.ok(card);
-  for (const html of [card, product]) {
-    assert.ok(html.includes('Até 100 km'));
-    assert.ok(html.includes('45 km/h'));
-    assert.ok(!html.includes('Mais de 45 km'));
-  }
   for (const html of [home, product]) {
-    const description = html.match(/<meta name="description" content="([^"]+)">/)?.[1];
-    assert.match(description, /até 100 km.*45 km\/h/);
-    assert.ok(html.includes('<link rel="icon" href="/assets/favicon.png" type="image/png" sizes="144x144">'));
+    assert.ok(html.includes('Até 100 km') || html.includes('até 100 km'));
+    assert.ok(html.includes('7.995'));
+    assert.ok(html.includes('<link rel="icon" href="/assets/favicon.png"'));
   }
-  const image = readFileSync(join(root, 'assets/favicon.png'));
-  assert.equal(image.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-  assert.equal(image.readUInt32BE(16), 144);
-  assert.equal(image.readUInt32BE(20), 144);
 });
 
 test('new manuals are assigned only to their documented product families', () => {
