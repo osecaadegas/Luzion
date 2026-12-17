@@ -49,6 +49,9 @@ function outgoingText(answer, publicOrigin) {
 export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply}) {
   if (answer.media?.length) {
     const accepted = await sendVehicleMedia(answer.media,phone,publicOrigin,sendPayload);
+    // Meta can accept both URLs before downloading either JPEG. Give the images
+    // time to reach the device before submitting the much faster text payload.
+    if (accepted) await new Promise(resolve => setTimeout(resolve,4000));
     // Keep links on partial failure and when the customer explicitly asks for the catalogue.
     if (accepted && !/links?|fichas?|site|interior|detalhes/i.test(question)) {
       const text = answer.reply.replace(/https?:\/\/[^\s]+\/produtos\/[^\s]*/gi,'').trim();
