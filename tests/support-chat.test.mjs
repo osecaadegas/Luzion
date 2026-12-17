@@ -20,6 +20,8 @@ const site = {
   ]
 };
 
+const offline = async () => { throw new Error('Provider unavailable'); };
+
 function makeHandler(options) {
   return supportChatHandler({ origins: new Set([origin]), send, allow: () => true,
     loadSite: async () => site, apiKey: 'secret-for-test', verifyOfficial: async () => 'https://official.example.test/', ...options });
@@ -67,7 +69,7 @@ test('reply pacing scales with visible characters and reuses time already spent 
 
 test('WhatsApp uses Marta’s public answers and routes buying intent to the same conversation', async () => {
   const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site,
-    verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') });
+    verifyOfficial: async () => true, fetchImpl: offline });
   const reply = (message, extra) => assistant.answer({ headers: {} }, { message, ...extra }, 'whatsapp');
 
   assert.equal((await reply('Como se chama?')).reply, 'Sou a Marta.');
@@ -86,7 +88,7 @@ test('WhatsApp uses Marta’s public answers and routes buying intent to the sam
   const first = await reply(trip);
   const followUp = { history: [{ role: 'user', text: trip }, { role: 'model', text: first.reply }], context: first.context };
   const wa = await reply('E a scooter?', followUp);
-  const web = await (await post(makeHandler({ verifyOfficial: async () => true, fetchImpl: async () => assert.fail('Unexpected provider request') }),
+  const web = await (await post(makeHandler({ verifyOfficial: async () => true, fetchImpl: offline }),
     { message: 'E a scooter?', ...followUp })).json();
   assert.deepEqual(web, wa);
   assert.match(wa.reply, /não tem um veículo adequado para 300 km/);
@@ -209,7 +211,7 @@ test('only approved handoffs open the same-origin CRM form behind the public API
 });
 
 test('Marta discloses her name alone unless asked whether the service is virtual', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
+  const handler = makeHandler({ fetchImpl: offline });
   const nameQuestions = [
     ['Como se chama?', 'Sou a Marta.'],
     ['Com quem estou a falar?', 'Sou a Marta.'],
@@ -244,7 +246,7 @@ test('an unsolicited role introduction is omitted without losing the customer an
 });
 
 test('Marta directs financing and complaints to the secure flow', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
+  const handler = makeHandler({ fetchImpl: offline });
   const finance = await (await post(handler, { message: 'Can I finance the SX-SQ4?' })).json();
   assert.match(finance.reply, /subject to the lender’s assessment/);
   assert.match(finance.reply, /secure form/);
@@ -297,7 +299,7 @@ test('quoted pricing uses live published VAT flags and only bounded commercial p
 });
 
 test('a specific retail or business price is quoted directly from the current product', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request'), loadSite: async () => ({ ...site, publishedProducts: [
+  const handler = makeHandler({ fetchImpl: offline, loadSite: async () => ({ ...site, publishedProducts: [
     { ...site.publishedProducts[0], price: { mode: 'from', amount: 1000, vatIncluded: false } }
   ] }) });
   const retail = await (await post(handler, { message: 'Quanto custa o SX-SQ4?' })).json();
@@ -310,7 +312,7 @@ test('a specific retail or business price is quoted directly from the current pr
 });
 
 test('a catalogue outage offers human help without quoting a stale price or requesting personal data in chat', async () => {
-  const handler = makeHandler({ loadSite: async () => { throw new Error('Database unavailable'); }, fetchImpl: () => assert.fail('Unexpected provider request') });
+  const handler = makeHandler({ loadSite: async () => { throw new Error('Database unavailable'); }, fetchImpl: offline });
   const response = await post(handler, { message: 'Quanto custa o SX-SQ4?' });
   assert.equal(response.status, 200);
   const answer = await response.json();
@@ -322,7 +324,7 @@ test('a catalogue outage offers human help without quoting a stale price or requ
 test('road and licensing guidance fails closed when official evidence is unavailable', async () => {
   const lookups = [];
   const handler = makeHandler({ verifyOfficial: async key => { lookups.push(key); return null; },
-    fetchImpl: () => assert.fail('Unexpected provider request') });
+    fetchImpl: offline });
   const motorway = await (await post(handler, { message: 'I drive 300 km a day on the motorway. Can I use one of your cars?' })).json();
   assert.match(motorway.reply, /Luzion does not have a suitable vehicle for 300 km a day on the motorway/);
   assert.doesNotMatch(motorway.reply, /Article 72|50 km\/h/);
@@ -367,9 +369,9 @@ test('a gateway failure retries through the direct Gemini API with its own crede
   assert.equal(calls[1].headers['x-goog-api-key'], 'secret-for-test');
 });
 
-test('licence questions clarify the document and a possible restriction without an upstream call', async () => {
+test('licence questions clarify the document and a possible restriction when the provider is unavailable', async () => {
   const handler = makeHandler({
-    loadSite: () => assert.fail('Unexpected catalogue request'), fetchImpl: () => assert.fail('Unexpected provider request')
+    loadSite: async () => site, fetchImpl: offline
   });
   const message = 'ola perdi a carta preciso de mais alguma cosa para conduzir o vosso carro';
   const first = await post(handler, { message });
@@ -377,7 +379,7 @@ test('licence questions clarify the document and a possible restriction without 
   const { reply } = await first.json();
   assert.match(reply, /complicar as suas deslocações/);
   assert.match(reply, /segunda via/);
-  assert.match(reply, /AM abrange os quadriciclos ligeiros/);
+  assert.doesNotMatch(reply, /homologação|quadriciclos ligeiros|encaminhar/i);
   assert.match(reply, /Perdeu o documento ou ficou impedido de conduzir\?$/);
 
   const history = [{ role: 'user', text: message }, { role: 'model', text: reply }];
@@ -394,7 +396,7 @@ test('licence questions clarify the document and a possible restriction without 
 
 test('a motorway commute gets a definite no-match without any product links or inference', async () => {
   const handler = makeHandler({
-    loadSite: () => assert.fail('Unexpected catalogue request'), fetchImpl: () => assert.fail('Unexpected provider request')
+    loadSite: async () => site, fetchImpl: offline
   });
   for (const message of [
     'Percorro 300 km diários em auto estrada. Que modelo aconselham?',
@@ -412,7 +414,7 @@ test('a motorway commute gets a definite no-match without any product links or i
 });
 
 test('the motorway constraint persists through speed and vehicle follow-ups', async () => {
-  const handler = makeHandler({ fetchImpl: () => assert.fail('Unexpected provider request') });
+  const handler = makeHandler({ fetchImpl: offline });
   const question = 'Percorro 300 km por dia em autoestrada para trabalhar.';
   const history = [{ role: 'user', text: question }, { role: 'model', text: 'A velocidade mínima geral é de 50 km/h.' }];
   const response = await post(handler, { history, message: 'nao era de 90 ?' });
@@ -517,8 +519,8 @@ test('exhausting both Gemini model quotas keeps the contact fallback available',
   assert.equal(calls, 2);
 });
 
-test('Marta answers car enquiries directly on both channels', async () => {
-  const assistant = createSupportAssistant({});
+test('Marta retains car information on both channels during an outage', async () => {
+  const assistant = createSupportAssistant({fetchImpl:offline});
   for (const channel of ['web','whatsapp']) {
     const ask = message => assistant.answer({}, { message }, channel);
     for (const message of ['Qual o valor do carro?', 'Tens fotos do interior?', 'Quais as características?']) {
@@ -550,7 +552,7 @@ test('Christmas campaign has a limited lot and a conditional refund', async () =
 
 test('Marta keeps triage private and distinguishes questions from concrete requests', async () => {
   const { classify } = await import('../cms/marta-triage.mjs');
-  const assistant = createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site});
+  const assistant = createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site,fetchImpl:offline});
   const turns = ['Sou de Braga, tenho carta B. O meu filho apanha chuva. Qual o valor do carro?'];
   const warm=classify(turns);
   assert.equal(warm.rating,'MORNA');
@@ -575,4 +577,65 @@ test('Marta keeps triage private and distinguishes questions from concrete reque
     if(channel==='whatsapp') assert.equal(request.handoff.type,'financiamento');
     else assert.match(request.links[0].path,/financiamento/);
   }
+});
+
+test('both channels generate sales answers with Gemini before any local fallback', async () => {
+  const cases = [
+    ['Preciso da carta AM. Como funciona a oferta?', 'Pagamos à escola até 400 € pela preparação e primeira tentativa.'],
+    ['Já tenho carta AM. A entrega é oferecida?', 'Sim, inclui uma entrega após a compra, mesmo nas ilhas.'],
+    ['Qual o valor do carro?', 'Tanto o SQ3 como o SX-SQ4 começam nos 7.995 € com IVA.'],
+    ['Estão abertos ao sábado?', 'Não, estamos abertos de segunda a sexta das 08h às 19h.'],
+    ['Tem fotos do interior?', 'Aqui tens o interior dos dois microcarros.'],
+    ['O SQ4 tem homologação?', 'O SQ4 é um microcarro homologado.'],
+    ['carta AM', 'A AM permite conduzir estes modelos a partir dos 16 anos.'],
+    ['Qual é o prazo de entrega?', 'O prazo depende do lote escolhido.']
+  ];
+  for (const channel of ['web','whatsapp']) {
+    const requests=[];
+    const assistant=createSupportAssistant({apiKey:'test',loadSite:async()=>site,
+      now:()=>new Date('2026-12-17T10:00Z'),
+      fetchImpl:async(_url,{body})=>{
+        const request=JSON.parse(body);
+        requests.push(request);
+        const reply=cases.find(([question])=>question===request.contents.at(-1).parts[0].text)?.[1];
+        return Response.json({candidates:[{finishReason:'STOP',content:{parts:[
+          {text:JSON.stringify({reply,paths:['/contactos/']})}
+        ]}}]});
+      }
+    });
+    for (const [message,expected] of cases) {
+      const before=requests.length;
+      const result=await assistant.answer({}, {message},channel);
+      assert.equal(requests.length,before+1);
+      const {parts}=requests.at(-1).systemInstruction;
+      assert.equal(parts[0].text.match(/^[1-6]\. /gm).length,6);
+      const campaign=JSON.parse(parts[1].text).christmasCampaign;
+      assert.match(campaign.benefits,/400 €/);
+      assert.match(campaign.territory,/Açores.*Madeira/);
+      assert.equal(result.reply,expected);
+      assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
+      assert.equal(result.handoff,undefined);
+      assert.ok(!result.links.some(link=>link.path.startsWith('/contactos/')));
+    }
+  }
+});
+
+test('the gateway cannot turn a car enquiry into a handoff, mixed catalogue or repeated reply', async () => {
+  const calls=[];
+  const assistant=createSupportAssistant({loadSite:async()=>site,getGatewayToken:()=> 'test',
+    now:()=>new Date('2026-12-17T10:00Z'),
+    fetchImpl:async(_url,{body})=>{
+      calls.push(JSON.parse(body));
+      const reply=['Preciso de confirmar a homologação com a equipa.', 'Temos scooters e equipamentos de jardinagem.', 'O SQ4 tem quatro rodas.'][calls.length-1];
+      return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({reply,paths:['/contactos/']})}}]});
+    }});
+  const history=[{role:'user',text:'Fala-me do carro SQ4.'},{role:'model',text:'O SQ4 tem quatro rodas.'}];
+  for (const message of ['Como funciona a oferta da carta AM?', 'Tens fotos?', 'E a autonomia?']) {
+    const reply=await assistant.answer({}, {message,history},'whatsapp');
+    assert.doesNotMatch(reply.reply,/homologação|scooters|jardinagem|O SQ4 tem quatro rodas\./i);
+    assert.equal(reply.handoff,undefined);
+    assert.ok(reply.links.every(link=>!link.path.startsWith('/contactos/')));
+  }
+  assert.equal(calls.length,3);
+  assert.match(calls[0].messages[0].content,/400 €/);
 });

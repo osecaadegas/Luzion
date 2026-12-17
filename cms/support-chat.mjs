@@ -1,3 +1,4 @@
+import { salesInstructions } from './support-chat-prompt.mjs';
 import { documentState } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { catalogueCard } from '../assets/site/product-card.mjs';
@@ -5,7 +6,7 @@ import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/
 import { withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
-  legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
+  legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, validatedContext } from './support-chat-policy.mjs';
 import { currentCampaignReference } from './support-chat-knowledge.mjs';
 import { directSalesReply } from './support-chat-sales.mjs';
 import { commercialReplyGuard, withoutRepeatedReply } from './support-chat-commercial.mjs';
@@ -134,18 +135,17 @@ async function licenceReply(contents, language, verifyOfficial) {
   if (!restriction && !lostLicence && !lostDocument) return null;
 
   if (language !== 'pt') return legalHandoff(language);
-  const [am, officialDuplicate] = await Promise.all([verifyOfficial('licence'), restriction ? null : verifyOfficial('duplicate')]);
-  const category = am ? 'Em Portugal, a AM abrange os quadriciclos ligeiros. A habilitação necessária depende da homologação da versão do Luzion.' : '';
-  const links = [{ path: supportEnquiryPath('informacao'), label: 'Confirmar a versão do Luzion' }];
+  const officialDuplicate = !restriction && await verifyOfficial('duplicate');
+  const links = [];
   if (restriction) return {
-    reply: ['Percebo como isto pode complicar as suas deslocações.', category, 'Se ficou impedido de conduzir, confirme com o IMT ou com a entidade responsável quais as categorias abrangidas antes de conduzir.'].filter(Boolean).join(' '),
+    reply: ['Percebo como isto pode complicar as suas deslocações.', 'Se ficou impedido de conduzir, confirme com o IMT ou com a entidade responsável quais as categorias abrangidas antes de conduzir.'].filter(Boolean).join(' '),
     links
   };
 
   const duplicate = officialDuplicate ? 'Se perdeu o documento físico e mantém a habilitação válida, pode pedir uma segunda via e confirmar com o IMT o comprovativo aceite antes de conduzir.'
     : 'Confirme com o IMT a sua habilitação e o comprovativo aceite antes de conduzir.';
   return {
-    reply: ['Percebo como ficar sem carta pode complicar as suas deslocações.', duplicate, category, !lostDocument && LICENCE_QUESTION].filter(Boolean).join(' '),
+    reply: ['Percebo como ficar sem carta pode complicar as suas deslocações.', duplicate, !lostDocument && LICENCE_QUESTION].filter(Boolean).join(' '),
     links
   };
 }
@@ -224,13 +224,13 @@ async function checkProviderResponse(response, provider) {
 }
 
 async function askGateway(token, model, publicData, contents, fetchImpl, signal) {
-  const { facts, links, context, instructions } = publicData;
+  const { facts, links, context, instructions, style } = publicData;
   const response = await fetchImpl('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify({
       model,
       messages: [
-        { role: 'system', content: `${instructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}` },
+        { role: 'system', content: `${instructions}\n\n${JSON.stringify({ ...facts, customerContext: context })}\n\n${replyLanguageInstruction(context)}${style}` },
         ...providerTurns(contents).map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : role, content: parts[0].text }))
       ],
       max_tokens: 700,
@@ -246,13 +246,13 @@ async function askGateway(token, model, publicData, contents, fetchImpl, signal)
 }
 
 async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal) {
-  const { facts, links, context, instructions } = publicData;
+  const { facts, links, context, instructions, style } = publicData;
   const thinkingLevel = THINKING_LEVELS.get(model);
   const response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }, { text: JSON.stringify({ ...facts, customerContext: context }) },
-        { text: replyLanguageInstruction(context) }] },
+        { text: replyLanguageInstruction(context) }, ...(style ? [{text:style}] : [])] },
       contents: providerTurns(contents),
       generationConfig: {
         maxOutputTokens: 700, responseMimeType: 'application/json', responseJsonSchema: responseSchema,
@@ -293,7 +293,7 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
 }
 
 export function createSupportAssistant({ apiKey, service, responseLanguage, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
-  getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
+  getGatewayToken = () => '', now = () => new Date(), loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
   const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
   const providers = req => ({ apiKey: directKey, model, gatewayToken: validGatewayModel ? getGatewayToken(req) : '', gatewayModel });
@@ -312,74 +312,103 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
       const withContext = answer => ({ ...answer, context: answer.context ?? { ...context, language } });
-      const campaign = currentCampaignReference();
-      const explicitCampaign = /\b(?:natal|campanha|inscricao antecipada)\b/;
-      const campaignFollowUp = contents.slice(0, -1).some(turn => explicitCampaign.test(normaliseQuestion(turn.parts[0].text)));
-      const special = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
+      const campaign = currentCampaignReference(now());
+      const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
+      const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
+      const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      const style = await learningInstructions(service, text);
+      let answer, generationError;
+      try {
+        answer = await replyWithGemini(providers(req), {
+          ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
+          instructions: salesInstructions(channel), style
+        }, contents, fetchImpl);
+      } catch (error) {
+        generationError = error;
+        if (error?.cause) console.warn('Marta generation', channel, chatErrorDetails(error));
+      }
+
+      // Safety and consent remain server decisions, independent of generated prose.
+      const special = await motorwayReply(contents, context, language, verifyOfficial)
         ?? await licenceReply(contents, language, verifyOfficial);
       if (special) return withContext(special);
-      const priorProduct = contents.slice(0,-1).reverse().find(turn => turn.role === 'user'
-        && /\b(?:sq ?[34]|[34] rodas|pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora)\b/.test(normaliseQuestion(turn.parts[0].text)));
-      const direct = language === 'pt' && directSalesReply(text, campaign, campaignFollowUp,
-        contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
-        normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
-      if (direct) return withContext(direct);
+      if (!answer) {
+        const identity = identityReply(text, language);
+        if (identity) return withContext(identity);
+      }
+      const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
+      const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
+      const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
+      const carTopic = (category.test(subject) || /\b(?:fotos?|imagens|caracteristicas)\b/.test(text))
+        && !/\b(?:scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/.test(subject);
+      const invalid = answer && (/(?:confirmar|validar) a homologacao|encaminhar esta conversa|classificacao\s*:|perfil e dor\s*:|minuta para validacao/.test(normaliseQuestion(answer.reply))
+        || (carTopic && /\b(?:scooters?|jardinagem|relvas)\b/.test(normaliseQuestion(answer.reply)))
+        || (/\b(?:preco|valor|quanto custa)\b/.test(text) && /\b(?:qual|que) (?:e o |o )?modelo\b/.test(normaliseQuestion(answer.reply)) && !/\d/.test(answer.reply)));
+      if (!answer || invalid) {
+        const campaignFollowUp = contents.slice(0,-1).some(turn => /\b(?:natal|campanha|inscricao antecipada)\b/.test(normaliseQuestion(turn.parts[0].text)));
+        const priorProduct = contents.slice(0,-1).reverse().find(turn => turn.role === 'user'
+          && /\b(?:sq ?[34]|[34] rodas|pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora)\b/.test(normaliseQuestion(turn.parts[0].text)));
+        const direct = language === 'pt' && directSalesReply(text, campaign, campaignFollowUp,
+          contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
+          normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
+        if (direct) return withContext(direct);
+        if (invalid) return withContext({reply:'Que utilização tens em mente para o veículo?',links:[]});
+      }
       const asksPowertrain = /\b(?:motor|potencia|bateria|chumbo|100 ah|3000 w)\b/.test(text);
       const namesPickup = /\b(?:pick[ -]?up|caixa de carga)\b/.test(text);
       const recentProduct = [...contents].reverse().find(turn => turn.role === 'user' && /\b(?:sq[34]|pick[ -]?up|caixa de carga)\b/.test(normaliseQuestion(turn.parts[0].text)));
       const modelText = normaliseQuestion(recentProduct?.parts[0].text || context.product || '');
-      if (asksPowertrain && (namesPickup || /\b(?:pick[ -]?up|cargo|caixa de carga)\b/.test(modelText))) {
+      if (!answer && asksPowertrain && (namesPickup || /\b(?:pick[ -]?up|cargo|caixa de carga)\b/.test(modelText))) {
         return withContext({ reply: 'A potência do motor e a bateria desta versão de carga ainda não estão confirmadas para a configuração Luzion. Queres que a equipa confirme a ficha da versão que procuras?', links: [] });
       }
-      if (asksPowertrain && /\bsq[34]\b/.test(modelText)) {
+      if (!answer && asksPowertrain && /\bsq[34]\b/.test(modelText)) {
         const { specs } = withLuzionVehicleSpecs({ slug: /\bsq3\b/.test(modelText) ? 'luzion-tres-rodas' : 'xiangyuan-sx-sq4', categoryId: 'urban' });
         return withContext({ reply: 'Na configuração Luzion de 1.100 mm, o motor é de ' + specs.motorPower + ' e a bateria é de ' + specs.batteryCapacity.toLowerCase().replace(/60 v \/ 100 ah/, '60 V / 100 Ah') + '.', links: [] });
       }
-      const legal = () => inWhatsApp ? enquiryReply(['informacao', 'legal'], language, undefined, channel) : legalHandoff(language);
-      if (isLegalQuestion(text)) {
-        const reply = legal();
-        if (language === 'pt' && /\b(?:propriedade privada|via publica|estrada publica)\b/.test(text) && await verifyOfficial('publicRoad')) {
-          reply.reply = `Uma via privada aberta ao trânsito público está equiparada a via pública. Um recinto privado fechado é uma situação distinta. ${reply.reply}`;
-        } else if (language === 'pt' && /\b(?:carta|licenca|categoria am)\b/.test(text) && await verifyOfficial('licence')) {
-          reply.reply = `Em Portugal, a categoria AM abrange os quadriciclos ligeiros. ${reply.reply}`;
-        } else if (language === 'pt' && /\btaxa de iva\b/.test(text) && await verifyOfficial('vat')) {
-          return withContext({ reply: 'A taxa normal de IVA em Portugal continental é de 23%. A equipa pode confirmar o IVA aplicável ao produto e as condições da venda.', links: reply.links });
-        }
-        return withContext(reply);
-      }
+      const legal = () => legalHandoff(language);
+      if (!answer && isLegalQuestion(text)) return withContext({reply:'Para essa situação específica, consulta o IMT antes de conduzir.',links:[]});
       const asksPrice = /\b(?:qual (?:e )?o valor|quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
-      const action = /\b(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita\b/.test(text)
+      const requestedAction = /\b(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita\b/.test(text)
         ? ['demonstracao','demo'] : documentState(text)==='ready' ? ['financiamento','finance']
         : /\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(text)
         ? ['financiamento','finance'] : /\b(?:quero|pretendo|vou) (?:reservar|avancar com a reserva)\b/.test(text)
           ? ['proposta','proposal'] : contactAction(text);
+      const infoOnly = requestedAction?.[0] === 'financiamento' && language === 'pt'
+        && !/\b(?:(?:quero|pretendo|gostava de|posso|vamos) (?:pedir |uma |avancar com (?:o |a )?)?(?:simulacao|financiamento|credito)|contactem|liguem)\b/.test(text)
+        && documentState(text)!=='ready';
+      const action = infoOnly ? null : requestedAction;
       if (action?.[0] === 'test-drive' && (!asksPrice || inWhatsApp) && contents.some(turn => turn.role === 'user'
         && /\b(?:sem carta|perdi a carta|carta suspensa|inibid[ao] de conduzir|driving ban|no driving licen[cs]e)\b/.test(normaliseQuestion(turn.parts[0].text)))) {
         return withContext(legal());
       }
-      const site = await loadSite().catch(() => null);
       const productSlug = (action || asksPrice) && site ? rememberedProduct(site.publishedProducts, contents, context) : undefined;
-      if (action && !asksPrice) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
-      if (!site) return withContext(enquiryReply(inWhatsApp && action ? action : ['informacao', 'catalogue'], language, undefined, channel));
-      const data = publicFacts(site);
-      const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
-      if (asksPrice && (!action || inWhatsApp) && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
+      if (action && (!asksPrice || inWhatsApp)) {
+        const route = enquiryReply(action, language, productSlug || undefined, channel);
+        return withContext(answer ? { ...answer, ...route, reply:answer.reply } : route);
+      }
+      if (!site && !answer && !asksPrice && generationError) throw generationError;
+      if (!site && !answer) return withContext(enquiryReply(inWhatsApp && action ? action : ['informacao', 'catalogue'], language, undefined, channel));
+      if (!answer && asksPrice && (!action || inWhatsApp) && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
         const product = data.facts.products.find(item => item.path === `/produtos/${productSlug}/`);
         const business = publicContext.client === 'business' || /\b(?:empresa|empresarial|business|company|societe|sem iva|excluding vat|sin iva|hors tva)\b/.test(text);
         if (product && ['pt', 'en', 'es', 'fr'].includes(language)) {
           const price = cataloguePriceReply(product, language, business);
-          const handoff = inWhatsApp && action ? enquiryReply(action, language, productSlug, channel) : null;
-          return { ...price, ...(handoff && { ...handoff, reply: `${price.reply} ${handoff.reply}` }),
+          return { ...price,
             context: { ...publicContext, language, product: productSlug } };
         }
       }
-      if (inWhatsApp && action) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
-      const instructions = inWhatsApp ? `${supportInstructions}\nEstás a responder no WhatsApp. Mantém a conversa neste canal e usa paths para produtos, documentação pública e a calculadora. A passagem à equipa neste canal é feita pelo servidor quando o cliente pede ajuda humana ou confirma intenção de compra, por isso espera pela confirmação do cliente sem anunciar um encaminhamento, contactar pessoas ou solicitar outro formulário.` : supportInstructions;
-      const style = await learningInstructions(service, text);
-      const answer = await replyWithGemini(providers(req), {
-        ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-        instructions: instructions + style + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, escola ou condições específicas.'
-      }, contents, fetchImpl);
+      if (!answer) throw generationError;
+      if (!action && /\b(?:entrega|sabado|homologacao|prestacoes|credito|financiamento)\b/.test(text))
+        answer.links = answer.links.filter(link=>!link.path.startsWith('/contactos/'));
+      if (carTopic && !action) {
+        answer.links = answer.links.filter(link => !link.path.startsWith('/contactos/') &&
+          (!link.path.startsWith('/produtos/') || /^\/produtos\/(?:luzion-tres-rodas|xiangyuan-sx-sq4)\/$/.test(link.path)));
+        if (/\b(?:fotos?|imagens|interior|caracteristicas)\b/.test(text) ||
+            (asksPrice && !/\bsq ?[34]\b/.test(text))) {
+          const paths = ['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/'];
+          answer.links = paths.filter(path=>data.links.has(path)).map(path=>({path,label:data.links.get(path)}));
+        }
+      }
       if (campaign && answer?.reply && /\bseguro\b/.test(normaliseQuestion(answer.reply)) && /\b(?:natal|campanha)\b/.test(normaliseQuestion(answer.reply))) {
         answer.reply = commercialReplyGuard(answer.reply, text, {}, { campaignDiscussed: true }, campaign, []);
       }

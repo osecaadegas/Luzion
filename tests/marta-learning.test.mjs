@@ -35,7 +35,10 @@ async function promptForChannel(active,channel) {
     }},
     loadSite:async()=>({business,categories,publishedProducts,specificationLabels}),
     fetchImpl:async(_url,{body})=>{
-      prompt=JSON.parse(body).systemInstruction.parts[0].text;
+      const parts=JSON.parse(body).systemInstruction.parts;
+      assert.ok(JSON.parse(parts[1].text).products);
+      assert.ok(!parts.slice(0,3).some(part=>part.text.includes(styles.direct[1])));
+      prompt=[parts[0].text,parts.at(-1).text].join('\n');
       throw stop;
     }
   });
