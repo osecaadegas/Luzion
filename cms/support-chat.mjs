@@ -292,6 +292,10 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
   }
 }
 
+// Record provenance in process memory only. Never expose it in the public response.
+const generatedReplies = new WeakMap();
+export const isGeminiReply = answer => Boolean(answer?.reply && generatedReplies.get(answer) === answer.reply);
+
 export function createSupportAssistant({ apiKey, service, responseLanguage, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
   getGatewayToken = () => '', now = () => new Date(), loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
@@ -323,6 +327,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
           instructions: salesInstructions(channel), style
         }, contents, fetchImpl);
+        generatedReplies.set(answer,answer.reply);
       } catch (error) {
         generationError = error;
         if (error?.cause) console.warn('Marta generation', channel, chatErrorDetails(error));

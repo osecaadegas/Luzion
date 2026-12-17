@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
 import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyMetaSignature } from '../supabase/functions/luzion-whatsapp/logic.mjs';
 import { publicProductSlug } from '../assets/site/support-chat-links.mjs';
-import { chatErrorDetails, MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY, redact } from './support-chat.mjs';
+import { isGeminiReply, chatErrorDetails, MAX_HISTORY_TURNS, MAX_QUESTION, MAX_REPLY, redact } from './support-chat.mjs';
 import { validatedContext } from './support-chat-policy.mjs';
 import { withoutRepeatedReply } from './support-chat-commercial.mjs';
 import { createMetaTransport,createSalesDispatch,salesClaimFromMessage } from './sales-dispatch.mjs';
@@ -141,6 +141,12 @@ export async function sendCommercialReferralNotification({ service, settings = {
   }
 }
 
+export function isMartaTestMessage(message, agentId, configuredPhone) {
+  const number = configuredPhone?.trim();
+  return Boolean(agentId && message?.type === 'text' && /^\+[1-9]\d{6,14}$/.test(number)
+    && number === '+' + message.from && !salesClaimFromMessage(message));
+}
+
 export function whatsappWebhook({ service, assistant, send, publicOrigin, settings = {}, fetchImpl = fetch,
   transport = createMetaTransport(settings,fetchImpl), sales = createSalesDispatch({ service,transport,publicOrigin,settings }) }) {
   const { verifyToken, appSecret, phoneNumberId, testDriveFlowId } = settings;
@@ -175,6 +181,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
     const occurredAt = Number.isFinite(timestamp.getTime()) ? timestamp.toISOString() : new Date().toISOString();
     const salesClaim = salesClaimFromMessage(message);
     const agentId = await sales.registerAgentMessage(phone,occurredAt);
+    const testMode = isMartaTestMessage(message,agentId,settings.martaTestPhone);
     if (salesClaim || agentId) {
       if (agentId && salesClaim?.leadId && salesClaim.agentId === agentId) {
         const result = await sales.claim(salesClaim.leadId,{agentId,phone,click:id});
@@ -182,7 +189,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         if (reply) await sendMessage(phone,reply);
       }
       if (agentId) await flushSales({agentId});
-      return;
+      if (!testMode) return;
     }
     valueOf(await service.from('luzion_whatsapp_leads').upsert({ phone_number: phone }, { onConflict: 'phone_number', ignoreDuplicates: true }));
     valueOf(await service.from('luzion_whatsapp_messages').upsert({
@@ -256,7 +263,10 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
           && typeof pendingReferral.interest === 'string' ? pendingReferral : null;
         const consent = pending ? classifyCommercialConsent(question) : null;
-        if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
+        if (testMode && pending && consent === 'yes') {
+          pendingReferral = null;
+          answer = { reply: 'Teste concluído. A autorização foi reconhecida sem enviar alertas à equipa.' };
+        } else if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
           answer = { reply: 'Obrigado pela autorização. Ainda estou a confirmar se o pedido chegou à equipa. Podemos continuar por aqui.' };
         } else if (pending && consent === 'yes') {
           answer = { reply: 'Registei a tua autorização. Um colega da Luzion poderá escrever-te por WhatsApp a partir de outro número.',
@@ -281,11 +291,14 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         }
       }
 
+      if (testMode && answer.handoff) {
+        answer = { reply: 'Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.' };
+      }
       const triage = classify(customerMessages,Boolean(answer.salesContact || submission));
       const sendFlow = Boolean(testDriveFlowId && wantsTestDriveForm(answer) && !submission);
       const salesIntent = ['proposta','financiamento'].includes(answer.handoff?.type);
       const flagFollowUp = Boolean(answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
-      if (flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
+      if (!testMode && flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
         const model = /\bsx[ -]?sq4\b/i.test(question) ? 'SX-SQ4' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
@@ -294,7 +307,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         answer.reply = (answer.handoff.type === 'financiamento' ? 'A simulação depende da entrada e do prazo. ' : '') + consentQuestion;
         pendingReferral = { requestMessageId: id, interest, model };
       }
-      if (flagFollowUp && sync?.status !== 'ambiguous') {
+      if (!testMode && flagFollowUp && sync?.status !== 'ambiguous') {
         const { type: enquiryType, product } = answer.handoff;
         const resolvedProduct = publicProductSlug(product) ? valueOf(await service.from('cms_products')
           .select('id').eq('slug', product).eq('status', 'published').maybeSingle()) : null;
@@ -310,7 +323,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       const memory = validatedContext(answer.context ?? context);
       if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
       let salesRequested = false;
-      if (answer.salesContact) {
+      if (!testMode && answer.salesContact) {
         try { salesRequested = Boolean(contactId && await sales.prepare(contactId,phone,answer.salesContact.availability)); }
         catch(error) { console.warn('Marta sales contact save failed',chatErrorDetails(error)); }
         if (!salesRequested && !submission) answer.reply = 'Ainda não consegui registar o pedido de contacto. Posso continuar a ajudar-te por aqui.';
@@ -335,6 +348,10 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           handoff: flagFollowUp, chat_context: memory,
           commercial_contact_pending: pendingReferral }
       }));
+      if (testMode) console.info('Marta WhatsApp test completed', {
+        generatedByGemini: isGeminiReply(answer) && reply.startsWith(answer.reply),
+        handoff: flagFollowUp, salesRequested
+      });
       if (salesRequested) await flushSales({leadId:contactId});
     } catch (error) {
       await service.from('luzion_whatsapp_messages').update({ processing_started_at: null }).eq('message_id', id).is('replied_at', null);

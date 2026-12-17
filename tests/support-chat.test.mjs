@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
-import { createSupportAssistant, supportChatHandler } from '../cms/support-chat.mjs';
+import { createSupportAssistant, isGeminiReply, supportChatHandler } from '../cms/support-chat.mjs';
 import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
@@ -613,6 +613,7 @@ test('both channels generate sales answers with Gemini before any local fallback
       assert.match(campaign.benefits,/400 €/);
       assert.match(campaign.territory,/Açores.*Madeira/);
       assert.equal(result.reply,expected);
+      assert.equal(isGeminiReply(result),true);
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
       assert.equal(result.handoff,undefined);
       assert.ok(!result.links.some(link=>link.path.startsWith('/contactos/')));
@@ -638,4 +639,18 @@ test('the gateway cannot turn a car enquiry into a handoff, mixed catalogue or r
   }
   assert.equal(calls.length,3);
   assert.match(calls[0].messages[0].content,/400 €/);
+});
+
+test('only the configured active agent can use WhatsApp text as a Marta test', async () => {
+  const { isMartaTestMessage } = await import('../cms/whatsapp.mjs');
+  const message = {type:'text',from:'351910000001'};
+  const configured = '+' + message.from;
+  assert.equal(isMartaTestMessage(message,'agent',configured),true);
+  assert.equal(isMartaTestMessage(message,'agent',undefined),false);
+  assert.equal(isMartaTestMessage(message,'agent','+351910000002'),false);
+  assert.equal(isMartaTestMessage(message,null,configured),false);
+  for (const type of ['interactive','button','image','video'])
+    assert.equal(isMartaTestMessage({...message,type},'agent',configured),false);
+  const fallback=await createSupportAssistant({fetchImpl:offline}).answer({}, {message:'carta AM'},'whatsapp');
+  assert.equal(isGeminiReply(fallback),false);
 });

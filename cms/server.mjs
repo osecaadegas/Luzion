@@ -126,6 +126,7 @@ const whatsappSettings = {
   appSecret: process.env.WHATSAPP_APP_SECRET,
   accessToken: process.env.WHATSAPP_ACCESS_TOKEN,
   phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID,
+  martaTestPhone: process.env.WHATSAPP_MARTA_TEST_PHONE,
   testDriveFlowId: process.env.WHATSAPP_TEST_DRIVE_FLOW_ID,
   salesLeadTemplateName: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_NAME,
   salesLeadTemplateLanguage: process.env.WHATSAPP_SALES_LEAD_TEMPLATE_LANGUAGE,
