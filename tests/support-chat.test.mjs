@@ -39,7 +39,7 @@ const post = (handler, body, headers = {}) => request(handler, {
   method: 'POST', headers: { origin, 'content-type': 'application/json', ...headers }, body
 });
 
-test('only the homepage mounts the chat with the matching static or CMS API', async () => {
+test('public pages mount Marta with the matching static or CMS API', async () => {
   const cms = createRenderer({ dynamic: true }).routes();
   const stat = createRenderer().routes();
   const cmsHomepage = await cms.get('/')();
@@ -51,7 +51,8 @@ test('only the homepage mounts the chat with the matching static or CMS API', as
   assert.match(homepage, /id="support-chat-title">Marta<\/h2>/);
   assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
   assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
-  assert.doesNotMatch(await cms.get('/produtos/')(), /data-support-chat|support-chat\.mjs/);
+  assert.match(await cms.get('/produtos/')(), /data-support-chat="\/api\/support-chat"/);
+  assert.doesNotMatch(await cms.get('/404.html')(), /data-support-chat|support-chat\.mjs/);
   assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa podem ser enviadas à API Gemini da Google, diretamente ou através do Vercel AI Gateway/);
 });
 
