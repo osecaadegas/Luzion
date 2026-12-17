@@ -42,6 +42,7 @@ export function recentConversation(rows) {
 
 function outgoingText(answer, publicOrigin) {
   // Contact requests in WhatsApp stay in the current conversation.
+  if (answer.awaitingColour) return answer.reply;
   const links = list(answer.links).filter(({ path }) => /^\/(?:produtos\/(?:[a-z0-9-]+\/)?|assistencia\/|calculadora-poupanca\/)$/u.test(path));
   return [answer.reply, ...links.map(({ label, path }) => `${label} ${new URL(path, publicOrigin).href}`)].join('\n\n');
 }

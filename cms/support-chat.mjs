@@ -330,8 +330,12 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         result.reply = publicModelText(result.reply);
         if (neutral) result.reply = courteous(result.reply);
         if (inWhatsApp && !result.handoff && !result.salesContact) {
-          const media = vehicleMedia(text,result.reply,subject);
-          if (media.length) result.media=media;
+          if (language==='pt') {
+            const photo=vehicleMedia(text,result.reply,subject,previousText,userTurns.at(-2));
+            const generated=isGeminiReply(result) && photo.reply?.startsWith(result.reply+' ');
+            Object.assign(result,photo);
+            if(generated) generatedReplies.set(result,result.reply);
+          }
         }
         return result;
       };
@@ -383,6 +387,11 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
           normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
         if (direct && !reservation) return withContext(direct);
+        if (inWhatsApp && language==='pt' && !reservation && !blocked) {
+          const photo=vehicleMedia(text,'',subject,previousText,userTurns.at(-2));
+          if(photo.reply && !/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas/.test(text))
+            return {links:[],context:{...context,language},...photo};
+        }
         if (invalid && !reservation) return withContext({reply:'Que utilização tem em mente para o veículo?',links:[]});
         if (invalid) answer=null;
       }

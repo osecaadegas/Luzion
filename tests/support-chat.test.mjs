@@ -612,7 +612,7 @@ test('both channels generate sales answers with Gemini before any local fallback
       const campaign=JSON.parse(parts[1].text).christmasCampaign;
       assert.match(campaign.benefits,/400 €/);
       assert.match(campaign.territory,/Portugal Continental/);
-      assert.equal(result.reply,expected);
+      assert.equal(result.reply,expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4?' : ''));
       assert.equal(isGeminiReply(result),true);
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
       assert.equal(result.handoff,undefined);
@@ -685,7 +685,8 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
     if(channel==='whatsapp') assert.equal(hot.handoff.type,'proposta');
     else assert.match(hot.links[0].path,/proposta/);
     const price=await ask('Qual o valor do carro?');
-    assert.deepEqual(price.media,channel==='whatsapp'?['sq3','sx-sq4']:undefined);
+    assert.equal(price.media,undefined);
+    if(channel==='whatsapp')assert.match(price.reply,/Em que cor/);
   }
   assert.equal(classify(['Quero uma simulação','Não tenho recibos de vencimento']).rating,'FRIA');
 });
@@ -696,23 +697,28 @@ test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
   assert.equal(informal(['podes ajudar-me?']),true);
   assert.equal(informal(['pode ajudar-me?']),false);
   assert.ok(internalOnly('Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.'));
-  const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'],'https://www.luzion.pt');
-  assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3'],['image','Luzion SQ4']]);
+  const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'].map(id=>({id,colour:'3'})),'https://www.luzion.pt');
+  assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3 · Azul céu'],['image','Luzion SQ4 · Azul céu']]);
   assert.match(payloads[0].image.link,/\/sq3\/03-sky-blue\.jpg$/);
   assert.match(payloads[1].image.link,/\/sq4\/03-sky-blue\.jpg$/);
-  assert.deepEqual(vehicleMedia('Tem fotos do SQ3?','Sim.'),['sq3']);
-  assert.deepEqual(vehicleMedia('Qual o preço da pickup SQ4?','SQ4'),[]);
-  assert.deepEqual(vehicleMedia('E o valor?','SQ3 e SX-SQ4','sq3 e sx-sq4'),['sq3','sx-sq4']);
+  assert.match(vehicleMedia('Tem fotos do SQ3?','Sim.').reply,/cor.*SQ3/);
+  assert.match(vehicleMedia('Qual o preço da pickup SQ4?','SQ4').reply,/cor.*SQ4 Pickup/);
+  assert.match(vehicleMedia('E o valor?','SQ3 e SX-SQ4','sq3 e sx-sq4').reply,/cor.*SQ3.*SQ4/);
 });
 
-test('WhatsApp: price request after text links still sends two valid Meta photos',async()=>{
+test('WhatsApp: price then colour choice sends two matching Meta photos',async()=>{
   const {vehiclePayloads,protectDelivery}=await import('../cms/marta-dialogue.mjs');
   const assistant=createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site,
     now:()=>new Date('2026-12-17T10:00Z'),fetchImpl:offline});
-  const result=await assistant.answer({}, {message:'qual é o preço dos carros ?',history:[
+  const first=await assistant.answer({}, {message:'qual é o preço dos carros ?',history:[
     {role:'user',text:'Quais os modelos?'},{role:'model',text:'SQ3 e SX-SQ4. Consulte as fichas.'}
   ]},'whatsapp');
-  assert.deepEqual(result.media,['sq3','sx-sq4']);
+  assert.equal(first.media,undefined);
+  assert.match(first.reply,/7.995.*Em que cor/s);
+  const result=await assistant.answer({}, {message:'Vermelho',history:[
+    {role:'user',text:'Qual o preço dos carros?'},{role:'model',text:first.reply}
+  ]},'whatsapp');
+  assert.deepEqual(result.media,[{id:'sq3',colour:'25'},{id:'sx-sq4',colour:'25'}]);
   const {sendConversationReply}=await import('../cms/whatsapp.mjs');
   const sent=[];
   const request={answer:result,phone:'',publicOrigin:'https://luzion.pt',question:'qual é o preço dos carros ?',previousReply:'SQ3 e SX-SQ4',reply:result.reply+'\\nhttps://luzion.pt/produtos/'};
@@ -722,7 +728,7 @@ test('WhatsApp: price request after text links still sends two valid Meta photos
   assert.equal(delivered.reply,sent[2].text.body);
   assert.doesNotMatch(delivered.reply,/https?:/);
   const partial=await sendConversationReply({...request,sendPayload:async(_,payload)=>{
-    if (payload.image?.caption==='Luzion SQ3') throw new Error('Rejected');
+    if (payload.image?.caption.startsWith('Luzion SQ3')) throw new Error('Rejected');
   }});
   assert.equal(partial.reply,request.reply);
   const images=vehiclePayloads(result.media,'https://luzion.pt');
@@ -741,4 +747,26 @@ test('WhatsApp: price request after text links still sends two valid Meta photos
   assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*Portugal Continental.*ficha de reserva/);
   assert.equal(hot.handoff.type,'proposta');
   assert.doesNotMatch(hot.reply,/Madeira|Açores|nacional/);
+});
+
+test('WhatsApp matches the requested body, colour and subsequent shade without cross-selling',async()=>{
+  const {vehicleMedia,vehiclePayloads}=await import('../cms/marta-dialogue.mjs');
+  const {luzionColours}=await import('../assets/site/luzion-colours.mjs');
+  for(const [model,folder] of [['SQ3','sq3'],['SQ4','sq4'],['SQ3 Pickup','sq3-pickup'],['SQ4 Pickup','sq4-pickup']]){
+    const first=vehicleMedia('Pode mostrar fotos do '+model+'?','');
+    assert.equal(first.media,undefined);
+    assert.ok(first.reply.includes(model));
+    for (const c of luzionColours) {
+      const choice=vehicleMedia(c.label,'','',first.reply);
+      const images=vehiclePayloads(choice.media,'https://www.luzion.pt');
+      assert.equal(images.length,1);
+      assert.ok(images[0].image.link.endsWith('/'+folder+'/'+c.id.padStart(2,'0')+'-'+c.file+'.jpg'),c.label);
+    }
+    const black=vehicleMedia('Preto mate','','',first.reply);
+    assert.equal(black.media[0].colour,'6');
+    assert.equal(vehicleMedia('E em branco?','','',black.reply).media[0].colour,'2');
+    for (const q of ['Não quero fotos','Qual o valor da carta AM?','Sou de Vila Verde','Tem fotos do interior?'])
+      assert.equal(vehicleMedia(q,'','',first.reply).media,undefined);
+  }
+  assert.deepEqual(vehicleMedia('Fotos da SQ4 Pickup vermelha','').media,[{id:'sq4-pickup',colour:'25'}]);
 });

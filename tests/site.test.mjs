@@ -453,3 +453,12 @@ test('four independent Luzion palettes with exact paths and backwards compatible
   assert.equal(seen.size,120);
   assert.equal(luzionPhoto('xiangyuan-sq4-cargo-box','3'),null);
 });
+
+test('homepage header separates Test Drive from the WhatsApp action and shows the night hero',()=>{
+  const page=read('index.html');
+  const header=page.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
+  assert.doesNotMatch(header,/premium-phone|href="tel:/);
+  assert.match(header,/tipo=test-drive">Test Drive/);
+  assert.match(header,/class="premium-whatsapp" href="https:\/\/wa\.me\/\d+"[^>]*><svg/);
+  assert.ok(page.includes('class="home-hero-image" src="/assets/site/hero-1920.jpg"'));
+});

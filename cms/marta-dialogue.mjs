@@ -1,4 +1,4 @@
-import { luzionPhoto } from '../assets/site/luzion-colours.mjs';
+import { luzionColours, luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
 import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
@@ -23,37 +23,92 @@ export function courteous(reply) {
     });
 }
 
-const other = /\b(?:pick[ -]?up|cargo|carga|scooters?|relvas|motas?|jardinagem|retroescavadora)\b/;
-const modelIds = text => [/\b(?:sq ?3|3 rodas|tres rodas)\b/.test(text) && 'sq3',
-  /\b(?:sq ?4|4 rodas|quatro rodas)\b/.test(text) && 'sx-sq4'].filter(Boolean);
+const other = /\b(?:cargo|carga|scooters?|relvas|motas?|jardinagem|retroescavadora)\b/;
+const pickup = /\bpick[ -]?ups?\b/;
 const vehicles = {
   sq3:{slug:'luzion-tres-rodas', caption:'Luzion SQ3'},
-  'sx-sq4':{slug:'xiangyuan-sx-sq4', caption:'Luzion SQ4'}
+  'sx-sq4':{slug:'xiangyuan-sx-sq4', caption:'Luzion SQ4'},
+  'sq3-pickup':{slug:'xiangyuan-sq3-pickup',caption:'Luzion SQ3 Pickup'},
+  'sq4-pickup':{slug:'xiangyuan-sq4-pickup',caption:'Luzion SQ4 Pickup'}
 };
-export function vehicleMedia(question,reply,subject='') {
-  const text = normaliseQuestion(question);
-  const response = normaliseQuestion(reply);
-  const explicit = /fotos?|imagens?|fotografias?/.test(text);
-  if (other.test(text+' '+response) || (!modelIds(text).length && other.test(subject))
-    || /sem fotos|nao (?:quero|envie) (?:fotos|imagens)|interior|jantes/.test(text)) return [];
-  const named = modelIds(text);
-  const prior = modelIds(subject);
-  const presented = modelIds(response);
-  const request = explicit || /\b(?:precos?|valor|quanto custa[m]?|modelos|detalhes|caracteristicas|diferenca|comparar)\b/.test(text);
-  if (!request && !(presented.length===2 && /rodas|agil|estabilidade|7[. ]?995|modelos/.test(response))) return [];
-  if (!explicit && !named.length && !prior.length && !presented.length && !/carro|modelos|viaturas/.test(text)) return [];
-  // Text history cannot establish that an image was sent or delivered.
-  if (!named.length && /\b(?:microcarros?|carros?|modelos|ambos|viaturas?)\b/.test(text)) return Object.keys(vehicles);
-  if (presented.length === 2 && !named.length) return presented;
-  return named.length ? named : prior.length ? prior : presented.length ? presented : Object.keys(vehicles);
+function modelIds(text) {
+  const truck=pickup.test(text);
+  return [/\b(?:sq[ -]?3|3 rodas|tres rodas)\b/.test(text) && (truck?'sq3-pickup':'sq3'),
+    /\b(?:sq[ -]?4|4 rodas|quatro rodas)\b/.test(text) && (truck?'sq4-pickup':'sx-sq4')].filter(Boolean);
+}
+
+const shades=[
+  ['azul claro','sky-blue'],['azul escuro','navy-blue'],['azul','electric-blue'],
+  ['preto fosco','matte-black'],['preto','gloss-black'],['branco','pure-white'],
+  ['vermelho','fire-red'],['encarnado','fire-red'],['bordeaux','wine-red'],
+  ['cinzento escuro','graphite-grey'],['cinzento','steel-grey'],['prata','silver-metallic'],
+  ['verde','mint-green'],['amarelo','bright-yellow'],['laranja','tangerine-orange'],
+  ['rosa','candy-pink'],['roxo','deep-purple'],['lilas','pale-lilac'],['bege','rose-beige'],
+  ['dourado','champagne-gold'],['creme','cream-ivory']
+];
+function selectedColour(text) {
+  text=text.replace(/\bvila verde\b/g,'');
+  const words=' '+text.replace(/[^a-z0-9]+/g,' ').replace(/\b(pret|branc|vermelh|amarel|rox|dourad|cinzent|clar|escur|encarnad)a\b/g,'$1o').trim()+' ';
+  const number=text.match(/\b(?:cor|numero|nº|opcao)\s*0?(\d{1,2})\b|^\s*0?(\d{1,2})\s*$/);
+  if(number)return luzionColours.find(c=>c.id===(number[1]||number[2]));
+  const exact=luzionColours.find(c=>words.includes(' '+normaliseQuestion(c.label)+' ')||words.includes(' '+c.file.replaceAll('-',' ')+' '));
+  const file=shades.find(([name])=>words.includes(' '+name+' '))?.[1];
+  return exact || luzionColours.find(c=>c.file===file);
+}
+
+export function vehicleMedia(question,reply,subject='',previous='',priorTurn='') {
+  const text=normaliseQuestion(question);
+  const last=normaliseQuestion(previous);
+  const pending=last.match(/em que cor (?:gostaria de ver|prefere ver) (.+?)\?/) || last.match(/escolhi .+? para o (.+?)\. gostaria de ver outra cor/);
+  const named=modelIds(text);
+  const prior=modelIds(pending?.[1] || (modelIds(priorTurn).length ? priorTurn : subject));
+  const explicitColour=selectedColour(text);
+  const recent=modelIds(priorTurn);
+  const sameModel=!named.length || (recent.length===1 && named.length===1 && named[0]===recent[0]);
+  const colour=explicitColour || (!pending && sameModel && /fotos?|imagens?|imagem|mostrar/.test(text)
+    && recent.length && !/nao|outra cor/.test(priorTurn) ? selectedColour(priorTurn) : undefined);
+  const any=/\b(?:qualquer cor|tanto faz|indiferente|sem preferencia)\b/.test(text);
+  if (/sem (?:imagens|fotografias)|nao (?:preciso|gostaria) de fotos/.test(text)) return {};
+  if (/\b(?:carta|licenca|seguro|financiamento|reserva|entrega|oferta|campanha|homologacao)\b/.test(text) && !/fotos?|imagem|imagens|fotografias?/.test(text)) return {};
+  if (other.test(text)||(!named.length&&!pending&&other.test(subject))||
+    /sem fotos|nao (?:me )?(?:quero|envie|mande)|interior|jantes|nao obrigado/.test(text)) return {};
+  const request=/\b(?:fotos?|image(?:m|ns)|fotografias?|precos?|valor|quanto custa[m]?|modelos|detalhes|caracteristicas|diferenca|comparar|mostrar|mostr[ae]|quero ver|gostaria de ver)\b/.test(text);
+  const response=normaliseQuestion(reply);
+  const presented=modelIds(response);
+  const followUp=pending && (colour||any||named.length||/^(?:turquesa|cor |azul|verde|sim$|nao sei)/.test(text));
+  if(!request && !followUp && !(colour && named.length && !/reserva|comprar|entrega/.test(text))) return {};
+  if(!named.length && !pickup.test(text) && !pending && !prior.length && !/carro|modelo|viatura|foto|imagem|imagens|rodas/.test(text)) return {};
+  if (pending && pickup.test(pending[1]) && !/passageiros|normal|sem caixa/.test(text)) {
+    for (const [i,id] of named.entries()) if (!id.endsWith('-pickup')) named[i]=id==='sq3'?'sq3-pickup':'sq4-pickup';
+  }
+  const both=/\b(?:ambos|dois modelos|carros|viaturas|modelos)\b/.test(text);
+  let ids=named.length?named:pickup.test(text)?['sq3-pickup','sq4-pickup']:
+    pending&&prior.length?prior:both?['sq3','sx-sq4']:prior.length?prior:presented;
+  if(!ids.length && /\b(?:microcarro|carro|viatura|fotos?|imagens)\b/.test(text))ids=['sq3','sx-sq4'];
+  if(!ids.length)return {};
+  const names=ids.map(id=>vehicles[id].caption).join(' e o ');
+  const ask=(pending?'Por exemplo, preto, branco ou azul. ':'')+'Em que cor gostaria de ver o '+names+'?';
+  if(!colour&&!any){
+    const info=/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas|modelos/.test(text)
+      ? reply.replace(/[^.!?\n]*\?/g,'').trim() : '';
+    return {reply:[info,ask].filter(Boolean).join(' '),awaitingColour:true};
+  }
+  const shade=colour || luzionColours.find(c=>c.id===defaultPaintFor(vehicles[ids[0]].slug));
+  const media=ids.map(id=>({id,colour:shade.id}));
+  const links=ids.map(id=>({label:vehicles[id].caption,path:'/produtos/'+vehicles[id].slug+'/'}));
+  if(/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas/.test(text))return {media,links};
+  return {media,links,reply:'Escolhi '+shade.label+' para o '+names+'. Gostaria de ver outra cor?'};
 }
 
 export function vehiclePayloads(ids,origin) {
   const payloads=[];
-  for (const id of new Set(ids)) {
+  for (const {id,colour} of new Map(ids.map(item=>[item.id,item])).values()) {
     if (!Object.hasOwn(vehicles,id)) continue;
-    const {slug,caption}=vehicles[id];
-    const link=new URL(luzionPhoto(slug,defaultPaintFor(slug)),origin);
+    const {slug,caption:name}=vehicles[id];
+    const shade=luzionColours.find(c=>c.id===colour);
+    if (!shade) continue;
+    const caption=name+" · "+shade.label;
+    const link=new URL(luzionPhoto(slug,colour),origin);
     if (link.protocol!=='https:') continue;
     payloads.push({messaging_product:'whatsapp',type:'image',image:{link:link.href,caption}});
   }
