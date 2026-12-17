@@ -1,3 +1,4 @@
+import { internalOnly, informal, courteous, vehicleMedia, reservationReply } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { documentState } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -315,7 +316,21 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
-      const withContext = answer => ({ ...answer, context: answer.context ?? { ...context, language } });
+      const userTurns = contents.filter(turn=>turn.role==='user').map(turn=>normaliseQuestion(turn.parts[0].text));
+      const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
+      const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
+      const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
+      const neutral = language==='pt' && !informal(userTurns);
+      const previousText = contents.at(-2)?.parts[0].text || '';
+      const finish = result => {
+        if (neutral) result.reply = courteous(result.reply);
+        if (inWhatsApp && !result.handoff && !result.salesContact) {
+          const media = vehicleMedia(text,result.reply,previousText,subject);
+          if (media.length) result.media=media;
+        }
+        return result;
+      };
+      const withContext = answer => finish({ ...answer, context: answer.context ?? { ...context, language } });
       const campaign = currentCampaignReference(now());
       const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
@@ -325,7 +340,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       try {
         answer = await replyWithGemini(providers(req), {
           ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-          instructions: salesInstructions(channel), style
+          instructions: salesInstructions(channel) + (neutral ? '\nNeste turno use apenas tratamento neutro. Exemplo: «Pode indicar a sua localidade?»' : ''), style
         }, contents, fetchImpl);
         generatedReplies.set(answer,answer.reply);
       } catch (error) {
@@ -341,12 +356,18 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         const identity = identityReply(text, language);
         if (identity) return withContext(identity);
       }
-      const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
-      const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
-      const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
       const carTopic = (category.test(subject) || /\b(?:fotos?|imagens|caracteristicas)\b/.test(text))
         && !/\b(?:scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/.test(subject);
-      const invalid = answer && (/(?:confirmar|validar) a homologacao|encaminhar esta conversa|classificacao\s*:|perfil e dor\s*:|minuta para validacao/.test(normaliseQuestion(answer.reply))
+      const blocked = documentState(text,normaliseQuestion(previousText))==='blocked' && !/pronto pagamento/.test(text);
+      if (language==='pt' && blocked) {
+        const close = directSalesReply(text,campaign,false,previousText);
+        if (close) return withContext(close);
+      }
+      const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
+      const comparison = /diferenc|comparar/.test(text) && /sq ?[34]|rodas|modelos/.test(text+' '+subject) && !/pick[ -]?up|cargo|carga|scooter|relvas|jardinagem/.test(text+' '+subject);
+      const invalid = answer && (internalOnly(answer.reply)
+        || (comparison && (!/estabilidade|estavel/.test(normaliseQuestion(answer.reply)) || !/agil|estacion|manobr/.test(normaliseQuestion(answer.reply))))
+        || /(?:confirmar|validar) a homologacao|encaminhar esta conversa|classificacao\s*:|perfil e dor\s*:|minuta para validacao/.test(normaliseQuestion(answer.reply))
         || (carTopic && /\b(?:scooters?|jardinagem|relvas)\b/.test(normaliseQuestion(answer.reply)))
         || (/\b(?:preco|valor|quanto custa)\b/.test(text) && /\b(?:qual|que) (?:e o |o )?modelo\b/.test(normaliseQuestion(answer.reply)) && !/\d/.test(answer.reply)));
       if (!answer || invalid) {
@@ -356,8 +377,9 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         const direct = language === 'pt' && directSalesReply(text, campaign, campaignFollowUp,
           contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
           normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
-        if (direct) return withContext(direct);
-        if (invalid) return withContext({reply:'Que utilização tens em mente para o veículo?',links:[]});
+        if (direct && !reservation) return withContext(direct);
+        if (invalid && !reservation) return withContext({reply:'Que utilização tem em mente para o veículo?',links:[]});
+        if (invalid) answer=null;
       }
       const asksPowertrain = /\b(?:motor|potencia|bateria|chumbo|100 ah|3000 w)\b/.test(text);
       const namesPickup = /\b(?:pick[ -]?up|caixa de carga)\b/.test(text);
@@ -371,12 +393,12 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         return withContext({ reply: 'Na configuração Luzion de 1.100 mm, o motor é de ' + specs.motorPower + ' e a bateria é de ' + specs.batteryCapacity.toLowerCase().replace(/60 v \/ 100 ah/, '60 V / 100 Ah') + '.', links: [] });
       }
       const legal = () => legalHandoff(language);
-      if (!answer && isLegalQuestion(text)) return withContext({reply:'Para essa situação específica, consulta o IMT antes de conduzir.',links:[]});
+      if (!answer && !reservation && isLegalQuestion(text)) return withContext({reply:'Para essa situação específica, consulte o IMT antes de conduzir.',links:[]});
       const asksPrice = /\b(?:qual (?:e )?o valor|quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
       const requestedAction = /\b(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita\b/.test(text)
         ? ['demonstracao','demo'] : documentState(text)==='ready' ? ['financiamento','finance']
         : /\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(text)
-        ? ['financiamento','finance'] : /\b(?:quero|pretendo|vou) (?:reservar|avancar com a reserva)\b/.test(text)
+        ? ['financiamento','finance'] : reservation
           ? ['proposta','proposal'] : contactAction(text);
       const infoOnly = requestedAction?.[0] === 'financiamento' && language === 'pt'
         && !/\b(?:(?:quero|pretendo|gostava de|posso|vamos) (?:pedir |uma |avancar com (?:o |a )?)?(?:simulacao|financiamento|credito)|contactem|liguem)\b/.test(text)
@@ -387,8 +409,13 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         return withContext(legal());
       }
       const productSlug = (action || asksPrice) && site ? rememberedProduct(site.publishedProducts, contents, context) : undefined;
-      if (action && (!asksPrice || inWhatsApp)) {
+      if (action && (reservation || !asksPrice || inWhatsApp)) {
         const route = enquiryReply(action, language, productSlug || undefined, channel);
+        if (reservation && campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)
+          && (!answer || !/2\.?000/.test(answer.reply) || !/12 SQ4/i.test(answer.reply) || !/2 SQ3/i.test(answer.reply) || !/entrega/i.test(answer.reply))) {
+          route.reply = reservationReply(userTurns)+(inWhatsApp ? '' : ' Preencha o pedido para confirmarmos a disponibilidade.');
+          return withContext(route);
+        }
         return withContext(answer ? { ...answer, ...route, reply:answer.reply } : route);
       }
       if (!site && !answer && !asksPrice && generationError) throw generationError;
@@ -424,7 +451,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           answer.links = [];
         }
       }
-      return answer;
+      return finish(answer);
     }
   };
 }

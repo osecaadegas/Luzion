@@ -1,3 +1,4 @@
+import { sendVehicleMedia, internalOnly } from './marta-dialogue.mjs';
 import { classify, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
@@ -235,16 +236,16 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       context.contactNameMissing = Boolean(sync?.needs_name);
       let pendingReferral = lead.commercial_contact_pending && typeof lead.commercial_contact_pending === 'object'
         && !Array.isArray(lead.commercial_contact_pending) ? lead.commercial_contact_pending : null;
-      let answer = { reply: 'Podes escrever aqui o que queres saber?' };
+      let answer = { reply: 'Pode escrever aqui o que pretende saber?' };
       let previousReply = '';
       let customerMessages = [question || ''];
       if (flowReply && !submission) {
-        answer = { reply: 'Não consegui ler o formulário. Envia novamente o pedido ou escreve «test drive» para receber um novo formulário.' };
+        answer = { reply: 'Não consegui ler o formulário. Envie novamente o pedido ou escreva «test drive» para receber um novo formulário.' };
       } else if (submission) {
         const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Lisbon', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
         answer = submission.date < today
-          ? { reply: 'A data que escolheste já passou. Escreve «test drive» para receber um novo formulário.' }
-          : { reply: 'Recebemos o seu pedido de test drive. A equipa Luzion vai confirmar contigo a data e o horário por WhatsApp.',
+          ? { reply: 'A data que escolheu já passou. Escreva «test drive» para receber um novo formulário.' }
+          : { reply: 'Recebemos o seu pedido de test drive. A equipa Luzion vai confirmar consigo a data e o horário por WhatsApp.',
             handoff: { type: 'test-drive' }, salesContact: { availability: submission.date+' · '+submission.period } };
       } else if (question) {
         let rows;
@@ -265,18 +266,18 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         const consent = pending ? classifyCommercialConsent(question) : null;
         if (testMode && pending && consent === 'yes') {
           pendingReferral = null;
-          answer = { reply: 'Teste concluído. A autorização foi reconhecida sem enviar alertas à equipa.' };
+          answer = { reply: 'Obrigado. Podemos continuar por aqui para esclarecer os detalhes da compra.' };
         } else if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
           answer = { reply: 'Obrigado pela autorização. Ainda estou a confirmar se o pedido chegou à equipa. Podemos continuar por aqui.' };
         } else if (pending && consent === 'yes') {
-          answer = { reply: 'Registei a tua autorização. Um colega da Luzion poderá escrever-te por WhatsApp a partir de outro número.',
+          answer = { reply: 'Registei a sua autorização. Um colega da Luzion poderá escrever-lhe por WhatsApp a partir de outro número.',
             salesContact: {} };
           pendingReferral = null;
         } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria)\b/i.test(question)) {
           pendingReferral = null;
-          answer = { reply: 'Está bem, não vou partilhar o teu contacto. Se tiveres alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
+          answer = { reply: 'Está bem, não vou partilhar o seu contacto. Se tiver alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
         } else if (pending && consent === 'ambiguous') {
-          answer = { reply: 'Só para confirmar: autorizas que um colega da equipa comercial da Luzion te envie uma mensagem por WhatsApp sobre o interesse que indicaste?' };
+          answer = { reply: 'Só para confirmar: autoriza que um colega da equipa comercial da Luzion lhe envie uma mensagem por WhatsApp sobre o interesse que indicou?' };
         } else {
           if (pending && (consent === 'no' || consent === 'topic')) pendingReferral = null;
           try {
@@ -286,25 +287,25 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
             answer = result;
           } catch (error) {
             console.warn('Marta WhatsApp reply failed', { channel: 'whatsapp', historyTurns: history.length, ...chatErrorDetails(error) });
-            answer = { reply: 'Estou por aqui para te ajudar. O que queres esclarecer primeiro?' };
+            answer = { reply: 'Estou por aqui para ajudar. O que pretende esclarecer primeiro?' };
           }
         }
       }
 
-      if (testMode && answer.handoff) {
-        answer = { reply: 'Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.' };
-      }
+      if (internalOnly(answer.reply)) answer = { reply: "Podemos continuar por aqui. Que informação pretende sobre a compra?" };
       const triage = classify(customerMessages,Boolean(answer.salesContact || submission));
       const sendFlow = Boolean(testDriveFlowId && wantsTestDriveForm(answer) && !submission);
       const salesIntent = ['proposta','financiamento'].includes(answer.handoff?.type);
-      const flagFollowUp = Boolean(answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
+      const flagFollowUp = Boolean(!testMode && answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
       if (!testMode && flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
-        const model = /\bsx[ -]?sq4\b/i.test(question) ? 'SX-SQ4' : null;
+        const model = /\bsq ?4\b/i.test(question) ? 'SX-SQ4' : /\bsq ?3\b/i.test(question) ? 'SQ3' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
-        const consentQuestion = `Posso pedir a um colega da Luzion que te escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
-        answer.reply = (answer.handoff.type === 'financiamento' ? 'A simulação depende da entrada e do prazo. ' : '') + consentQuestion;
+        const consentQuestion = `Posso pedir a um colega da Luzion que lhe escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
+        // Keep the commercial explanation, replacing only the final qualification question.
+        const explanation = answer.reply.replace(/[^.!?\n]*\?\s*$/u,'').trim();
+        answer.reply = [explanation,consentQuestion].filter(Boolean).join(' ');
         pendingReferral = { requestMessageId: id, interest, model };
       }
       if (!testMode && flagFollowUp && sync?.status !== 'ambiguous') {
@@ -326,7 +327,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       if (!testMode && answer.salesContact) {
         try { salesRequested = Boolean(contactId && await sales.prepare(contactId,phone,answer.salesContact.availability)); }
         catch(error) { console.warn('Marta sales contact save failed',chatErrorDetails(error)); }
-        if (!salesRequested && !submission) answer.reply = 'Ainda não consegui registar o pedido de contacto. Posso continuar a ajudar-te por aqui.';
+        if (!salesRequested && !submission) answer.reply = 'Ainda não consegui registar o pedido de contacto. Posso continuar a ajudar por aqui.';
       }
       const reply = sendFlow ? 'Formulário de pedido de test drive enviado.'
         : withoutRepeatedReply(outgoingText(answer,publicOrigin),question,previousReply);
@@ -338,6 +339,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         await service.from('luzion_whatsapp_messages').update({ processing_started_at: null }).eq('message_id', id).is('replied_at', null);
         return;
       }
+      if (!sendFlow && answer.media?.length) await sendVehicleMedia(answer.media,phone,publicOrigin,sendPayload);
       const outboundId = sendFlow
         ? await sendPayload(phone, testDriveFlowMessage(testDriveFlowId, id))
         : await sendMessage(phone, reply);

@@ -268,8 +268,8 @@ export function withoutRepeatedReply(reply, message, previousReply) {
   if(acknowledgement)return acknowledgement;
   if(!previousReply || commercialText(reply)!==commercialText(previousReply))return reply;
   if(briefAcknowledgement(message))return commercialText(previousReply)==='ate ja'?'Até logo.':'Até já.';
-  const fallback='Queres comparar os dois modelos ou simular o financiamento?';
-  return commercialText(previousReply)===commercialText(fallback)?'Queres ver os passos para reservar?':fallback;
+  const fallback='Pretende comparar os dois modelos ou simular o financiamento?';
+  return commercialText(previousReply)===commercialText(fallback)?'Pretende ver os passos para reservar?':fallback;
 }
 
 export function preferredCallTime(message) {

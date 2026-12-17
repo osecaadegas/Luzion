@@ -32,11 +32,11 @@ export function classify(messages, requested = false) {
     else if (/independencia|dependo|boleia/.test(t)) need='independência';
     if (/\bsq ?[34]\b/.test(t)) model=t.match(/\bsq ?[34]\b/)[0].replace(' ','').toUpperCase();
     const docs = documentState(t,prior);
-    if (/so curiosidade|so por curiosidade|nao quero (?:avancar|comprar)|desisti|nao tenho interesse/.test(t)) step='sem avanço';
-    else if (docs==='blocked' && statedPayment(t)!=='cash') step='sem comprovativos, aguardar alternativa';
+    if (/so curiosidade|so por curiosidade|nao quero (?:avancar|comprar|reservar)|desisti|nao tenho interesse/.test(t)) step='sem avanço';
+    else if (docs==='blocked' && statedPayment(t)!=='cash') step='sem viabilidade de crédito por falta de comprovativos';
     else if (explicitHumanRequest(t) || /liguem-me|contactem-me/.test(t)) step='contacto comercial solicitado';
     else if (wantsTestDrive(t) || /(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita/.test(t)) step='combinar visita';
-    else if (/\b(?:quero|pretendo|vamos|vou) (?:avancar com a reserva|reservar|comprar)\b/.test(t)) step='avançar com a reserva ou compra';
+    else if (/\b(?:quero|pretendo|vamos|vou|gostava de) (?:avancar com (?:a )?reserva|reservar|comprar)\b/.test(t)) step='avançar com a reserva ou compra';
     else if (docs==='ready') step='validar comprovativos declarados';
     else if (/\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(t)) step='preparar simulação';
     else if (/\b(?:quero|pretendo|preciso de) (?:uma )?(?:proposta|orcamento|encomendar)\b/.test(t)) step='preparar proposta';

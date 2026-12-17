@@ -585,7 +585,7 @@ test('both channels generate sales answers with Gemini before any local fallback
     ['Já tenho carta AM. A entrega é oferecida?', 'Sim, inclui uma entrega após a compra, mesmo nas ilhas.'],
     ['Qual o valor do carro?', 'Tanto o SQ3 como o SX-SQ4 começam nos 7.995 € com IVA.'],
     ['Estão abertos ao sábado?', 'Não, estamos abertos de segunda a sexta das 08h às 19h.'],
-    ['Tem fotos do interior?', 'Aqui tens o interior dos dois microcarros.'],
+    ['Tem fotos do interior?', 'Aqui tem o interior dos dois microcarros.'],
     ['O SQ4 tem homologação?', 'O SQ4 é um microcarro homologado.'],
     ['carta AM', 'A AM permite conduzir estes modelos a partir dos 16 anos.'],
     ['Qual é o prazo de entrega?', 'O prazo depende do lote escolhido.']
@@ -653,4 +653,54 @@ test('only the configured active agent can use WhatsApp text as a Marta test', a
     assert.equal(isMartaTestMessage({...message,type},'agent',configured),false);
   const fallback=await createSupportAssistant({fetchImpl:offline}).answer({}, {message:'carta AM'},'whatsapp');
   assert.equal(isGeminiReply(fallback),false);
+});
+
+test('Marta stress: campanha, comparação, sábado, documentos e reserva nos dois canais',async()=>{
+  const {classify}=await import('../cms/marta-triage.mjs');
+  const assistant=createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site,
+    now:()=>new Date('2026-12-17T10:00Z'),fetchImpl:offline});
+  for (const channel of ['web','whatsapp']) {
+    const ask=message=>assistant.answer({}, {message},channel);
+    const cases=[
+      ['Preciso da carta AM. Como funciona a oferta?',/400 € com IVA/],
+      ['Qual o preço e a diferença entre 3 rodas e 4 rodas?',/ágil.*estacionar.*estabilidade.*7\.995 €.*IVA.*16 anos/],
+      ['Sou de Vila Verde. Estão abertos ao sábado?',/^Não,.*08h às 19h/],
+      ['Só posso ao sábado, vivo em Vila Verde.',/Ferreiros.*confirmação/],
+      ['A oferta cobre a 2.ª tentativa?',/segunda tentativa.*seu cargo/],
+      ['Recebo os 400 € em dinheiro?',/não se converte em dinheiro/],
+      ['Não tenho recibos de vencimento',/3 últimos recibos.*pensão.*vínculo.*retomar/],
+      ['O SQ4 tem homologação L6e?',/L6e.*16 anos.*AM/]
+    ];
+    for (const [question,expected] of cases) {
+      const result=await ask(question);
+      assert.match(result.reply,expected,question);
+      assert.doesNotMatch(result.reply,/Teste concluído|Classificação:|Perfil e dor:|Próximo passo:|\b(?:tens|podes|teu|tua|preferes|queres|consegues)\b/i);
+      assert.equal(result.handoff,undefined);
+    }
+    const message='Sou de Santarém, já tenho carta AM e quero reservar o SQ4.';
+    const hot=await ask(message);
+    assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*entrega.*Açores.*Madeira/);
+    assert.doesNotMatch(hot.reply,/teste concluído|classificação|QUENTE/i);
+    assert.match(classify([message]).summary,/^Classificação: QUENTE\nPerfil e dor: .*Santarém.*carta AM\nPróximo passo: /);
+    if(channel==='whatsapp') assert.equal(hot.handoff.type,'proposta');
+    else assert.match(hot.links[0].path,/proposta/);
+    const price=await ask('Qual o valor do carro?');
+    assert.deepEqual(price.media,channel==='whatsapp'?['sq3','sx-sq4']:undefined);
+  }
+  assert.equal(classify(['Quero uma simulação','Não tenho recibos de vencimento']).rating,'FRIA');
+});
+
+test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
+  const {courteous,internalOnly,vehicleMedia,vehiclePayloads,informal}=await import('../cms/marta-dialogue.mjs');
+  assert.equal(courteous('Podes conduzi-los. Qual a tua preocupação? Posso ajudar-te?'),'Pode conduzi-los. Qual a sua preocupação? Posso ajudar?');
+  assert.equal(informal(['podes ajudar-me?']),true);
+  assert.equal(informal(['pode ajudar-me?']),false);
+  assert.ok(internalOnly('Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.'));
+  const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'],'https://www.luzion.pt');
+  assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3'],['image','Luzion SX-SQ4']]);
+  assert.match(payloads[0].image.link,/\/sq3-cor-3\.jpg$/);
+  assert.match(payloads[1].image.link,/\/sx-sq4-cor-3\.jpg$/);
+  assert.deepEqual(vehicleMedia('Tem fotos do SQ3?','Sim.'),['sq3']);
+  assert.deepEqual(vehicleMedia('Qual o preço da pickup SQ4?','SQ4'),[]);
+  assert.deepEqual(vehicleMedia('E o valor?','SQ3 e SX-SQ4','SQ3 e SX-SQ4'),[]);
 });
