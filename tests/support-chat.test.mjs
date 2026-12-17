@@ -328,10 +328,10 @@ test('road and licensing guidance fails closed when official evidence is unavail
   assert.doesNotMatch(motorway.reply, /Article 72|50 km\/h/);
   for (const message of ['Preciso de carta para o SX-SQ4?', 'Não tenho carta. O que posso conduzir?']) {
     const licence = await (await post(handler, { message })).json();
-    assert.match(licence.reply, /preciso de confirmar a homologação/);
-    assert.equal(licence.links[0].path, supportEnquiryPath('informacao'));
+    assert.match(licence.reply, /16 anos com carta AM/);
+    assert.deepEqual(licence.links, []);
   }
-  assert.deepEqual(lookups, ['motorway', 'licence', 'licence']);
+  assert.deepEqual(lookups, ['motorway']);
 });
 
 test('the official lookup rejects a challenge page and verifies both road rules against the official consolidated mirror', async () => {
@@ -515,4 +515,64 @@ test('exhausting both Gemini model quotas keeps the contact fallback available',
   assert.equal(response.status, 503);
   assert.match((await response.json()).message, /fale com a equipa/);
   assert.equal(calls, 2);
+});
+
+test('Marta answers car enquiries directly on both channels', async () => {
+  const assistant = createSupportAssistant({});
+  for (const channel of ['web','whatsapp']) {
+    const ask = message => assistant.answer({}, { message }, channel);
+    for (const message of ['Qual o valor do carro?', 'Tens fotos do interior?', 'Quais as características?']) {
+      const result = await ask(message);
+      assert.deepEqual(result.links.map(link => link.path), ['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/']);
+      if (message.includes('valor')) assert.match(result.reply, /7\.995 € com IVA/);
+    }
+    assert.match((await ask('Abrem ao sábado?')).reply, /^Não, .*08h às 19h/);
+    assert.match((await ask('Só consigo ao sábado')).reply, /Ferreiros, Braga/);
+    assert.match((await ask('Posso conduzir com a carta AM?')).reply, /16 anos/);
+  }
+});
+
+test('Christmas campaign has a limited lot and a conditional refund', async () => {
+  const { directSalesReply } = await import('../cms/support-chat-sales.mjs');
+  const { currentCampaignReference } = await import('../cms/support-chat-knowledge.mjs');
+  const campaign = currentCampaignReference(new Date('2026-12-17T12:00Z'));
+  const { reply } = directSalesReply('oferecem a carta am?', campaign);
+  assert.match(reply, /12 SQ4 e 2 SQ3/);
+  assert.match(reply, /400 € com IVA/);
+  assert.match(reply, /primeira tentativa/);
+  assert.match(reply, /3 rodas.*4 rodas.*financiar/);
+  assert.ok(reply.length <= 1400);
+  assert.notEqual(directSalesReply('oferecem a carta am?', campaign,true,reply).reply,reply);
+  assert.match(directSalesReply('entrega gratis?', campaign).reply, /Açores ou Madeira/);
+  assert.match(directSalesReply('e se o credito for recusado?', campaign,true).reply, /na íntegra.*por escrito.*irrecuperável.*400 €/);
+  assert.equal(directSalesReply('entrega gratis?', null),null);
+});
+
+test('Marta keeps triage private and distinguishes questions from concrete requests', async () => {
+  const { classify } = await import('../cms/marta-triage.mjs');
+  const assistant = createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site});
+  const turns = ['Sou de Braga, tenho carta B. O meu filho apanha chuva. Qual o valor do carro?'];
+  const warm=classify(turns);
+  assert.equal(warm.rating,'MORNA');
+  assert.match(warm.summary,/família.*proteção.*Braga.*carta B/);
+  assert.equal(warm.summary.split('\n').length,3);
+  assert.equal(classify([...turns,'Quero reservar o SQ4']).rating,'QUENTE');
+  assert.equal(classify(['Só por curiosidade']).rating,'FRIA');
+  assert.equal(classify(['Quero uma simulação','Não consigo obter os recibos de vencimento']).rating,'FRIA');
+  for (const channel of ['web','whatsapp']) {
+    const ask=message=>assistant.answer({}, {message},channel);
+    const price=await ask(turns[0]);
+    assert.match(price.reply,/^Percebo.*120 € a 150 €/);
+    assert.doesNotMatch(JSON.stringify(price),/Classificação|MORNA|Perfil e dor/);
+    const invalid=await ask('Para o crédito tenho uma fatura de renda');
+    assert.match(invalid.reply,/não substitui.*3 últimos recibos.*pensão.*vínculo/);
+    assert.equal(invalid.handoff,undefined);
+    const blocked=await ask('Não consigo obter os comprovativos de crédito');
+    assert.match(blocked.reply,/retomar/);
+    assert.equal(blocked.handoff,undefined);
+    assert.equal((await ask('Como funciona o financiamento?')).handoff,undefined);
+    const request=await ask('Quero uma simulação');
+    if(channel==='whatsapp') assert.equal(request.handoff.type,'financiamento');
+    else assert.match(request.links[0].path,/financiamento/);
+  }
 });

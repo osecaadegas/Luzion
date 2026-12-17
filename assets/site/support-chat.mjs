@@ -1,4 +1,4 @@
-import { supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
+import { chatEnquirySessionStorage, supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
 
 export function remainingReplyDelay(reply, elapsedMs) {
   const characterCount = [...reply.trim()].length;
@@ -22,6 +22,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   const endpoint = root.dataset.supportChat;
   const assistantName = root.querySelector('#support-chat-title').textContent;
   const history = [];
+  let sessionId;
   let context;
   let available = false;
   let checking = false;
@@ -104,11 +105,12 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     try {
       const response = await fetch(endpoint, {
         method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text, history, context }), signal: AbortSignal.timeout(22000)
+        body: JSON.stringify({ message: text, history, context, sessionId: sessionId ??= globalThis.crypto?.randomUUID?.() }), signal: AbortSignal.timeout(22000)
       });
       if (!response.ok) throw new Error(String(response.status));
       const answer = await response.json();
       if (typeof answer.reply !== 'string' || !answer.reply.trim()) throw new Error('Empty reply');
+      try { if (sessionId) sessionStorage.setItem(chatEnquirySessionStorage,sessionId); } catch {}
       const delay = remainingReplyDelay(answer.reply, performance.now() - startedAt);
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
       const followLatest = isNearLatest();

@@ -1,3 +1,5 @@
+import { documentState } from './marta-triage.mjs';
+import { createHash, randomUUID } from 'node:crypto';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
 import { withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
@@ -5,7 +7,8 @@ import { withVat, withoutVat } from './admin.ui.mjs';
 import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage, enquiryReply, identityReply, isLegalQuestion,
   legalHandoff, normaliseQuestion, omitVirtualIntroduction, replyLanguageInstruction, supportInstructions, validatedContext } from './support-chat-policy.mjs';
 import { currentCampaignReference } from './support-chat-knowledge.mjs';
-import { commercialFallback, commercialReplyGuard } from './support-chat-commercial.mjs';
+import { directSalesReply } from './support-chat-sales.mjs';
+import { commercialReplyGuard, withoutRepeatedReply } from './support-chat-commercial.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
 import { learningInstructions } from './support-chat-learning.mjs';
 
@@ -289,7 +292,7 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
   }
 }
 
-export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
+export function createSupportAssistant({ apiKey, service, responseLanguage, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
   getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
   const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
@@ -304,7 +307,7 @@ export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL,
       if (!contents) return null;
       const context = validatedContext(payload.context);
       const text = normaliseQuestion(contents.at(-1).parts[0].text);
-      const detectedLanguage = conversationLanguage(contents, context);
+      const detectedLanguage = responseLanguage || conversationLanguage(contents, context);
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
@@ -312,13 +315,15 @@ export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL,
       const campaign = currentCampaignReference();
       const explicitCampaign = /\b(?:natal|campanha|inscricao antecipada)\b/;
       const campaignFollowUp = contents.slice(0, -1).some(turn => explicitCampaign.test(normaliseQuestion(turn.parts[0].text)));
-      if (campaign && (explicitCampaign.test(text) || (campaignFollowUp && /\b(?:seguro|credito|financiamento|carta|entrega|reserva|cancelar)\b/.test(text)))) {
-        if (/\bseguro\b/.test(text)) return withContext({ reply: 'O seguro ficou fora da campanha. Podes escolher a carta AM até 400 € ou a entrega gratuita se tiveres um título válido para o modelo. Preferes SQ4 ou SQ3?', links: [] });
-        if (/\b(?:credito|financiamento|carta|licenca|inscricao)\b/.test(text)) {
-          return withContext({ reply: commercialFallback('campanha ' + text, {}, [], campaign), links: [] });
-        }
-        return withContext({ reply: 'De 15 de dezembro a 15 de janeiro, podes reservar um SQ4 ou SQ3 do próximo lote com 2.000 €, descontados ao preço ou ao montante financiado. O lote da campanha tem 12 SQ4 e 2 SQ3, sujeito a disponibilidade, e inclui uma oferta à escolha: carta AM até 400 € ou entrega gratuita em Portugal continental, Açores ou Madeira se tiveres título válido para o modelo. Qual preferes, SQ4 ou SQ3?', links: [] });
-      }
+      const special = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
+        ?? await licenceReply(contents, language, verifyOfficial);
+      if (special) return withContext(special);
+      const priorProduct = contents.slice(0,-1).reverse().find(turn => turn.role === 'user'
+        && /\b(?:sq ?[34]|[34] rodas|pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora)\b/.test(normaliseQuestion(turn.parts[0].text)));
+      const direct = language === 'pt' && directSalesReply(text, campaign, campaignFollowUp,
+        contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
+        normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
+      if (direct) return withContext(direct);
       const asksPowertrain = /\b(?:motor|potencia|bateria|chumbo|100 ah|3000 w)\b/.test(text);
       const namesPickup = /\b(?:pick[ -]?up|caixa de carga)\b/.test(text);
       const recentProduct = [...contents].reverse().find(turn => turn.role === 'user' && /\b(?:sq[34]|pick[ -]?up|caixa de carga)\b/.test(normaliseQuestion(turn.parts[0].text)));
@@ -331,9 +336,6 @@ export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL,
         return withContext({ reply: 'Na configuração Luzion de 1.100 mm, o motor é de ' + specs.motorPower + ' e a bateria é de ' + specs.batteryCapacity.toLowerCase().replace(/60 v \/ 100 ah/, '60 V / 100 Ah') + '.', links: [] });
       }
       const legal = () => inWhatsApp ? enquiryReply(['informacao', 'legal'], language, undefined, channel) : legalHandoff(language);
-      const localReply = identityReply(text, language) ?? await motorwayReply(contents, context, language, verifyOfficial)
-        ?? await licenceReply(contents, language, verifyOfficial);
-      if (localReply) return withContext(localReply);
       if (isLegalQuestion(text)) {
         const reply = legal();
         if (language === 'pt' && /\b(?:propriedade privada|via publica|estrada publica)\b/.test(text) && await verifyOfficial('publicRoad')) {
@@ -345,8 +347,12 @@ export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL,
         }
         return withContext(reply);
       }
-      const asksPrice = /\b(?:quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
-      const action = contactAction(text);
+      const asksPrice = /\b(?:qual (?:e )?o valor|quanto custa|quanto custam|qual e o preco|preco (?:final|do|da|com iva|sem iva)|how much (?:is|does|do)|what is the price|quel est le prix|cuanto cuesta)\b/.test(text);
+      const action = /\b(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita\b/.test(text)
+        ? ['demonstracao','demo'] : documentState(text)==='ready' ? ['financiamento','finance']
+        : /\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(text)
+        ? ['financiamento','finance'] : /\b(?:quero|pretendo|vou) (?:reservar|avancar com a reserva)\b/.test(text)
+          ? ['proposta','proposal'] : contactAction(text);
       if (action?.[0] === 'test-drive' && (!asksPrice || inWhatsApp) && contents.some(turn => turn.role === 'user'
         && /\b(?:sem carta|perdi a carta|carta suspensa|inibid[ao] de conduzir|driving ban|no driving licen[cs]e)\b/.test(normaliseQuestion(turn.parts[0].text)))) {
         return withContext(legal());
@@ -372,10 +378,17 @@ export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL,
       const style = await learningInstructions(service, text);
       const answer = await replyWithGemini(providers(req), {
         ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-        instructions: instructions + style + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
+        instructions: instructions + style + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, escola ou condições específicas.'
       }, contents, fetchImpl);
       if (campaign && answer?.reply && /\bseguro\b/.test(normaliseQuestion(answer.reply)) && /\b(?:natal|campanha)\b/.test(normaliseQuestion(answer.reply))) {
         answer.reply = commercialReplyGuard(answer.reply, text, {}, { campaignDiscussed: true }, campaign, []);
+      }
+      if (answer?.reply && language === 'pt' && !answer.handoff) {
+        const previous = contents.at(-2)?.parts[0].text;
+        if (previous && normaliseQuestion(previous) === normaliseQuestion(answer.reply)) {
+          answer.reply = withoutRepeatedReply(answer.reply, text, previous);
+          answer.links = [];
+        }
       }
       return answer;
     }
@@ -416,6 +429,23 @@ export function supportChatHandler({ origins, allow, send, assistant, ...options
     try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
     try {
       const answer = await support.answer(req, payload);
+      if (answer && options.service && typeof payload?.sessionId === 'string' &&
+          /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(payload.sessionId)) {
+        try {
+          const key = createHash('sha256').update(payload.sessionId.toLowerCase()).digest('hex');
+          const { data: session, error } = await options.service.from('luzion_web_chat_sessions')
+            .select('revision,history,crm_enquiry_id,operator_taken_over_at').eq('session_key',key)
+            .gt('expires_at',new Date().toISOString()).maybeSingle();
+          if (error) throw error;
+          if (!session?.crm_enquiry_id && !session?.operator_taken_over_at) {
+            const history = [...(session?.history || []), {role:'user',text:redact(payload.message)}, {role:'model',text:answer.reply}].slice(-12);
+            const saved = await options.service.rpc('luzion_save_web_chat_turn',{
+              p_key:key,p_revision:session?.revision || 0,p_turn:randomUUID(),p_history:history,p_answer:answer
+            });
+            if (saved.error || !saved.data) throw saved.error || new Error('conflict');
+          }
+        } catch(error) { console.warn('Marta session save failed',error.code || 'storage'); }
+      }
       return answer ? respond(200, answer) : respond(400, { message: 'Pergunta ou conversa inválida.' });
     } catch (error) {
       if (Number.isInteger(error.cause)) console.error('Support chat Gemini HTTP status', error.cause, error.message);

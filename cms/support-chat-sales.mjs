@@ -1,0 +1,78 @@
+import { documentState, profileOf } from './marta-triage.mjs';
+import { commercialProduct } from './support-chat-knowledge.mjs';
+
+const models = [
+  { label: 'Luzion SQ3 (3 rodas)', path: '/produtos/luzion-tres-rodas/' },
+  { label: 'Luzion SX-SQ4 (4 rodas)', path: '/produtos/xiangyuan-sx-sq4/' }
+];
+const price = commercialProduct.basePriceEur.toLocaleString('pt-PT', { useGrouping: 'always' }).replace(/\s/g, '.') + ' €';
+const licence = 'Podes conduzir o SQ3 e o SX-SQ4 a partir dos 16 anos com carta AM.';
+const choose = 'Preferes o SQ3 de 3 rodas ou o SX-SQ4 de 4 rodas?';
+const pay = 'Pensas pagar a pronto ou financiar?';
+
+export function directSalesReply(text, campaign, followUp, previous = '', priorProduct = '', history = '') {
+  if (/\b(?:quero falar|liguem|liga-me|contactem|contacta-me|marcar test[ -]?drive|agendar test[ -]?drive)\b/.test(text)) return null;
+  const docs = documentState(text, history+' '+previous.toLowerCase());
+  if (/^(?:so |apenas )?(?:por )?curiosidade[.!]*$|nao (?:tenho interesse|quero avancar)/.test(text))
+    return {reply:'Sem problema. Quando quiseres retomar, podemos comparar as opções com calma.',links:[]};
+  const proof = 'A financeira pede os 3 últimos recibos de vencimento ou um comprovativo de pensão, além do comprovativo de vínculo laboral.';
+  if (docs && docs !== 'ready' && !/pronto pagamento/.test(text)) {
+    const close = 'Podemos retomar quando tiveres os comprovativos ou se preferires pagar a pronto.';
+    const reply = docs === 'blocked' ? 'Percebo que seja difícil reunir tudo. ' + (previous.includes(proof) ? '' : proof + ' ') + close
+      : (docs === 'invalid' ? 'Percebo a dúvida. Uma fatura ou um recibo de renda não substitui um recibo de vencimento. ' : '') + proof + ' Consegues reunir esses comprovativos?';
+    return {reply: reply === previous ? 'Ficamos por aqui por agora. Quando for oportuno, retomamos a conversa.' : reply, links:[]};
+  }
+  const profile = profileOf(text) || profileOf(history);
+  const intro = /chuva|frio|dificuldade|dependo|custa-me|estou farto|nao aguento|gasto muito/.test(text)
+    ? 'Percebo que ' + (/chuva|frio/.test(text) ? 'andar à chuva ou ao frio seja difícil.' : /gasto muito/.test(text) ? 'esses custos pesem no orçamento.' : 'isso complique o teu dia a dia.') + ' ' : '';
+  const answer = (reply, links = []) => previous.startsWith(reply) || previous === intro + reply
+    ? { reply: 'Queres ver como funciona a reserva ou fazer uma simulação de financiamento?', links: [] }
+    : { reply: (reply.startsWith('Não, o nosso horário') ? '' : intro) + reply, links };
+  if (/\bsabados?\b/.test(text)) {
+    if (/\b(?:so|apenas|unicamente|unico|exclusivamente|nao consigo durante a semana)\b/.test(text))
+      return answer('Podemos tentar combinar uma visita em Ferreiros, Braga, sujeita a confirmação da equipa. Que sábado e horário te dão jeito?');
+    return answer('Não, o nosso horário normal é de segunda a sexta-feira, das 08h às 19h. Que dia te dá mais jeito para uma visita?');
+  }
+  if (/\b(?:pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora|triciclo de lazer|auto[ -]?estrada)\b/.test(text)) return null;
+  const car = /\b(?:carros?|micro[ -]?carros?|viaturas?|sq ?[34])\b/.test(text);
+  if (!car && /\b(?:pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora)\b/.test(priorProduct)) return null;
+  if (/\b(?:quero|pretendo|gostava de) (?:reservar|comprar|avancar com a reserva|marcar uma visita|uma simulacao|pedir uma simulacao)\b/.test(text)) return null;
+  if (/\b(?:financiamento|financiar|prestacoes|mensalidades|credito)\b/.test(text) && !/recus|reserva|campanha|indisponivel|prazo acordado|quero (?:pedir |uma )?simulacao|cancelar|devol/.test(text) && !followUp && !/preco|valor/.test(text))
+    return answer('Para os microcarros, a prestação indicativa é de 120 € a 150 €/mês, conforme a entrada e o prazo, sujeita a aprovação. Queres fazer uma simulação?');
+  const finance = /\b(?:credito|indisponivel|financiamento|recusad[oa]|devolucao|reembolso|cancelar)\b/.test(text);
+  const am = /\b(?:carta|am|licenca|escola|inscricao|exames?|provas?|aulas|reprov\w*)\b/.test(text);
+  const delivery = /\b(?:entrega|transporte|portes|madeira|acores)\b/.test(text);
+  const offer = /\b(?:campanha|natal|oferta|oferec\w*|gratis|gratuit[ao]|pagam|inscricao antecipada)\b/.test(text);
+  const photos = /\b(?:fotos?|fotografias?|imagens?|interior|caracteristicas|especificacoes|fichas? tecnicas?|detalhes dos? (?:carros?|modelos?))\b/.test(text);
+  const asksPrice = /\b(?:valor|preco|precos|quanto custa[m]?|quanto fica)\b/.test(text)
+    && !/\b(?:cor|cores|jantes|sem iva|empresa|pecas|prestacao|mensalidade|seguro|reparacao)\b/.test(text);
+  const known = /\b(?:sq ?[34]|[34] rodas)\b/.test(text) || (!car && /\b(?:sq ?[34]|[34] rodas)\b/.test(priorProduct));
+  const closing = [!known && choose, !/\b(?:a pronto|pronto pagamento|quero financiar)\b/.test(text) && pay].filter(Boolean).join(' ') || 'Queres avançar com a reserva?';
+  if (campaign && ((offer && (am || delivery || /\b(?:campanha|natal|oferta)\b/.test(text))) || (followUp && (am || delivery || finance || /\b(?:reserva|seguro|limite|unidades)\b/.test(text))) || (finance && /reserv|recus|devol|indisponivel/.test(text)))) {
+    const parts = followUp && !offer && !/limite|unidades|reserva/.test(text) ? [] : ['A campanha de Natal vai de 15/12/2026 a 15/01/2027 ou até esgotar o lote inicial de 12 SQ4 e 2 SQ3. Para consumidores, uma unidade por pessoa e por modelo no próximo lote. Os 2.000 € são um adiantamento descontado no preço total, sem natureza de sinal.'];
+    if (/seguro/.test(text)) parts.push('O seguro não está incluído.');
+    if (finance || /campanha|natal/.test(text)) parts.push('Podes reservar sem aprovação prévia do crédito. Se for recusado ou ficar indisponível até ao prazo acordado, podes pagar de outra forma ou cancelar e receber os 2.000 € na íntegra. Só se pediste e autorizaste por escrito a inscrição antecipada se deduz o custo efetivamente pago e irrecuperável da escola, até ao valor autorizado, no máximo 400 €.');
+    if (!finance || offer || delivery || /inscricao antecipada/.test(text)) {
+      parts.push('Se ainda não tens carta AM e és elegível, pagamos até 400 € com IVA diretamente à escola indicada na ficha de reserva.');
+      if (am || (!finance && !delivery)) parts.push('Inclui inscrição, formação obrigatória, primeira tentativa de cada prova e emissão inicial do título quando prevista no pacote. Exames médicos, documentos pessoais, deslocações, aulas extra e novas tentativas ficam a teu cargo. Podes esperar pela compra ou pedir inscrição antecipada com orçamento e autorização escrita separada.');
+      parts.push('Se já tens título válido em Portugal para o modelo, oferecemos uma entrega normal gratuita após a compra, no continente, Açores ou Madeira. As ofertas não se acumulam nem se convertem em dinheiro.');
+    }
+    const next = finance && !offer ? 'Queres fazer uma simulação de financiamento?' : closing;
+    return answer([...parts, next].join('\n\n'), photos ? models : []);
+  }
+  if (/\b(?:empresa|quinta|obras?|manutencao)\b/.test(text) && !car) return null;
+  if (photos || (asksPrice && !known && (car || (!am && !delivery && !priorProduct)) && !/sem iva/.test(text)))
+  {
+    const use = profile === 'família' ? 'A cabine protege da chuva e do frio e dá mais independência nas deslocações.'
+      : profile === 'deslocações diárias' ? 'Podes carregar em casa numa tomada adequada e comparar a poupança com o teu percurso habitual.' : '';
+    const question = profile ? 'Quantos quilómetros fazem por dia?' : 'Que uso pensas dar ao carro?';
+    return answer([use, asksPrice && 'O Luzion SQ3 (3 rodas) e o Luzion SX-SQ4 (4 rodas) começam ambos nos ' + price + ' com IVA incluído.', photos && 'Aqui tens as fotos e as fichas dos dois modelos.', licence, asksPrice && 'Podes pagar a pronto ou financiar por cerca de 120 € a 150 €/mês, conforme a entrada e o prazo, sujeito a aprovação.', question].filter(Boolean).join(' '), models);
+  }
+  if ((am || /\bhomologacao\b/.test(text)) && !/\b(?:teste|test[ -]?drive|suspensa|apreendida|cassada|categoria b|carta b|renovar|perdi|roubada|inibido|taxa)\b/.test(text)) {
+    if (/\b(?:tenho|fiz) (?:16|17) anos\b/.test(text))
+      return answer(licence + ' Para reservar ou financiar, precisas de envolver um dos teus pais ou o encarregado de educação. Já falaste com eles?');
+    const school = /\bonde\b/.test(text) ? 'Podes tirar a AM numa escola de condução que dê formação nessa categoria.' : licence;
+    return answer(school + ' ' + (known ? pay : choose));
+  }
+  return null;
+}

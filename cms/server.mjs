@@ -1,3 +1,4 @@
+import { classify, saveSummary } from './marta-triage.mjs';
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -102,6 +103,7 @@ const supportChatRate = new Map();
 const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
   ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
 const assistant = createSupportAssistant({
+  responseLanguage: 'pt',
   service,
   apiKey: process.env.GEMINI_API_KEY,
   model: process.env.GEMINI_CHAT_MODEL || undefined,
@@ -213,8 +215,10 @@ async function submit(req,res) {
   const verified=await referralIdentity(req,db);
   const customer=verified && verified.email?.toLowerCase()===email.toLowerCase() ? verified.id : null;
   let error;
-  if(explicitCode || referral || customer) {
-    const result=await service.rpc('cms_referral_enquiry',{p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer});
+  if(explicitCode || referral || customer || chatKey) {
+    const params={p_row:enquiryRow,p_code:explicitCode || null,p_visit:referral,p_customer:customer};
+    const result=chatKey ? await service.rpc('luzion_submit_web_chat_enquiry',{...params,p_chat_key:chatKey})
+      : await service.rpc('cms_referral_enquiry',params);
     error=result.error;
     if(error?.code==='P0001') return json(res,400,{success:false,message:error.message});
     if(!error && result.data===false) return json(res,200,{success:true,leadId:id});
@@ -223,7 +227,21 @@ async function submit(req,res) {
   }
   if(error?.code==='23505' && visitId.test(requestId)) return json(res,200,{success:true,leadId:id});
   if (error) throw error;
-  await notifyTeam(id);
+  if (sandrine && !preview) {
+    let history=[];
+    if (chatKey) {
+      try {
+        const session=await service.from('luzion_web_chat_sessions').select('history')
+          .eq('session_key',chatKey).eq('crm_enquiry_id',id).maybeSingle();
+        if (session.error) throw session.error;
+        history=(session.data?.history || []).filter(t=>t.role==='user').map(t=>t.text);
+      } catch(error) { console.warn('Marta enquiry history unavailable',error.code || 'storage'); }
+    }
+    const lead=classify([...history,message],true);
+    await saveSummary(service,id,lead);
+    if (lead.rating==='QUENTE') await notifyTeam(id);
+  }
+  form.delete('chat_session_id');
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
     for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);

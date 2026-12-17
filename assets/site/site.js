@@ -1,3 +1,4 @@
+import { chatEnquirySessionStorage } from './support-chat-links.mjs';
 const embedded = document.querySelector('#catalogue-state');
 const track = (name, context = {}) => document.dispatchEvent(new CustomEvent('luzion:analytics',{detail:{name,...context}}));
 const {categories,publishedProducts,specificationLabels} = embedded

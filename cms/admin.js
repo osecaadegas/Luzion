@@ -2356,7 +2356,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
     if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
       const qualification=panel('Qualificação da Marta');
-      if(item.qualification_summary)element('p',item.qualification_summary,qualification);
+      if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
       const fields=element('dl',null,qualification);fields.className='details-list';
       const benefit=martaQualification.benefit[item.campaign_choice];
       const conversation=whatsapp.data?.channel==='web'

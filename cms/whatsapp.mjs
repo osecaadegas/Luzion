@@ -1,3 +1,4 @@
+import { classify, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
 import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyMetaSignature } from '../supabase/functions/luzion-whatsapp/logic.mjs';
@@ -229,6 +230,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         && !Array.isArray(lead.commercial_contact_pending) ? lead.commercial_contact_pending : null;
       let answer = { reply: 'Podes escrever aqui o que queres saber?' };
       let previousReply = '';
+      let customerMessages = [question || ''];
       if (flowReply && !submission) {
         answer = { reply: 'Não consegui ler o formulário. Envia novamente o pedido ou escreve «test drive» para receber um novo formulário.' };
       } else if (submission) {
@@ -248,6 +250,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           console.warn('Marta history read failed', { channel: 'whatsapp', ...chatErrorDetails(error) });
         }
         const { history, pending: previousQuestions } = recentConversation(rows);
+        customerMessages = [...(rows || [])].reverse().filter(row=>row.direction==='inbound' && typeof row.body==='string').map(row=>row.body);
+        customerMessages.push(question);
         previousReply = history.at(-1)?.role === 'model' ? history.at(-1).text : '';
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
           && typeof pendingReferral.interest === 'string' ? pendingReferral : null;
@@ -277,16 +281,17 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         }
       }
 
+      const triage = classify(customerMessages,Boolean(answer.salesContact || submission));
       const sendFlow = Boolean(testDriveFlowId && wantsTestDriveForm(answer) && !submission);
-      const flagFollowUp = Boolean(answer.handoff && !sendFlow && (!lead.handoff_at || submission));
+      const salesIntent = ['proposta','financiamento'].includes(answer.handoff?.type);
+      const flagFollowUp = Boolean(answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
       if (flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
         const model = /\bsx[ -]?sq4\b/i.test(question) ? 'SX-SQ4' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
         const consentQuestion = `Posso pedir a um colega da Luzion que te escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
-        const statements = answer.reply.split(/(?<=[.!?])\s+/u).filter(sentence => !sentence.endsWith('?')).slice(0, 2);
-        answer.reply = [...statements, consentQuestion].join(' ');
+        answer.reply = (answer.handoff.type === 'financiamento' ? 'A simulação depende da entrada e do prazo. ' : '') + consentQuestion;
         pendingReferral = { requestMessageId: id, interest, model };
       }
       if (flagFollowUp && sync?.status !== 'ambiguous') {
@@ -301,6 +306,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         if (!saved) throw new Error('WhatsApp enquiry was not saved');
         contactId = saved;
       }
+      if (sync?.status !== 'ambiguous') await saveSummary(service,contactId,triage);
       const memory = validatedContext(answer.context ?? context);
       if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
       let salesRequested = false;
