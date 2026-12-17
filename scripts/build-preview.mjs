@@ -1,4 +1,5 @@
 import { cp, mkdir, rm } from 'node:fs/promises';
+import { build } from 'vite';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSupplierPhoto, supplierPhotoDirectories } from '../assets/site/supplier-photos.mjs';
@@ -8,6 +9,7 @@ const output = new URL('.vercel-static/', root);
 const sourceRoot = fileURLToPath(root);
 const outputRoot = fileURLToPath(output);
 await mkdir(output, { recursive: true });
+await build();
 for (const directory of supplierPhotoDirectories) {
   const legacy = resolve(outputRoot, '.' + directory);
   const inside = relative(outputRoot, legacy);

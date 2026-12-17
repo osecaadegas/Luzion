@@ -1,0 +1,33 @@
+body {font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased}
+:focus-visible {outline:2px solid var(--focus);outline-offset:3px}
+#main,dialog {overflow-wrap:anywhere;scroll-padding-bottom:6rem}
+#main > * {min-width:0}
+#main h1 {font-size:clamp(1.55rem,2.1vw,2rem);letter-spacing:-.032em}
+#main h2 {font-size:1.13rem;letter-spacing:-.02em}
+#main .page-header {margin-bottom:1rem}
+#main .page-header p {font-size:.92rem;margin-top:.25rem}
+#main .back-button {font-size:.84rem;margin:0 0 .4rem;min-height:1.9rem}
+#main .panel, #main form {padding:clamp(.75rem,1.1vw,1.15rem)}
+#main label,dialog label {font-size:.855rem;font-weight:550}
+#main :is(input:not([type=checkbox],[type=radio]),select,textarea),dialog :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  font-size:.93rem;font-weight:450;background:color-mix(in srgb,var(--paper) 60%,var(--white));
+  border-color:color-mix(in srgb,var(--line) 78%,var(--muted));min-width:0
+}
+:is(button,a,summary) {touch-action:manipulation}
+button {font-weight:550;transition:background .14s,border-color .14s}
+button:hover:not(:disabled) {border-color:var(--focus)}
+button.primary {border-color:color-mix(in srgb,var(--primary) 75%,var(--focus))}
+button.primary:disabled {opacity:.6}
+#main :is(th,td) {font-size:.865rem}
+#main th {color:var(--muted);background:var(--soft);font-weight:600}
+#main tbody tr:hover {background:color-mix(in srgb,var(--active) 50%,transparent)}
+#main .table-scroll {border-radius:var(--radius)}
+@media(min-width:768px) {
+  button, .table-actions a {padding:.45rem .72rem;min-height:2.4rem}
+  #main :is(input:not([type=checkbox],[type=radio]),select) {min-height:2.45rem;padding-block:.42rem}
+}
+@media(max-width:767px),(pointer:coarse) {
+  :is(#admin-shell,dialog) :is(button,input:not([type=checkbox],[type=radio]),select,summary,.table-actions a) {min-height:44px}
+  :is(#admin-shell,dialog) :is(input:not([type=checkbox],[type=radio]),select,textarea) {font-size:16px}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}

@@ -7,6 +7,7 @@ import { cataloguePriceReply, contactAction, contextSchema, conversationLanguage
 import { currentCampaignReference } from './support-chat-knowledge.mjs';
 import { commercialFallback, commercialReplyGuard } from './support-chat-commercial.mjs';
 import { createOfficialLookup } from './support-chat-sources.mjs';
+import { learningInstructions } from './support-chat-learning.mjs';
 
 const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const DEFAULT_GATEWAY_MODEL = 'google/gemini-2.5-flash';
@@ -288,7 +289,7 @@ async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, fa
   }
 }
 
-export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
+export function createSupportAssistant({ apiKey, service, model = DEFAULT_MODEL, gatewayModel = DEFAULT_GATEWAY_MODEL,
   getGatewayToken = () => '', loadSite, fetchImpl = fetch, verifyOfficial = createOfficialLookup() }) {
   const directKey = /^gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(model) ? apiKey?.trim() : '';
   const validGatewayModel = /^google\/gemini-[a-z0-9][a-z0-9.-]{0,79}$/.test(gatewayModel);
@@ -368,9 +369,10 @@ export function createSupportAssistant({ apiKey, model = DEFAULT_MODEL, gatewayM
       }
       if (inWhatsApp && action) return withContext(enquiryReply(action, language, productSlug || undefined, channel));
       const instructions = inWhatsApp ? `${supportInstructions}\nEstás a responder no WhatsApp. Mantém a conversa neste canal e usa paths para produtos, documentação pública e a calculadora. A passagem à equipa neste canal é feita pelo servidor quando o cliente pede ajuda humana ou confirma intenção de compra, por isso espera pela confirmação do cliente sem anunciar um encaminhamento, contactar pessoas ou solicitar outro formulário.` : supportInstructions;
+      const style = await learningInstructions(service, text);
       const answer = await replyWithGemini(providers(req), {
         ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-        instructions: instructions + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
+        instructions: instructions + style + '\nUsa christmasCampaign como fonte prioritária. Os dados técnicos valem exclusivamente para a ficha do modelo onde aparecem. Nunca copies bateria ou motor dos microcarros para pickups ou veículos de carga. Para campos ausentes, indica que carecem de confirmação. Quando estiver vazia, não ofereças a campanha. O seguro não faz parte da campanha. Em respostas de campanha usa português de Portugal e termina com uma pergunta curta. O encaminhamento fica para confirmar stock, homologação, escola ou condições específicas.'
       }, contents, fetchImpl);
       if (campaign && answer?.reply && /\bseguro\b/.test(normaliseQuestion(answer.reply)) && /\b(?:natal|campanha)\b/.test(normaliseQuestion(answer.reply))) {
         answer.reply = commercialReplyGuard(answer.reply, text, {}, { campaignDiscussed: true }, campaign, []);

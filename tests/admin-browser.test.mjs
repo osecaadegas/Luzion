@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp,readFile,rm } from 'node:fs/promises';
+import { mkdtemp,readFile,rm,writeFile,mkdir,readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join,resolve,sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,10 @@ function authFixture() {
     order_date:'2026-12-04',version:1,target:2,paid:0,currency:'EUR',cms_purchase_order_items:[{quantity:2}]};
   const draft={...order,id:'draft',number:'LUZ-PO-002',status:'draft',cms_purchase_order_items:[]};
   const items={cms_users:[{role:'admin',user_id:'staff',enabled:true,display_name:'Conta Teste'}],
+    cms_sales:[{id:'00000000-0000-4000-8000-000000000001',sold_on:new Date().toISOString().slice(0,10),
+      product_id:'demo',quantity:1,net_revenue:1000,vat_amount:230,gross_profit:400,payment_status:'paid'}],
     cms_products:[product],cms_categories:[{id:'vehicles',name:'Veículos'}],
+    cms_settings:[{id:'business',data:{name:'Luzion',brand:'Luzion'}}],
     cms_partners:[{id:'factory',name:'Fornecedor Alfa',private_data:{currency:'EUR'}}],
     cms_supplier_models:[
       {id:'model',supplier_id:'factory',product_id:'demo',currency:'EUR',category:'Microcarros',reference:'X1',name:'Modelo A',active:true,options:{},price:500},
@@ -60,26 +63,37 @@ function authFixture() {
     storage:{from:()=>({createSignedUrl:path=>ok({signedUrl:'/assets/site/product-fallback.svg?'+path})})},
     auth,
     from(table){
-      let records=items[table] || [], single=false, error=null;
+      let records=items[table] || [], single=false, error=null, head=false;
       const builder={
-        select(_columns,options){if(options?.head)records={head:true};return this;},
+        select(_columns,options){head=!!options?.head;return this;},
         eq(key,value){
           if(Array.isArray(records) && records.some(record=>key in record))records=records.filter(record=>record[key]===value);
           return this;
         },
         order(column){if(table==='cms_users' && column==='id')error={message:'column cms_users.id does not exist'};return this;},lte(){return this;},gte(){return this;},
         update(values){if(table==='cms_products'){window.updatedPrice=values;Object.assign(product,values);}return this;},
+        upsert(values){
+          if(table!=='cms_sales_goals')throw Error('Tabela inesperada');
+          items.cms_sales_goals=[values];return this;
+        },
         is(key,value){if(table==='cms_purchase_orders' && value===null)records=records.filter(record=>record[key]==null);return this;},
         not(key,operation,value){if(table==='cms_purchase_orders' && operation==='is' && value===null)records=records.filter(record=>record[key]!=null);return this;},
-        limit(){return this;},range(){return this;},in(){return this;},
+        limit(){return this;},range(){return this;},
+        in(key,values){records=records.filter(record=>values.includes(record[key]));return this;},
         ilike(key,value){if(Array.isArray(records))records=records.filter(record=>String(record[key]).toLowerCase().includes(value.slice(1,-1).toLowerCase()));return this;},
         maybeSingle(){single=true;return this;},
         single(){single=true;return this;},
-        then(resolve){resolve({data:single && Array.isArray(records)?records[0] || null:records,error,count:0});}
+        then(resolve){resolve({data:head?null:single?records[0] || null:records,error,count:records.length});}
       };
       return builder;
     },
     rpc(name,args){
+      if(name==='cms_search_referral_leads' && args?.p_search==='Ana')return ok({total:1,items:[{
+        id:'lead',name:'Ana Exemplo',phone:'+351910000000',source:'whatsapp',status:'new',location_zone:'Braga',
+        has_unread_team_reply:true,qualification_summary:'Quer conhecer o SQ4.'
+      }]});
+      if(name==='cms_whatsapp_conversation_status')return ok({paused:true,followUp:false});
+      if(name==='cms_customer_reply_notifications')return ok({martaTotal:0,teamTotal:0,items:[]});
       if(name==='cms_set_purchase_order_deleted'){
         const target=items.cms_purchase_orders.find(item=>item.id===args.p_id);
         target.deleted_at=args.p_deleted?'2026-12-04T12:00:00Z':null;
@@ -95,6 +109,9 @@ function authFixture() {
         return ok(null);
       }
       return ok(({cms_admin_overview:snapshot,cms_admin_channels:['website'],cms_search_referral_leads:{items:[],total:0},
+        cms_contact_day:{active:0,total:0,due:0,today:0,testDrives:0,pipeline:{},tasks:[],agenda:[],cards:[]},
+        cms_sales_breakdown:{...snapshot,partnerOptions:[],byProduct:[],byChannel:[],byEmployee:[],financing:{}},
+        cms_partner_performance:{affiliates:[],codes:[],daily:[],performance:[],affiliatePerformance:[],campaignPerformance:[],productPerformance:[],conversions:[],payouts:[],sources:[],previous:{},partnerRanking:[]},
         cms_low_stock_count:0,cms_find_products:{items:[product],total:1},cms_catalogue_metrics:{products:[]}})[name] ?? []);
     }
   })};
@@ -108,7 +125,7 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     if(pathname==='/admin/supabase.js'){res.setHeader('content-type','text/javascript');return res.end('('+authFixture.toString()+')();');}
     const relative=pathname.startsWith('/assets/')?pathname.slice(1):
       pathname==='/admin/procurement-excel.js'?'node_modules/exceljs/dist/exceljs.min.js':
-      pathname.startsWith('/admin/admin.')?'cms/'+pathname.split('/').at(-1):'cms/admin.html';
+      pathname.startsWith('/admin/admin.') || pathname.startsWith('/admin/chunks/')?'.vercel-static'+pathname:'cms/admin.html';
     const file=resolve(root,relative);
     if(!file.startsWith(resolve(root)+sep)){res.statusCode=404;return res.end();}
     try {
@@ -166,7 +183,37 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     const click=selector=>run(`document.querySelector(${JSON.stringify(selector)}).click()`);
     const value=(selector,value)=>run(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});input.value=${JSON.stringify(value)};input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
     const viewport=(width,height)=>send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+    const checkLayout=async name=>{
+      for(const width of [360,768,1024,1440]){
+        await viewport(width,900);
+        const overflow=await run('document.documentElement.scrollWidth>innerWidth ? [...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth).slice(0,6).map(el=>el.tagName+"."+el.className+" "+el.getBoundingClientRect().right) : null');
+        assert.equal(overflow,null,name+' · '+width+' '+overflow);
+        if(name==='contactos' && width>=768){
+          const extra=await run('document.querySelector(".lead-table").scrollWidth-document.querySelector(".lead-table").clientWidth');
+          assert.ok(extra<=1,'Colunas predefinidas em '+width+'px excedem a tabela em '+extra+'px');
+        }
+        if(process.env.CRM_SCREENSHOTS){
+          const dir=resolve(root,'.vercel/crm-tests');
+          await mkdir(dir,{recursive:true});
+          const shot=await send('Page.captureScreenshot',{format:'png'});
+          await writeFile(join(dir,name+'-'+width+'.png'),Buffer.from(shot.data,'base64'));
+        }
+      }
+    };
     await send('Runtime.enable');
+    await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
+    async function readDownload(prefix){
+      for(let attempt=0;attempt<55;attempt++){
+        const name=(await readdir(profile)).find(f=>f.startsWith(prefix)&&f.endsWith('.xlsx'));
+        if(name){
+          const workbook=new Excel.Workbook();
+          await workbook.xlsx.readFile(join(profile,name));
+          return workbook;
+        }
+        await new Promise(resolve=>setTimeout(resolve,80));
+      }
+      assert.fail('Falta o Excel '+prefix+' '+await run('document.querySelector("#feedback")?.textContent'));
+    }
     await viewport(1440,900);
     const url='http://127.0.0.1:'+server.address().port+'/admin/login/';
     assert.match(await (await fetch(url)).text(),/id="auth-content"/);
@@ -200,15 +247,70 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     assert.equal(await run('document.querySelector("#auth-screen").hidden'),true);
     assert.equal(await run('document.querySelector("#navigation button[aria-current=page]").dataset.area'),'Início');
+    await checkLayout('inicio');
+    await click('[data-area="Definições"]');
+    await waitFor('Boolean(document.querySelector(".settings-layout"))');
+    await checkLayout('definicoes');
+    await value('#main input[type=search]','Horário');
+    assert.ok(await run('document.querySelector(".settings-layout h2").textContent.includes("Horário")'));
+    await value('#main input[type=search]','Marta');
+    await run('[...document.querySelectorAll("#settings-sections button")].find(el=>!el.hidden&&el.textContent.includes("Aprendizagem")).click()');
+    await waitFor('document.querySelector(".learning-review")?.textContent.includes("Não há intervenções")');
+    await run('history.back()');
+    await waitFor('Boolean(document.querySelector(".settings-layout"))');
     await click('[data-area="Clientes e vendas"]');
     await waitFor('document.querySelector("#main").textContent.includes("Sem contactos para os filtros atuais.")');
+    await value('#main input[type=search]','Ana');
+    await waitFor('Boolean(document.querySelector(".lead-table .needs-attention .contact-links"))');
+    await checkLayout('contactos');
+    await click('.lead-table td:last-child button:last-child');
+    await waitFor('document.querySelector("#admin-dialog[open]")?.textContent.includes("Retomar a Marta")');
+    assert.ok(await run('document.querySelector("#admin-dialog").textContent.includes("Quer conhecer o SQ4.")'));
+    await click('#admin-dialog .appointment-editor summary');
+    await waitFor('Boolean(document.querySelector("#admin-dialog .appointment-editor input[type=date]"))');
+    await checkLayout('agenda');
+    await click('#admin-dialog [aria-label="Fechar painel"]');
+    await click('.lead-quick-filters button:first-child');
+    await waitFor('document.querySelector("#main").textContent.includes("Sem contactos para os filtros atuais.")');
+    await run('[...document.querySelectorAll(".contact-controls .crm-segmented button")].find(b=>b.textContent==="Kanban").click()');
+    await value('#main input[type=search]','Ana');
+    await waitFor('document.querySelector(".lead-board")?.textContent.includes("Ana Exemplo")');
+    await run('[...document.querySelectorAll(".contact-controls .crm-segmented button")].find(b=>b.textContent==="Lista").click()');
+    await waitFor('Boolean(document.querySelector(".lead-table .contact-links"))');
+    await click('.page-header button.primary');
+    await waitFor('location.search.includes("contacto=novo")&&document.querySelector("#main textarea")!==null');
+    await click('#main .back-button');
+    await waitFor('Boolean(document.querySelector(".lead-table .contact-links"))');
+    assert.equal(await run('document.querySelector("#main input[type=search]").value'),'Ana');
+    await run('[...document.querySelectorAll("#main .workspace-tabs button")].find(b=>b.textContent==="Vendas").click()');
+    await waitFor('document.querySelector("#main").textContent.includes("Ver venda")');
+    await run('[...document.querySelectorAll("#main tbody button")].find(b=>b.textContent==="Ver venda").click()');
+    await waitFor('location.search.includes("venda=00000000")&&document.querySelector("#main").textContent.includes("Condições da venda")');
+    await run('history.back()');
+    await waitFor('document.querySelector("#main").textContent.includes("Ver venda")');
+    await run('history.forward()');
+    await waitFor('document.querySelector("#main").textContent.includes("Condições da venda")');
     await click('[data-area=Produtos]');
     await waitFor('Boolean(document.querySelector("#main .card-menu"))');
-    await run(`(()=>{const label=[...document.querySelectorAll('#main label')].find(item=>item.firstChild?.textContent==='Preço sem IVA (€)');
+    await click('[aria-controls=catalog-filters]');
+    assert.equal(await run('document.querySelector("#catalog-filters").hidden'),false);
+    await click('[aria-controls=catalog-filters]');
+    await checkLayout('produtos');
+    await click('.stock-card .table-actions button.primary');
+    await waitFor('Boolean(document.querySelector("#admin-dialog[open] .price-editor"))');
+    await checkLayout('editor');
+    await run(`(()=>{const label=[...document.querySelectorAll('#admin-dialog label')].find(item=>item.firstChild?.textContent==='Preço sem IVA (€)');
       const input=label.querySelector('input');input.value='1000';input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-    await waitFor('document.querySelector("#main").textContent.includes("1230,00")');
+    await waitFor('document.querySelector("#admin-dialog output").textContent.includes("1230,00")');
+    await click('#admin-dialog .price-editor button[type=submit]');
+    await waitFor('!document.querySelector("#admin-dialog").open');
+    assert.equal(await run('window.updatedPrice.price'),1230);
     await click('[data-area=Stock]');
     await waitFor('Boolean(document.querySelector("#main .workspace-tabs"))');
+    await checkLayout('stock');
+    await click('.page-header .lz-module-action');
+    const inventory=await readDownload('Luzion_Inventario_');
+    assert.ok(inventory.worksheets.some(sheet=>JSON.stringify(sheet.getSheetValues()).includes('Veículo Alfa')));
     await run('[...document.querySelectorAll("#main .workspace-tabs button")].find(button=>button.textContent==="Peças").click()');
     await waitFor('document.querySelector("#main").textContent.includes("SQ4-2")');
     await waitFor('document.querySelector("#main").textContent.includes("145,31")');
@@ -216,10 +318,36 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
       const select=label.querySelector('select');select.value='model';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
     assert.equal(await run('document.querySelector("#main").textContent.includes("PICKUP-1")'),false);
     assert.ok(await run('document.querySelector("#main").textContent.includes("SQ4-2")'));
+    for(const [name,target,file] of [
+      ['Parceiros','.partner-overview','parceiros'],['Relatórios','.report-goal','relatorios'],
+      ['Encomendas','.lz-order-stages','encomendas']
+    ]){
+      await click('#navigation [data-area="'+name+'"]');
+      await waitFor('Boolean(document.querySelector("#main '+target+'"))');
+      await checkLayout(file);
+      if(file==='relatorios'){
+        await click('.report-goal summary');
+        await value('.report-goal input','12');
+        await click('.report-goal button[type=submit]');
+        await waitFor('document.querySelector(".report-goal").textContent.includes("Meta guardada.")');
+        await click('.report-export summary');
+        await click('.report-export button');
+        const report=await readDownload('Luzion_Relatorio_');
+        const indicators=new Map(report.getWorksheet('Resumo').getSheetValues().filter(Boolean).map(row=>row.slice(1)));
+        assert.equal(indicators.get('Meta mensal'),12);
+        assert.equal(indicators.get('Receita com IVA'),1230);
+        const pdf=await send('Page.printToPDF',{printBackground:true});
+        assert.equal(Buffer.from(pdf.data,'base64').subarray(0,5).toString(),'%PDF-');
+      }
+    }
+    assert.deepEqual(await run('[...document.querySelectorAll(".crm-order-metrics strong")].map(el=>el.textContent)'),['1','1','0','2']);
     await click('[data-area="Início"]');
     await waitFor('Boolean(document.querySelector(".dashboard-metrics"))');
     await click('#sidebar-toggle');
     assert.equal(await run('document.documentElement.dataset.sidebar'),'collapsed');
+    assert.equal(await run('document.documentElement.dataset.theme'),'dark');
+    await click('#theme-toggle');
+    assert.equal(await run('document.documentElement.dataset.theme'),'light');
     await click('#theme-toggle');
     assert.equal(await run('document.documentElement.dataset.theme'),'dark');
     await run('document.dispatchEvent(new KeyboardEvent("keydown",{key:"k",ctrlKey:true,bubbles:true}))');
@@ -350,8 +478,23 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
       await click('#auth-content button[type=submit]');
       await waitFor('!document.querySelector("#admin-shell").hidden');
       assert.ok((await run('document.querySelector("#account-role").getAttribute("aria-label")')).endsWith('Sessão '+role));
-      const hasOrders=await run(`Boolean(document.querySelector('#navigation [data-area="Encomendas"]'))`);
-      assert.equal(hasOrders,role==='super',role);
+      const byRole={
+        super:['Início','Clientes e vendas','Encomendas','Produtos','Stock','Parceiros','Relatórios','Definições'],
+        manager:['Início','Clientes e vendas','Produtos','Stock','Parceiros','Relatórios','Definições'],
+        commercial:['Início','Clientes e vendas','Produtos'],editor:['Início','Produtos','Definições'],
+        analyst:['Início','Relatórios'],affiliate_manager:['Início','Parceiros'],finance_manager:['Início','Parceiros']
+      };
+      assert.deepEqual(await run('[...document.querySelectorAll("#navigation [data-area]")].map(b=>b.dataset.area)'),byRole[role],role);
+      await waitFor('!document.querySelector("#main").hasAttribute("aria-busy")');
+      assert.equal(await run('document.querySelector("#main").textContent.includes("Não foi possível abrir esta área.")'),false,role);
+      if(role==='manager'){
+        await click('#global-search');
+        await value('#admin-dialog input','Fornecedor Alfa');
+        await waitFor('document.querySelector("#admin-dialog").textContent.includes("Sem resultados.")');
+        await value('#admin-dialog input','Produtos');
+        await run('document.querySelector("#admin-dialog input").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))');
+        await waitFor('Boolean(document.querySelector("#main .card-menu"))');
+      }
       await click('#account-role');
       await click('#logout');
       await waitFor('document.querySelector("#admin-shell").hidden');

@@ -1,6 +1,8 @@
+import {partnerPerformance,partnerSummary,referenceOptions as option} from '../src/modules/parceiros/index.js';
+import {todayInLisbon,formatDay} from '../src/core/formatters.js';
+
 const euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
-const days=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'});
-const date=offset=>days.format(new Date(Date.now()+offset*86400000));
+const date=offset=>new Date(Date.parse(todayInLisbon())+offset*86400000).toISOString().slice(0,10);
 const amount=value=>value==null?'—':euro.format(value);
 const statuses={active:'Ativo',inactive:'Inativo',archived:'Arquivado',pending:'Pendente',review:'Em validação',approved:'Aprovada',
   scheduled:'Agendada',paid:'Paga',rejected:'Rejeitada',reversed:'Revertida'};
@@ -19,24 +21,29 @@ export function createReferralAdmin(ui) {
   const rpc=(name,input)=>query(db.rpc(name,input));
   const canEdit=()=>['admin','super','manager','affiliate_manager'].includes(role());
   const canPay=()=>['admin','super','manager','finance_manager'].includes(role());
-  const option=(records,empty)=>({'':empty,...Object.fromEntries(records.map(item=>[item.id,item.name]))});
   const num=input=>input.value===''?null:Number(input.value);
 
-  async function dashboard() {
-    heading('Referências e parceiros','Acompanhe os contactos confirmados, vendas e comissões por parceiro.');
-    const commands=toolbar();
+  async function dashboard(createLink=false) {
+    heading('Parceiros','Acompanhe os contactos confirmados, vendas e comissões por parceiro.');
+    const commands=toolbar(main.querySelector('.page-header'));
+    commands.classList.add('partner-commands');
+    const nav=element('nav',null,main);nav.className='workspace-tabs';nav.setAttribute('aria-label','Áreas de parceiros');
     const filters=toolbar();
+    filters.classList.add('partner-filters');
     const preset=field(filters,'Período','30','text',{today:'Hoje',yesterday:'Ontem',7:'Últimos 7 dias',30:'Últimos 30 dias',
       month:'Este mês',previous:'Mês anterior',year:'Este ano',custom:'Personalizado'});
     const from=field(filters,'De',date(-29),'date'),to=field(filters,'Até',date(0),'date');
     const filter=field(filters,'Parceiro','','text',{'':'Todos os parceiros'});
-    const status=element('p',null,main);status.setAttribute('role','status');
+    const status=element('span',null,filters);status.setAttribute('role','status');
     const body=element('div',null,main);let request=0,busy=false,previousData='',latest,selectedCode='',selectedMetric='clicks',view='performance';
     const selections=new Set();
+    let addCode;
     if(canEdit()) {
       button('Adicionar parceiro',commands,()=>affiliateForm(),true);
-      button('Adicionar código',commands,()=>codeForm());
+      addCode=button('Adicionar código',commands,()=>codeForm());
+      addCode.disabled=true;
     }
+    if(!commands.childElementCount)commands.remove();
     const selectPreset=()=>{
       const current=date(0);
       if(preset.value==='custom')return;
@@ -50,38 +57,54 @@ export function createReferralAdmin(ui) {
           || date(1-Number(preset.value));
       }
     };
-    preset.onchange=()=>{selectPreset();return refresh();};
-    from.onchange=to.onchange=()=>{preset.value='custom';return refresh();};
+    function showDates() {
+      for(const field of [from,to])field.parentElement.hidden=preset.value!=='custom';
+    }
+    showDates();
+    preset.onchange=()=>{selectPreset();showDates();selections.clear();return refresh();};
+    from.onchange=to.onchange=()=>{preset.value='custom';selections.clear();return refresh();};
     filter.onchange=()=>{selections.clear();selectedCode='';return refresh();};
-    button('Atualizar',commands,()=>refresh());
+    button('Atualizar',filters,()=>refresh());
 
     async function refresh(poll=false) {
       if(poll && (busy || document.hidden || !navigator.onLine || !body.isConnected || selections.size || body.contains(document.activeElement))) return;
-      if(!from.value || !to.value || from.value>to.value) {status.textContent='Escolha datas válidas.';return;}
-      const id=++request;busy=true;
-      if(!poll) status.textContent='A carregar…';
+      const id=++request;
+      if(!poll) {
+        status.textContent='A carregar…';
+        body.setAttribute('aria-busy','true');
+        body.hidden=true;
+        if(addCode)addCode.disabled=true;
+      }
+      if(!from.value || !to.value || from.value>to.value || Date.parse(to.value)-Date.parse(from.value)>366*86400000) {
+        body.removeAttribute('aria-busy');
+        status.textContent='Escolha um período válido, até um ano.';busy=false;return;
+      }
+      busy=true;
       try {
-        const data=await rpc('cms_affiliate_report',{p_start:from.value,p_end:to.value,p_affiliate:filter.value || null});
+        const data=await partnerPerformance(db,{p_start:from.value,p_end:to.value,p_affiliate:filter.value || null});
         if(id!==request || !body.isConnected) return;
         if(!filter.value) {
           filter.replaceChildren();
           for(const [key,name] of Object.entries(option(data.affiliates,'Todos os parceiros')))element('option',name,filter).value=key;
         }
         const stamp=JSON.stringify(data);
-        if(!poll || previousData!==stamp) {latest=data;render(data);previousData=stamp;}
+        if(!poll || previousData!==stamp || body.hidden) {latest=data;render(data);previousData=stamp;}
+        body.hidden=false;
+        if(addCode)addCode.disabled=false;
         status.textContent='Atualizado às '+new Date().toLocaleTimeString('pt-PT',{timeZone:'Europe/Lisbon'});
       }catch(error){if(id===request) status.textContent=error.message;}
-      finally{if(id===request)busy=false;}
+      finally{if(id===request){busy=false;body.removeAttribute('aria-busy');}}
     }
     function render(data) {
       body.replaceChildren();
-      const nav=element('nav',null,body);nav.className='proc-tabs';nav.setAttribute('aria-label','Áreas de afiliados');
+      nav.replaceChildren();
       const panels={};
       const tabs={};
       for(const [key,label] of Object.entries({performance:'Desempenho',partners:'Parceiros e códigos',commissions:'Vendas e comissões',payments:'Pagamentos'})) {
         tabs[key]=button(label,nav,()=>show(key));
         panels[key]=element('div',null,body);
       }
+      if(ui.openCampaigns)button('Campanhas',nav,ui.openCampaigns);
       function show(key) {
         view=key;
         for(const [id,panel] of Object.entries(panels)) {
@@ -91,14 +114,19 @@ export function createReferralAdmin(ui) {
         }
       }
       show(view);
-      const metrics=element('section',null,panels.performance);metrics.className='dashboard-metrics';
-      const values=[['Parceiros ativos',data.affiliates.filter(item=>item.enabled).length],['Códigos ativos',data.codes.filter(item=>item.status==='active').length],
+      partnerSummary(ui,panels.performance,data,{show,selectPartner:id=>{
+        filter.value=id;
+        return filter.onchange();
+      }});
+      const extra=element('details',null,panels.performance);
+      extra.className='partner-extra';
+      element('summary','Mais indicadores',extra);
+      const metrics=element('section',null,extra);metrics.className='dashboard-metrics';
+      const values=[['Códigos ativos',data.codes.filter(item=>item.status==='active').length],
         ['Visitas por código',data.clicks],['Visitantes únicos',data.visitors],['Contas associadas',data.registrations],
         ['Contactos confirmados',data.leads],['Qualificados',data.qualified],['Pedidos de financiamento',data.finance],
-        ['Vendas concluídas',data.sales],['Unidades vendidas',data.units],['Comissões no período',amount(data.periodCommissions)],
-        ['Tempo médio até à venda',data.referralToSaleDays==null?'—':data.referralToSaleDays+' dias'],['Comissões pendentes',amount(data.pending)],
-        ['Saldo aprovado',amount(data.approved)],['Agendado',amount(data.scheduled)],['Pago acumulado',amount(data.paid)],
-        ['Estornos por compensar',amount(data.recoveries)]];
+        ['Unidades vendidas',data.units],
+        ['Tempo médio até à venda',data.referralToSaleDays==null?'—':data.referralToSaleDays+' dias']];
       if(data.revenue!=null)values.push(['Receita com IVA',amount(data.revenueVat)],['Receita sem IVA',amount(data.revenue)],['Lucro bruto',amount(data.gross)],['Contribuição após comissão',amount(data.contribution)]);
       if(data.marketingCost!=null)values.push(['Investimento publicitário',amount(data.marketingCost)],
         ['Contribuição após publicidade',amount(data.contribution-data.marketingCost)],
@@ -118,11 +146,11 @@ export function createReferralAdmin(ui) {
         const groups=[];
         for(let i=0;i<data.daily.length;i+=step) {
           const subset=data.daily.slice(i,i+step);
-          groups.push({label:subset[0].day+(subset.length>1?' – '+subset.at(-1).day:''),
+          groups.push({label:formatDay(subset[0].day)+(subset.length>1?' – '+formatDay(subset.at(-1).day):''),
             value:subset.reduce((sum,item)=>sum+Number(item[key] || 0),0)});
         }
         const maximum=Math.max(1,...groups.map(item=>Math.abs(item.value)));
-        const list=element('ul',null,chart);list.className='analytics-list';
+        const list=element('ul',null,chart);list.className='analytics-list partner-series';
         for(const group of groups) {
           const line=element('li',null,list);element('span',group.label,line);
           const track=element('span',null,line);track.className='analytics-track';track.setAttribute('aria-hidden','true');
@@ -154,21 +182,6 @@ export function createReferralAdmin(ui) {
         const products=makeTable(['Produto','Parceiro','Unidades vendidas'],rankings);
         for(const item of data.productPerformance)row(products,[item.product,item.affiliate,item.units]);
       }
-      element('h3','Conversão de referências',rankings);
-      const funnel=element('dl',null,rankings);funnel.className='crm-funnel';
-      const steps=[['Visitantes únicos',data.visitors],['Contas associadas',data.registrations],
-        ['Contactos confirmados',data.leads],['Contactos qualificados',data.qualified],
-        ['Pedidos de financiamento',data.finance],['Vendas concluídas',data.sales]];
-      const max=Math.max(1,...steps.map(([,value])=>Number(value)||0));
-      for(const [label,value] of steps) {
-        const step=element('div',null,funnel);
-        element('dt',label,step);
-        const description=element('dd',null,step);
-        const bar=element('meter',null,description);
-        bar.max=max;bar.value=Number(value)||0;bar.setAttribute('aria-hidden','true');
-        element('strong',value ?? '—',description);
-      }
-      element('p','Cada indicador usa a data do respetivo evento. A venda pode ocorrer num período posterior ao primeiro acesso.',rankings);
 
       const people=element('section',null,panels.partners);people.className='panel';element('h2','Parceiros',people);
       if(!data.affiliates.length) element('p','Ainda não existem parceiros.',people);
@@ -215,6 +228,7 @@ export function createReferralAdmin(ui) {
         ...Object.fromEntries(data.codes.map(item=>[item.code,item.code]))});
       codeFilter.onchange=()=>{selectedCode=codeFilter.value;selections.clear();render(data);body.querySelector('#referral-sales select')?.focus();};
       const conversions=data.conversions.filter(sale=>!selectedCode || sale.code===selectedCode);
+      if(data.conversions.length>=500)element('p','O detalhe e o CSV estão limitados às 500 vendas mais recentes. Reduza o período para consultar as restantes.',financial);
       const detailColumns=data.revenue==null?[]:['Receita sem IVA','Custos diretos','Lucro bruto','Contribuição'];
       const headings=['Data','Parceiro','Código','Produto','Unidades',...detailColumns,'Comissão','Estado',...(canPay()?['Ações']:[])];
       if(!conversions.length)element('p','Sem vendas atribuídas nesta seleção.',financial);
@@ -222,7 +236,7 @@ export function createReferralAdmin(ui) {
         const list=makeTable(headings,financial);
         for(const sale of conversions) {
           const details=detailColumns.length?[sale.revenue,sale.cost,sale.gross,sale.contribution].map(amount):[];
-          const tr=row(list,[sale.date,sale.affiliate,sale.code,sale.product,sale.units,...details,amount(sale.commission),statuses[sale.stage]]);
+          const tr=row(list,[formatDay(sale.date),sale.affiliate,sale.code,sale.product,sale.units,...details,amount(sale.commission),statuses[sale.stage]]);
           if(!canPay())continue;
           const cell=element('td',null,tr);cell.className='table-actions';
           if(['pending','review'].includes(sale.stage)) {
@@ -243,6 +257,7 @@ export function createReferralAdmin(ui) {
             ...(detailColumns.length?[s.revenue,s.cost,s.gross,s.contribution]:[]),s.commission,statuses[s.stage],s.date])));
       }
       const payouts=element('section',null,panels.payments);payouts.className='panel';element('h2','Transferências registadas',payouts);
+      element('p','Até 150 transferências recentes dos parceiros selecionados, independentemente do período.',payouts);
       if(!data.payouts.length)element('p','Ainda não existem pagamentos.',payouts);
       else {
         const list=makeTable(['Referência','Valor','Estado','Ações'],payouts);
@@ -286,23 +301,39 @@ export function createReferralAdmin(ui) {
       });
     }
     async function codeForm(item) {
+      if(!canEdit())throw Error('Esta conta não pode gerir códigos.');
       heading(item?'Editar código':'Adicionar código');
+      const status=element('p','A carregar opções…',main);
+      status.setAttribute('role','status');
       const [products,categories,campaigns]=await Promise.all([
         query(db.from('cms_products').select('id,name').order('name').limit(1000)),
         query(db.from('cms_categories').select('id,name').order('name').limit(500)),
-        query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500))]);
+        query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500))]).catch(error=>{
+          status.textContent='Não foi possível carregar as opções do código.';
+          throw error;
+        });
+      if(!status.isConnected || !canEdit())return;
+      status.remove();
+      if(!latest?.affiliates.length){
+        element('p','Adicione um parceiro antes de criar o primeiro código.',main);
+        button('Adicionar parceiro',main,()=>affiliateForm(),true);
+        return;
+      }
       const form=panel('Ligação e condições');
       const affiliates=latest?.affiliates || [];
       const affiliate=field(form,'Parceiro',item?.affiliate_id || (filter.value || ''),'text',option(affiliates,'Selecione'));affiliate.required=true;
       affiliate.disabled=Boolean(item);
       const code=field(form,'Código',item?.code);code.required=true;code.maxLength=40;
-      button('Gerar código',form,()=>{code.value='LZ-'+crypto.randomUUID().slice(0,8).toUpperCase();});
+      button('Gerar código',form,()=>{
+        code.value='LZ-'+crypto.randomUUID().slice(0,8).toUpperCase();
+        code.dispatchEvent(new Event('input',{bubbles:true}));
+      });
       const campaign=field(form,'Campanha',item?.campaign_id,'text',option(
-        campaigns.filter(entry=>!entry.archived || entry.id===item?.campaign_id),'Sem campanha'));
+        campaigns.filter(entry=>!entry.archived || entry.id===item?.campaign_id),'Sem campanha',item?.campaign_id,item?.campaign || 'Manter campanha atual'));
       const platform=field(form,'Plataforma',item?.platform);platform.maxLength=60;
       const route=field(form,'Destino no site',item?.destination || '/produtos/');route.required=true;
-      const product=field(form,'Produto elegível',item?.product_id,'text',option(products,'Todos'));
-      const category=field(form,'Categoria elegível',item?.category_id,'text',option(categories,'Todas'));
+      const product=field(form,'Produto elegível',item?.product_id,'text',option(products,'Todos',item?.product_id));
+      const category=field(form,'Categoria elegível',item?.category_id,'text',option(categories,'Todas',item?.category_id));
       const rate=field(form,'Comissão por unidade (€)',item?.rate,'number');rate.min='0';rate.step='.01';rate.required=true;
       const discount=field(form,'Desconto ao cliente (€), sujeito a confirmação',item?.discount,'number');discount.min='.01';discount.step='.01';
       const existing=field(form,'Permitir atribuição a clientes existentes',item?.existing_customers ?? false,'checkbox');
@@ -315,7 +346,7 @@ export function createReferralAdmin(ui) {
       const fields=[];
       const add=(id='',price=null)=>{
         const group=element('div',null,overrides);
-        const one=field(group,'Produto',id,'text',option(products,'Selecione'));one.required=true;
+        const one=field(group,'Produto',id,'text',option(products,'Selecione',id));one.required=true;
         const two=field(group,'Comissão (€)',price,'number');two.min='0';two.step='.01';two.required=true;
         fields.push({one,two,group});button('Remover regra',group,()=>group.remove());
       };
@@ -375,6 +406,7 @@ export function createReferralAdmin(ui) {
     }
     const timer=setInterval(()=>{if(!body.isConnected){clearInterval(timer);return;}void refresh(true);},20000);
     await refresh();
+    if(createLink===true && latest && canEdit() && body.isConnected)await codeForm();
   }
-  return {dashboard};
+  return {dashboard,createLink:()=>dashboard(true)};
 }

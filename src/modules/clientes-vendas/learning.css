@@ -1,0 +1,39 @@
+.learning-panel {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  padding: .65rem .85rem;
+  margin: .55rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.learning-panel > summary { cursor: pointer; font-weight: 650; color: var(--ink); }
+.learning-panel > summary small { display: block; color: var(--muted); font-weight: 450; margin-block: .2rem; }
+.learning-panel[open] > summary { padding-bottom: .45rem; border-bottom: 1px solid var(--line); }
+.learning-review .learning-panel { background: var(--paper); }
+.learning-panel p, .learning-review > p { font-size: .9rem; margin-block: .55rem; }
+.learning-panel [role="status"]:empty { display: none; }
+.learning-fields {
+  display: grid;
+  gap: .55rem;
+  align-items: end;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr));
+  margin-block: .6rem;
+}
+.learning-fields label { margin: 0; min-width: 0; }
+.learning-panel :is(textarea,select), .learning-fields select { min-width: 0; max-width: 100%; }
+.learning-panel textarea { min-height: 4.5rem; }
+.learning-exchange {
+  background: var(--soft);
+  border-radius: var(--control);
+  padding: .7rem;
+  max-height: 16rem;
+  overflow: auto;
+  margin-block: .7rem;
+  font-size: .9rem;
+}
+.learning-exchange dt { font-weight: 650; color: var(--blue); }
+.learning-exchange dd { margin: 0; white-space: pre-wrap; }
+.learning-exchange dd + dt { margin-top: .5rem; }
+.learning-panel .actions { margin: .6rem 0 0; }
+.learning-preview { border-inline-start: 3px solid var(--blue); padding: .5rem .75rem; background: var(--soft); }

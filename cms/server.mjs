@@ -11,6 +11,7 @@ import { googleReport } from './google-reports.mjs';
 import { metaConversionsConfigured, sendMetaLead } from './meta-conversions.mjs';
 import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
+import { studioFile } from '../assets/site/product-studio.mjs';
 import { referralCode, referralHandlers, referralIdentity, referralVisit, safeReferralDestination } from './referrals.mjs';
 import { createSupportAssistant, supportChatHandler } from './support-chat.mjs';
 import { validEnquiryPhone } from '../assets/site/support-chat-links.mjs';
@@ -101,6 +102,7 @@ const supportChatRate = new Map();
 const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
   ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
 const assistant = createSupportAssistant({
+  service,
   apiKey: process.env.GEMINI_API_KEY,
   model: process.env.GEMINI_CHAT_MODEL || undefined,
   gatewayModel: process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined,
@@ -471,6 +473,10 @@ export async function handleRequest(req,res,rewrittenPath) {
       });
     }
     if (path === '/admin/config.json') return json(res,200,{url,key,publicOrigin:publicBusiness.domain,supportAssistantName});
+    // A Vercel serve estes ficheiros pelo CDN. Em desenvolvimento usa a mesma origem.
+    if (!process.env.VERCEL && /^\/admin\/(?:admin(?:\.[\w-]+)*\.(?:js|css|mjs)|chunks\/[\w.-]+\.(?:js|jpg|webp|svg|woff2))$/.test(path)) {
+      return serveFile(res,'.vercel-static'+path,adminHeaders);
+    }
     const integration=/^\/admin\/integrations\/(status|ga4|search)$/.exec(path);
     if(integration) return await reportIntegration(req,res,integration[1]);
     if (['/admin','/admin/','/admin/login','/admin/login/'].includes(path)) return await serveFile(res,'cms/admin.html',adminHeaders);
@@ -494,6 +500,8 @@ export async function handleRequest(req,res,rewrittenPath) {
     }
     if (path.startsWith('/assets/') || /^\/legalidades\/[a-z-]+\.html$/.test(path)) {
       const decoded = decodeURIComponent(path);
+      const currentPhoto = studioFile(decoded);
+      if (currentPhoto !== decoded) return send(res,302,'','text/plain; charset=utf-8',{Location:currentPhoto});
       if (isSupplierPhoto(decoded)) return send(res,404,'Não encontrado.');
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));

@@ -1,5 +1,8 @@
 import { analyticsPeriod } from './admin.analytics.mjs';
-import { downloadFile,formatDay,loadLibrary,readPreference,writePreference } from './admin.ui.mjs';
+import { formatDay,readPreference,writePreference } from './admin.ui.mjs';
+import { fetchOverview,channelLabel,monthStart } from '../src/modules/relatorios/data.js';
+import { reportActions,renderReport } from '../src/modules/relatorios/index.js';
+import { contactDay } from '../src/services/contacts.js';
 
 const eur=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
 const integer=new Intl.NumberFormat('pt-PT',{maximumFractionDigits:0});
@@ -8,7 +11,7 @@ const money=value=>value==null?'Indisponível':eur.format(value);
 const count=value=>value==null?'Indisponível':integer.format(value);
 const names={
   draft:'Rascunho',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada',
-  quotation:'A aguardar cotação',confirmed:'Confirmada',deposit:'Sinal pago',production:'Em produção',
+  quotation:'A aguardar cotação',confirmed:'Confirmada',processing:'Em processamento',deposit:'Sinal pago',production:'Em produção',
   ready_shipping:'Pronta para expedir',shipped:'Em trânsito',customs:'Na alfândega',
   website:'Website',manual:'Registo manual',whatsapp:'WhatsApp',paid:'Publicidade paga',social:'Redes sociais',
   partner:'Parceiro ou influenciador',email:'Email',organic:'Pesquisa orgânica',other:'Outro',
@@ -75,54 +78,49 @@ function performance(parent,items,from,until,ui) {
 export async function renderBusinessDashboard(ui) {
   const {db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,
     stage,go,openLead,openOrder,openDue}=ui;
-  heading('Visão geral','Vendas, carteira comercial e operações de hoje.');
+  if(ui.compact)heading('Visão geral','Vendas, carteira comercial e operações de hoje.');
+  else heading('Relatórios','Analise as vendas, as margens e o desempenho da equipa.');
   const dates=analyticsPeriod(30);
   const saved=readPreference('dashboard') || {};
-  const filters=panel('Filtrar atividade');filters.className='dashboard-filters';filters.oninput=null;
+  const filters=panel(ui.compact?'Filtrar atividade':null);filters.className='dashboard-filters';filters.oninput=null;
   const grid=element('div',null,filters);grid.className='list-controls';
-  const from=field(grid,'De',saved.from || dates.start,'date');from.required=true;from.max=dates.end;
+  const from=field(grid,'De',saved.from || (ui.compact?dates.start:monthStart(dates.end)),'date');from.required=true;from.max=dates.end;
   const until=field(grid,'Até',saved.until || dates.end,'date');until.required=true;until.max=dates.end;
   const select=(name,columns)=>query(db.from(name).select(columns).order('name').limit(500));
   const options=(results,label)=>({'':label,...Object.fromEntries((results.status==='fulfilled'?results.value:[]).map(item=>[item.id,item.name]))});
   const available=await Promise.allSettled([
     select('cms_categories','id,name'),query(db.rpc('cms_admin_channels')),
     canManage()?query(db.from('cms_partners').select('id,name').eq('kind','supplier').order('name').limit(500)):[],
-    canManage()?select('cms_affiliates','id,name'):[]
+    // O catálogo de parceiros não permite SELECT direto no cliente.
+    canManage() && (ui.compact || saved.affiliate)
+      ? query(db.rpc('cms_affiliate_report',{p_start:dates.end,p_end:dates.end,p_affiliate:null})).then(x=>x.affiliates || []) : []
   ]);
   if(!filters.isConnected)return;
-  const category=field(grid,'Categoria',saved.category || '','text',options(available[0],'Todas'));
+  let advanced=grid;
+  if(!ui.compact) {
+    filters.classList.add('report-filters');
+    const details=element('details',null,filters);
+    element('summary','Filtros avançados',details);
+    advanced=element('div',null,details);advanced.className='list-controls';
+    details.open=Boolean(saved.category || (canManage() && (saved.supplier || saved.affiliate)));
+  }
+  const category=field(advanced,'Categoria',saved.category || '','text',options(available[0],'Todas'));
   if(category.selectedIndex<0)category.value='';
   const channel=field(grid,'Canal',saved.channel || '','text',{'':'Todos',__direct__:names.__direct__,
-    ...Object.fromEntries((available[1].status==='fulfilled'?available[1].value:[]).map(value=>[value,names[value] || value]))});
+    ...Object.fromEntries((available[1].status==='fulfilled'?available[1].value:[]).map(value=>[value,channelLabel(value)]))});
   if(channel.selectedIndex<0)channel.value='';
-  const supplier=canManage()?field(grid,'Fornecedor',saved.supplier || '','text',options(available[2],'Todos')):null;
-  const affiliate=canManage()?field(grid,'Afiliado',saved.affiliate || '','text',options(available[3],'Todos')):null;
+  const supplier=canManage()?field(advanced,'Fornecedor',saved.supplier || '','text',options(available[2],'Todos')):null;
+  const affiliate=canManage()?field(advanced,'Parceiro',saved.affiliate || '','text',options(available[3],'Todos')):null;
   for(const input of [supplier,affiliate])if(input && input.selectedIndex<0)input.value='';
   const controls=element('div',null,filters);controls.className='actions';
   if(available.some(result=>result.status==='rejected'))element('p','Alguns filtros estão indisponíveis.',filters).className='section-note';
-  const note=element('p','Os valores de stock, contactos ativos e encomendas pendentes refletem o estado atual. O fornecedor é apurado pelos modelos ligados ao catálogo.',main);
-  note.className='section-note';
+  if(ui.compact)element('p','Os valores de stock, contactos ativos e encomendas pendentes refletem o estado atual. O fornecedor é apurado pelos modelos ligados ao catálogo.',main).className='section-note';
   const output=element('div',null,main);
   let request=0;
   let report=null;
-  const exportActions=element('div',null,filters);exportActions.className='actions';
-  if(!ui.compact) {
-    button('Exportar Excel',exportActions,async()=>{
-      if(!report)throw Error('Carregue um relatório antes de exportar.');
-      const {metrics,selection,data}=report;
-      const Excel=await loadLibrary('procurement-excel.js','ExcelJS');
-      const book=new Excel.Workbook();
-      const summary=book.addWorksheet('Resumo');
-      summary.addRows([['De',selection.from],['Até',selection.until],[],['Indicador','Valor'],...metrics]);
-      const models=book.addWorksheet('Modelos');
-      models.addRows([['Modelo','Unidades'],...data.models.map(item=>[item.label,item.units])]);
-      downloadFile(new Blob([await book.xlsx.writeBuffer()],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),'Luzion_Relatorio_'+selection.until+'.xlsx');
-    });
-    button('Imprimir ou guardar PDF',exportActions,()=>{
-      if(!report)throw Error('Carregue um relatório antes de exportar.');
-      window.print();
-    });
-  }
+  const selectedFilters=()=>({from:from.value,until:until.value,category:category.value,channel:channel.value,
+    supplier:supplier?.value || '',affiliate:affiliate?.value || ''});
+  if(!ui.compact)reportActions(ui,()=>report,selectedFilters);
   const section=(parent,title)=>{
     const card=element('section',null,parent);card.className='panel';element('h2',title,card);return card;
   };
@@ -141,30 +139,52 @@ export async function renderBusinessDashboard(ui) {
   async function load() {
     const version=++request;
     report=null;
-    const selection={from:from.value,until:until.value,category:category.value,channel:channel.value,
-      supplier:supplier?.value || '',affiliate:affiliate?.value || ''};
+    const selection=selectedFilters();
     if(!selection.from || !selection.until || selection.until<selection.from || selection.until>dates.end ||
       (Date.parse(selection.until)-Date.parse(selection.from))/86400000>365) {
-      output.replaceChildren();element('p','Selecione um período válido de até 366 dias.',output).setAttribute('role','alert');return;
+      output.replaceChildren();output.removeAttribute('aria-busy');
+      element('p','Selecione um período válido de até 366 dias.',output).setAttribute('role','alert');return;
     }
     writePreference('dashboard',selection);
     output.replaceChildren();output.setAttribute('aria-busy','true');skeleton(output);
     try {
       const [data,alerts]=await Promise.all([
-        query(db.rpc('cms_admin_overview',{p_from:selection.from,p_until:selection.until,p_category:selection.category || null,
-          p_supplier:selection.supplier || null,p_channel:selection.channel || null,p_affiliate:selection.affiliate || null})),
+        ui.compact?query(db.rpc('cms_admin_overview',{p_from:selection.from,p_until:selection.until,p_category:selection.category || null,
+          p_supplier:selection.supplier || null,p_channel:selection.channel || null,p_affiliate:selection.affiliate || null})):fetchOverview(db,selection),
         canManage()?db.rpc('cms_low_stock_count'):{data:null}
       ]);
       if(version!==request || !output.isConnected)return;
       output.replaceChildren();
+      if(!ui.compact){
+        if(affiliate && !data.partnerOptions && !affiliate.options[1]){
+          const fallback=await db.rpc('cms_affiliate_report',{p_start:dates.end,p_end:dates.end,p_affiliate:null});
+          if(version!==request || !output.isConnected)return;
+          data.partnerOptions=fallback.data?.affiliates;
+        }
+        if(affiliate && data.partnerOptions) {
+          const current=affiliate.value;
+          affiliate.replaceChildren();
+          for(const [id,name] of [['','Todos'],...data.partnerOptions.map(p=>[p.id,p.name])])element('option',name,affiliate).value=id;
+          affiliate.value=current;
+          if(affiliate.selectedIndex<0)affiliate.value='';
+        }
+        const applied=[['De',selection.from],['Até',selection.until]];
+        for(const [label,control,value] of [['Canal',channel,selection.channel],['Categoria',category,selection.category],
+          ['Fornecedor',supplier,selection.supplier],['Parceiro',affiliate,selection.affiliate]]) {
+          if(value)applied.push([label,Array.from(control.options).find(option=>option.value===value)?.textContent || 'Indisponível']);
+        }
+        const nextReport={data,selection,applied,goal:null};
+        renderReport(ui,output,nextReport,alerts,names);
+        report=nextReport;
+        return;
+      }
       const metrics=element('div',null,output);metrics.className='dashboard-metrics';
-      const exportMetrics=[];
-      const card=(label,value,context)=>{
-        exportMetrics.push([label,value]);
+      const card=(label,value,context,open)=>{
         const metric=element('article',null,metrics);
         element('span',label,metric);
         element('strong',value,metric);
         if(context)element('small',context,metric);
+        if(open)button('Ver encomendas',metric,open).className='quiet';
       };
       card('Receita total',money(data.gross),'Com IVA');
       card('Receita sem IVA',money(data.net));
@@ -175,55 +195,36 @@ export async function renderBusinessDashboard(ui) {
       card('Conversão de contactos',data.newLeads?percent.format(data.converted/data.newLeads):'Indisponível','Contactos e vendas no período');
       if(canManage()) {
         card('Stock disponível',count(data.stock),'Unidades com stock registado');
-        card('Encomendas pendentes',count(data.pendingOrders),'Inclui compras em trânsito');
+        card('Encomendas pendentes',count(data.pendingOrders),'Inclui compras em trânsito',
+          ui.canProcure?.()?()=>ui.openPendingOrders(data.pendingOrderRows):null);
         card('Vendas de afiliados',count(data.affiliateSales),'Vendas concluídas');
         card('Comissões em aberto',money(data.commissions),'Das vendas no período');
       }
-      report={metrics:exportMetrics,selection,data};
       const boards=element('div',null,output);boards.className='dashboard-layout';
       if(ui.compact && ui.canViewLeads?.()) {
         const agenda=section(boards,'Agenda de test drives');
         agenda.classList.add('crm-agenda');
         const status=element('p','A carregar agenda…',agenda);status.setAttribute('role','status');
-        void Promise.resolve().then(()=>query(db.from('cms_enquiries').select('id,name,details').eq('status','test_drive')
-          .gte('details->>data_preferida',dates.end).order('details->>data_preferida').limit(20)))
-          .then(items=>{
+        void contactDay(db)
+          .then(day=>{
             if(!agenda.isConnected)return;
             status.remove();
-            list(agenda,items,{primary:item=>item.name,secondary:item=>[formatDay(item.details.data_preferida),item.details.horario_preferido].filter(Boolean).join(' · '),
+            list(agenda,day.agenda.filter(item=>item.kind==='test_drive'),{primary:item=>item.name,secondary:item=>[formatDay(item.day),item.slot,item.place].filter(Boolean).join(' · '),
               action:item=>openLead(item.id),empty:'Sem test drives com data marcada.'});
           }).catch(()=>{if(status.isConnected)status.textContent='Agenda indisponível.';});
-      }
-      if(!ui.compact && ui.goalKey) {
-        const goals=section(boards,'Meta de vendas');
-        const form=element('form',null,goals);
-        const key=selection.until.slice(0,7);
-        const savedGoals=readPreference(ui.goalKey) || {};
-        const input=field(form,'Meta de unidades para '+key,savedGoals[key] || '', 'number');
-        input.min='1';input.max='100000';input.step='1';input.required=true;
-        const feedback=element('p',null,form);feedback.setAttribute('role','status');
-        const matchedMonth=selection.from===key+'-01' && (!selection.channel&&!selection.category&&!selection.supplier&&!selection.affiliate);
-        function showGoal(){
-          const target=savedGoals[key];
-          feedback.textContent=target && matchedMonth
-            ? count(data.units)+' / '+count(target)+' unidades até '+formatDay(selection.until)
-            : target?'Meta guardada. Selecione o mês desde o dia 1, sem outros filtros, para ver o progresso.':'Sem meta definida neste navegador.';
-        }
-        showGoal();
-        submitButton(form,'Guardar meta',()=>{savedGoals[key]=Number(input.value);writePreference(ui.goalKey,savedGoals);showGoal();});
       }
       const chart=section(boards,'Desempenho de vendas');chart.classList.add('dashboard-chart');
       performance(chart,data.daily,selection.from,selection.until,ui);
       const pipeline=section(boards,'Carteira comercial');
       pipeline.classList.add('crm-pipeline');
-      button('Abrir contactos',pipeline,()=>go('Contactos comerciais'));
+      if(ui.canViewLeads?.())button('Abrir contactos',pipeline,()=>go('Contactos comerciais'));
       const lanes=element('div',null,pipeline);lanes.className='crm-pipeline-stages';
       for(const [key,label] of Object.entries(stage)) {
         if(key==='lost')continue;
         const lane=element('article',null,lanes);
         element('span',label,lane);
         element('strong',count(data.pipeline[key] || 0),lane);
-        if(ui.openStage)button('Ver contactos',lane,()=>ui.openStage(key)).setAttribute('aria-label','Ver contactos: '+label);
+        if(ui.canViewLeads?.() && ui.openStage)button('Ver contactos',lane,()=>ui.openStage(key)).setAttribute('aria-label','Ver contactos: '+label);
       }
       list(section(boards,'Vendas por modelo'),data.models,{primary:item=>item.label,value:item=>count(item.units)});
       list(section(boards,'Origem dos contactos'),data.sources,{primary:item=>names[item.label] || item.label || 'Origem indisponível',value:item=>count(item.value)});
@@ -237,7 +238,7 @@ export async function renderBusinessDashboard(ui) {
           action:item=>openLead(item.id),empty:'Sem seguimentos em atraso ou previstos para hoje.'});
         list(section(boards,'Entregas previstas'),data.deliveries,{primary:item=>item.number,
           secondary:item=>[item.supplier,names[item.status],formatDay(item.expected_date)].filter(Boolean).join(' · '),
-          action:item=>openOrder(item.id),empty:'Sem entregas com data prevista.'});
+          action:ui.canProcure?.()?item=>openOrder(item.id):null,empty:'Sem entregas com data prevista.'});
         list(section(boards,'Afiliados'),data.affiliates,{primary:item=>item.label,value:item=>count(item.units)+' un.'});
       }
     } catch {
@@ -248,10 +249,12 @@ export async function renderBusinessDashboard(ui) {
     } finally {if(version===request)output.removeAttribute('aria-busy');}
   }
   submitButton(filters,'Aplicar filtros',load,controls);
-  button('Últimos 30 dias',controls,()=>{
-    from.value=dates.start;until.value=dates.end;
+  const reset=start=>{
+    from.value=start;until.value=dates.end;
     for(const input of [category,channel,supplier,affiliate])if(input)input.value='';
     return load();
-  });
+  };
+  if(!ui.compact)button('Este mês',controls,()=>reset(monthStart(dates.end)));
+  button('Últimos 30 dias',controls,()=>reset(dates.start));
   await load();
 }

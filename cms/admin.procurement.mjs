@@ -1,10 +1,14 @@
 import { inspectCatalogue,mappedColours,suggestedMapping,purchaseWorkbook,receiptChecklistWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,optionLabels } from './admin.procurement-xlsx.mjs';
 import { downloadFile as download,lisbonDateTime,loadLibrary,VAT_RATE,withVat } from './admin.ui.mjs';
+import { checklistRows, closedStates, incomingOrders, openStates, receiptKey, receiptProgress, receivableStates } from '../src/modules/encomendas/receipts.js';
+import { renderChecklist } from '../src/modules/encomendas/checklist.js';
+import { metricRow,badge } from '../src/components/metrics.js';
+import {groupRows} from '../src/core/collections.js';
 
 const bucket='luzion-procurement';
 const imageTypes=['image/jpeg','image/png'];
 const fileTypes=[...imageTypes,'application/pdf','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
-const states={draft:'Rascunho',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada ao fornecedor',
+const states={draft:'Rascunho',processing:'Em processamento',pending_approval:'A aguardar aprovação',ready:'Pronta a enviar',sent:'Enviada ao fornecedor',
   quotation:'A aguardar cotação',confirmed:'Confirmada pelo fornecedor',deposit:'Sinal pago',production:'Em produção',
   ready_shipping:'Pronta para expedição',shipped:'Em trânsito',customs:'Na alfândega',received:'Recebida',completed:'Concluída',cancelled:'Cancelada'};
 const transitions={draft:['pending_approval','cancelled'],pending_approval:['draft','ready','cancelled'],ready:['draft','sent','cancelled'],
@@ -83,6 +87,7 @@ export function createProcurement(ui) {
     if(!requireClean())return;
     done('');
     activeSection=id;
+    if(!action)ui.onRoute?.(id);
     await (action || actions.get(id))();
   }
   function layout(title,description) {
@@ -184,16 +189,17 @@ export function createProcurement(ui) {
           orderCostRows({from:from.value,to:to.value,supplier:supplier.value})
         ]);
         metrics.replaceChildren();const tiles=element('div',null,metrics);tiles.className='metrics';
-        for(const [label,value] of [['Encomendas',data.total],['Rascunhos',data.drafts],['Pendentes',data.pending],
-          ['Unidades encomendadas',flow.filter(({order})=>['confirmed','deposit','production','ready_shipping','shipped','customs'].includes(order.status))
+        for(const [label,value] of [['Encomendas',data.total],['Rascunhos',data.drafts],['Por confirmar',data.pending],
+          ['Em processo',flow.filter(({order})=>openStates.includes(order.status)).length],
+          ['Unidades encomendadas',flow.filter(({order})=>['processing','confirmed','deposit','production','ready_shipping','shipped','customs'].includes(order.status))
             .reduce((sum,{totals})=>sum+totals.units,0)],['Em produção',data.production],['Expedições a caminho',flow.filter(({order})=>['shipped','customs'].includes(order.status)).length],
           ['Veículos em stock',inventory.vehicles],['Peças em stock',inventory.parts],['Referências abaixo do mínimo',inventory.low_stock],
           ['Valor de stock de veículos com custo registado',money(inventory.vehicle_value,'EUR')]]) {
           element('strong',value,element('article',label,tiles));
         }
-        const confirmed=flow.filter(({order})=>['confirmed','deposit','production','ready_shipping','shipped','customs','received','completed'].includes(order.status));
+        const confirmed=flow.filter(({order})=>['processing','confirmed','deposit','production','ready_shipping','shipped','customs','received','completed'].includes(order.status));
         table(section('Valor das encomendas confirmadas',metrics),['Moeda','Total com custos completos','Saldo conhecido em dívida','Custos por confirmar'],
-          [...Map.groupBy(confirmed,item=>item.order.currency)].map(([currency,entries])=>{
+          [...groupRows(confirmed,item=>item.order.currency)].map(([currency,entries])=>{
             const known=entries.filter(item=>item.totals.total!=null);
             return [currency,money(known.length?known.reduce((sum,item)=>sum+item.totals.total,0):null,currency),
               money(known.length?known.reduce((sum,item)=>sum+item.analysis.outstanding,0):null,currency),entries.length-known.length];
@@ -495,7 +501,7 @@ export function createProcurement(ui) {
       const filters=toolbar(content);
       const search=field(filters,'Pesquisar por OEM, nome ou categoria','','search');
       const modelFilter=field(filters,'Modelo compatível','','text',choices(vehicleModels,item=>`${item.name} · ${item.reference}`,'Todos'));
-      const modelsByPart=Map.groupBy(links,item=>item.part_id);
+      const modelsByPart=groupRows(links,item=>item.part_id);
       const editor=element('div',null,content);
       const results=element('div',null,content);
       const edit=item=>{
@@ -561,7 +567,7 @@ export function createProcurement(ui) {
       list(()=>db.from('cms_supplier_option_models').select().in('supplier_id',[...new Set(groups.map(group=>group.supplier_id))])
         .order('option_id').order('model_id'))
     ]);
-    const bySupplier=Map.groupBy(options,item=>item.supplier_id);
+    const bySupplier=groupRows(options,item=>item.supplier_id);
     const rules=new Map(compatibility.map(item=>[optionModelKey(item.option_id,item.model_id),item]));
     const existing=new Set(legacy.map(item=>optionModelKey(normalize(item.reference),item.model_id)));
     const shared=records.flatMap(model=>(bySupplier.get(model.supplier_id) || []).flatMap(option=>{
@@ -577,7 +583,7 @@ export function createProcurement(ui) {
     const [people,records,legacy]=await Promise.all([suppliers(),models(),colours()]);
     const variants=await sharedCatalogueColours(records,legacy);
     const peopleById=new Map(people.map(item=>[item.id,item]));
-    const variantsByModel=Map.groupBy(variants,item=>item.model_id);
+    const variantsByModel=groupRows(variants,item=>item.model_id);
     const controls=toolbar();
     button(showColours?'Ver modelos':'Ver catálogo de cores',controls,()=>{
       browse.page=0;
@@ -847,108 +853,164 @@ export function createProcurement(ui) {
       await refresh();
     });
   }
-  async function orders(historyOnly=false) {
+  async function orderSummary(order,parent) {
+    const content=element('section',null,parent);
+    content.textContent='A carregar artigos e documentos…';
+    let lines,parts,files;
+    try {
+      [lines,parts,files]=await Promise.all([
+        itemRows(order.id),orderParts(order.id),
+        list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',order.id).order('added_at').order('id'))
+      ]);
+    } catch {
+      if(!content.isConnected)return;
+      content.textContent='Não foi possível carregar o resumo da encomenda.';
+      button('Tentar novamente',content,()=>{content.remove();return orderSummary(order,parent);});
+      return;
+    }
+    if(!content.isConnected)return;
+    const analysis=landedCosts(lines,order,parts);
+    content.replaceChildren();
+    element('h3','Artigos',content);
+    for(const entry of [...lines,...parts].filter(item=>item.quantity>0))element('p',
+      entry.quantity+' × '+[entry.snapshot.model || entry.snapshot.name,entry.snapshot.colour_name].filter(Boolean).join(' · '),content);
+    element('h3','Custos',content);
+    element('p','Total sem IVA · '+money(analysis.landed,'EUR'),content);
+    element('p','Em dívida ao fornecedor · '+money(analysis.outstanding,order.currency),content);
+    element('h3','Documentos',content);
+    if(files.length)attachments(files.map(item=>({...item,label:attachmentKinds[item.kind]+' · '+item.name})),toolbar(content));
+    else element('p','Ainda sem documentos anexados.',content);
+  }
+
+  async function orders(historyOnly=false,pending=null,route={}) {
     layout(historyOnly?'Histórico de encomendas':'Encomendas a fornecedores');
-    const metrics=element('div',null,main);metrics.className='dashboard-metrics crm-order-metrics';
+    const navigation=main.querySelector('.proc-tabs');
+    const management=element('details',null,main);management.className='lz-order-tools';
+    element('summary','Gestão de compras',management);
+    management.append(navigation);
+    button('+ Nova encomenda',main.querySelector('.page-header'),()=>navigate('new'),true).classList.add('lz-module-action');
     const counters=[
-      ['Em processo',['pending_approval','ready','sent','quotation','confirmed','deposit','production','ready_shipping','shipped','customs']],
-      ['Em trânsito ou alfândega',['shipped','customs']],
-      ['Concluídas',['received','completed']]
+      ['receipt','Em processo',openStates],
+      ['truck','Em trânsito ou alfândega',['shipped','customs']],
+      ['layers','Concluídas',closedStates]
     ];
-    for(const [label,statuses] of counters) {
-      const tile=element('article',null,metrics);
-      element('span',label,tile);
-      const value=element('strong','…',tile);
+    const groups={processo:openStates,rececao:receivableStates,concluidas:closedStates,transito:['shipped','customs']};
+    const switchGroup=next=>{
+      phase=next;pending=null;state.value='';showDeleted=false;page=0;return refresh();
+    };
+    const metrics=metricRow(main,[...counters.map(([glyph,label],index)=>[glyph,label,'…',()=>{
+      term.value='';supplier.value='';
+      return switchGroup(['processo','transito','concluidas'][index]);
+    }]),['box','Unidades por receber','…',ui.openStock]],button);
+    const filters=metrics.querySelectorAll('button');
+    for(const filter of filters)filter.disabled=true;
+    metrics.classList.add('crm-order-metrics');
+    for(const [index,[,,statuses]] of counters.entries()) {
+      const value=metrics.children[index].querySelector('strong');
       void Promise.resolve().then(()=>db.from('cms_purchase_orders').select('id',{count:'exact',head:true})
         .is('deleted_at',null).in('status',statuses)).then(({count,error})=>{
           if(value.isConnected)value.textContent=error||count==null?'—':String(count);
         }).catch(()=>{if(value.isConnected)value.textContent='—';});
     }
-    const pendingTile=element('article',null,metrics);
-    element('span','Unidades por receber',pendingTile);
-    const pendingValue=element('strong','…',pendingTile);
-    element('small','Veículos em encomendas em processo, descontadas as receções.',pendingTile);
-    void (async()=>{
-      const active=await list(()=>db.from('cms_purchase_orders').select('id,status')
-        .is('deleted_at',null).in('status',counters[0][1]).order('id'));
-      let total=0;
-      for(let offset=0;offset<active.length;offset+=50) {
-        const batch=active.slice(offset,offset+50);
-        const ids=batch.map(order=>order.id);
-        const [lines,receipts]=await Promise.all([
-          list(()=>db.from('cms_purchase_order_items').select('order_id,position,quantity').in('order_id',ids).order('order_id').order('position')),
-          list(()=>db.from('cms_received_vehicles').select('order_id,position,serial').in('order_id',ids).order('order_id').order('position').order('serial'))
-        ]);
-        const linesByOrder=Map.groupBy(lines,line=>line.order_id);
-        const receiptsByOrder=Map.groupBy(receipts,receipt=>receipt.order_id);
-        for(const order of batch) {
-          const {vehicleLines}=receivingLines(order,linesByOrder.get(order.id) || [],[],receiptsByOrder.get(order.id) || [],[]);
-          total+=vehicleLines.reduce((sum,line)=>sum+Math.max(0,line.pending),0);
-        }
-      }
-      if(pendingValue.isConnected)pendingValue.textContent=String(total);
-    })().catch(()=>{
-      if(pendingValue.isConnected)pendingValue.textContent='Indisponível';
+    const pendingTile=metrics.lastElementChild;
+    const pendingValue=pendingTile.querySelector('strong');
+    const pendingDetail=element('small','Veículos por receber',pendingTile);
+    const counts=incomingOrders(db).then(items=>{
+      pendingValue.textContent=String(items.reduce((sum,item)=>sum+item.pendingVehicles,0));
+      const pendingParts=items.reduce((sum,item)=>sum+item.pendingParts,0);
+      if(pendingParts)pendingDetail.textContent='Veículos · mais '+pendingParts+' peças';
+      else pendingDetail.remove();
+      return new Map(items.map(item=>[item.id,item]));
+    }).catch(()=>{
+      pendingValue.textContent='Indisponível';
+      pendingDetail.textContent='Volta a abrir Encomendas para atualizar.';
+      return new Map();
     });
     const people=await suppliers();
+    if(!metrics.isConnected)return;
+    let phase=pending?'processo':Object.hasOwn(groups,route.fluxo)?route.fluxo:'';
+    const steps=toolbar();steps.classList.add('crm-segmented','lz-order-stages');
+    steps.setAttribute('role','group');
+    steps.setAttribute('aria-label','Estados rápidos de encomendas');
     const controls=toolbar();
-    button('Criar encomenda',controls,()=>navigate('new'),true);
+    controls.classList.add('lz-order-filters');
     const supplier=field(controls,'Fornecedor','','text',choices(people,supplierLabel,'Todos'));
     const state=field(controls,'Estado','','text',{'':'Todos os estados',...states});
     const term=field(controls,'Número da encomenda','','search');
     const results=element('div',null,main);
-    let page=0,request=0,showDeleted=false;
-    const steps=toolbar(results.parentElement);
-    steps.classList.add('crm-segmented');
-    results.before(steps);
-    steps.setAttribute('role','group');
-    steps.setAttribute('aria-label','Estados rápidos de encomendas');
+    results.className='lz-order-results';
+    for(const [input,value] of [[term,route.q],[state,route.estado],[supplier,route.fornecedor]])if(value)input.value=value;
+    let page=/^\d{1,5}$/.test(route.pagina || '')?Number(route.pagina):0,request=0,showDeleted=route.eliminadas==='1';
     const shortcuts=new Map();
-    for(const [value,label] of [['','Todas'],...Object.entries(states).filter(([key])=>['processing','shipped','customs','received'].includes(key))]) {
-      shortcuts.set(value,button(label,steps,()=>{state.value=value;page=0;return refresh();}));
+    for(const [value,label] of [['','Todas'],['processo','Em processo'],['rececao','Receção e checklist'],['transito','Em trânsito ou alfândega'],['concluidas','Concluídas']]){
+      shortcuts.set(value,button(label,steps,()=>switchGroup(value)));
     }
+    if(ui.openStock)button('Entrada em stock',steps,ui.openStock);
     const removed=button('Eliminadas',controls,()=>{
-      showDeleted=!showDeleted;
+      showDeleted=!showDeleted;phase='';pending=null;page=0;return refresh();
+    });
+    async function refresh() {
+      if(!results.isConnected)return;
+      const current=++request;
+      ui.onOrderFilters?.({q:term.value,estado:state.value,fornecedor:supplier.value,fluxo:phase,
+        eliminadas:showDeleted?'1':'',pagina:page || ''});
       removed.setAttribute('aria-pressed',String(showDeleted));
       removed.classList.toggle('primary',showDeleted);
-      page=0;
-      return refresh();
-    });
-    removed.setAttribute('aria-pressed','false');
-    async function refresh() {
-      const current=++request;
-      for(const [value,control] of shortcuts)control.setAttribute('aria-pressed',String(value===state.value&&!showDeleted));
+      for(const [value,control] of shortcuts)control.setAttribute('aria-pressed',String(value===phase&&!showDeleted&&!state.value));
       results.textContent='A carregar…';
       let operation=db.from('cms_purchase_orders').select('*,cms_purchase_order_items(quantity)',{count:'exact'})
         .order('created_at',{ascending:false}).order('id').range(page*30,page*30+29);
       operation=showDeleted?operation.not('deleted_at','is',null):operation.is('deleted_at',null);
       if(supplier.value)operation=operation.eq('supplier_id',supplier.value);
       if(state.value)operation=operation.eq('status',state.value);
+      else if(phase)operation=operation.in('status',groups[phase]);
       else if(historyOnly && !showDeleted)operation=operation.neq('status','draft');
       if(term.value.trim())operation=operation.ilike('number','%'+term.value.trim().replace(/[%_]/g,'')+'%');
-      const {data,error,count}=await operation;
+      let pendingCount;
+      if(pending){
+        const matches=pending.filter(item=>(!supplier.value || supplier.value===item.supplier_id) &&
+          (!state.value || item.status===state.value) && normalize(item.number).includes(normalize(term.value)));
+        pendingCount=matches.length;
+        const ids=matches.slice(page*30,page*30+30).map(item=>item.id);
+        if(!ids.length){results.textContent='Sem encomendas pendentes nestes filtros.';return;}
+        operation=operation.in('id',ids).range(0,29);
+      }
+      const {data,error,count:total}=await operation;
+      const count=pendingCount ?? total;
       if(current!==request || !results.isConnected)return;
       if(error){results.textContent='Não foi possível carregar as encomendas.';throw error;}
       if(!data.length && page>0){page=Math.max(0,Math.ceil(count/30)-1);return refresh();}
       results.replaceChildren();
       const body=table(results,['Encomenda','Fornecedor','Data','Estado','Unidades','Ações'],data.map(item=>[
-        item.number,item.supplier_snapshot.name,item.order_date,states[item.status],
+        item.number,item.supplier_snapshot.name,item.order_date,states[item.status] || item.status,
         item.cms_purchase_order_items.reduce((sum,line)=>sum+line.quantity,0)+' / '+item.target
       ]),showDeleted?'Não existem encomendas eliminadas nestes filtros.':'Não existem encomendas nestes filtros.');
       Array.from(body?.rows || []).forEach((line,index)=>{
         const cell=element('td',null,line);
         const order=data[index];
+        const canReceive=!order.deleted_at&&receivableStates.includes(order.status);
+        line.cells[3].replaceChildren();
+        badge(line.cells[3],states[order.status] || order.status,closedStates.includes(order.status)?'won':
+          receivableStates.includes(order.status)?'negotiation':'');
+        void counts.then(items=>{
+          const progress=items.get(order.id);
+          if(progress && line.isConnected)element('small',progress.pendingVehicles+' veículos · '+progress.pendingParts+' peças por receber',line.cells[4]);
+        });
         button('Abrir',cell,()=>orderDetails(order.id));
         if(ui.orderPreview)button('Vista rápida',cell,()=>ui.orderPreview(order,states[order.status],
-          ()=>orderDetails(order.id),['shipped','customs'].includes(order.status)?()=>orderDetails(order.id,true):null));
-        if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
+          ()=>orderDetails(order.id),canReceive?()=>orderDetails(order.id,true):null,parent=>orderSummary(order,parent)));
+        if(canReceive)button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
         orderRemovalAction(order,cell,refresh);
       });
       const pages=toolbar(results);
       if(page>0)button('« Anterior',pages,()=>{page--;return refresh();});
       if(count>(page+1)*30)button('Seguinte »',pages,()=>{page++;return refresh();});
     }
-    button('Aplicar filtros',controls,()=>{page=0;return refresh();});
+    const apply=button('Aplicar filtros',controls,()=>{page=0;return refresh();});
+    state.onchange=()=>{phase='';pending=null;apply.click();};
+    supplier.onchange=()=>apply.click();
+    term.onkeydown=event=>{if(event.key==='Enter')apply.click();};
+    for(const filter of filters)filter.disabled=false;
     await refresh();
   }
 
@@ -1497,7 +1559,7 @@ export function createProcurement(ui) {
   }
 
   const orderReceipts=id=>Promise.all([
-    list(()=>db.from('cms_received_vehicles').select('serial,position,storage_location,received_configuration').eq('order_id',id).order('position').order('serial')),
+    list(()=>db.from('cms_received_vehicles').select('receipt_id,serial,position,storage_location,received_configuration').eq('order_id',id).order('position').order('serial')),
     list(()=>db.from('cms_received_parts').select('receipt_id,ordered_part_id,quantity,snapshot').eq('order_id',id).order('receipt_id'))
   ]);
 
@@ -1515,15 +1577,11 @@ export function createProcurement(ui) {
     const orderedInterior=line=>optionName(line,'interior') || finishLabel(line.configuration.interior);
     const vehicleLabel=line=>[line.snapshot.model,orderedColour(line)].filter(Boolean).join(' · ');
     const partLabel=part=>`${part.reference} · ${part.name}`;
-    const saveReceipt=()=>{
-      let payload,receiptId;
-      return async entry=>{
-        const next=JSON.stringify(entry);
-        if(next!==payload){payload=next;receiptId=crypto.randomUUID();}
-        await rpc('cms_receive_purchase_order',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entry:entry});
-        done('Entrada registada no inventário.');
-        await orderDetails(order.id,true);
-      };
+    const saveReceipt=()=>async entry=>{
+      const receiptId=await receiptKey(order,entry);
+      await rpc('cms_receive_purchase_order',{p_order:order.id,p_version:order.version,p_receipt:receiptId,p_entry:entry});
+      done('Entrada registada no inventário.');
+      await orderDetails(order.id,true);
     };
 
     if(remainingVehicles.length || remainingParts.length)
@@ -1618,16 +1676,27 @@ export function createProcurement(ui) {
 
   async function orderDetails(id,focusReceiving=false) {
     layout('Encomenda a fornecedor');
+    const header=main.querySelector('.page-header');
     const [order,lines,parts,history,files,shared]=await Promise.all([
       one('cms_purchase_orders',id),itemRows(id),orderParts(id),
       list(()=>db.from('cms_purchase_order_history').select('id,actor,action,old_status,new_status,occurred_at,reason:details->>reason').eq('order_id',id).order('id',{ascending:false})),
       list(()=>db.from('cms_purchase_order_attachments').select().eq('order_id',id).order('added_at').order('id')),
       query(db.from('cms_supplier_order_files').select('published_at').eq('order_id',id).maybeSingle())
     ]);
+    if(!header?.isConnected)return;
+    ui.onRoute?.('orders',{encomenda:id,rececao:focusReceiving?'1':''});
     const deleted=Boolean(order.deleted_at);
     layout(order.number,[order.supplier_snapshot.name,states[order.status],deleted?'Eliminada':null,order.order_date].filter(Boolean).join(' · '));
     const commands=toolbar();
-    if(order.status==='draft' && !deleted)button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
+    const hasItems=[...lines,...parts].some(line=>line.quantity>0);
+    if(order.status==='draft' && !deleted){
+      button('Editar rascunho',commands,()=>orderEditor(order,lines,false,parts),true);
+      if(hasItems)button('Finalizar encomenda',commands,async()=>{
+        if(!confirm('Finalizar esta encomenda? O stock só será atualizado quando registares a receção.'))return;
+        await rpc('cms_finalize_purchase_order',{p_id:id,p_version:order.version});
+        done('Encomenda finalizada. O stock não foi alterado.');await orderDetails(id,true);
+      });
+    }
     if(!deleted)button('Duplicar encomenda',commands,()=>orderEditor(order,lines,true,parts));
     button('Descarregar encomenda Excel (.xlsx)',commands,()=>exportOrder(id),true);
     if(!deleted && order.status!=='cancelled') {
@@ -1640,14 +1709,20 @@ export function createProcurement(ui) {
       }
     }
     orderRemovalAction(order,commands,()=>orders());
-    if(receivingStatuses.includes(order.status)) {
+    const checklistFlow=order.status==='processing' || (order.status==='draft' && hasItems) ||
+      (closedStates.includes(order.status) && history.some(event=>event.action==='finalize'));
+    if(!deleted && (checklistFlow || receivingStatuses.includes(order.status))) {
       const receiving=section('Receção e entrada em inventário');
       receiving.tabIndex=-1;receiving.setAttribute('aria-busy','true');
       const loading=element('p','A carregar a receção…',receiving);
       const focus=()=>{receiving.focus();receiving.scrollIntoView({block:'start'});};
       button('Receção e entrada em inventário',commands,focus,true);
       if(focusReceiving)focus();
-      try {await orderReceiving(order,lines,parts,receiving,loading);}
+      try {
+        if(checklistFlow)await renderChecklist(ui,{order,lines,parts,container:receiving,loading,orderReceipts,list,
+          orderDetails,rpc,colours,rowsFrom,optionModels,labels,finishLabel,lisbonDateTime});
+        else await orderReceiving(order,lines,parts,receiving,loading);
+      }
       catch(error) {
         receiving.replaceChildren();
         element('h2','Receção e entrada em inventário',receiving);
@@ -1775,11 +1850,13 @@ export function createProcurement(ui) {
   }
 
   async function exportReceiptChecklist(id) {
-    const [order,lines,parts,[vehicles,receivedParts],Excel]=await Promise.all([
-      one('cms_purchase_orders',id),itemRows(id),orderParts(id),orderReceipts(id),loadLibrary('procurement-excel.js','ExcelJS')
+    const [order,lines,parts,[vehicles,receivedParts],Excel,checked]=await Promise.all([
+      one('cms_purchase_orders',id),itemRows(id),orderParts(id),orderReceipts(id),loadLibrary('procurement-excel.js','ExcelJS'),
+      checklistRows(db,[id])
     ]);
     if(order.deleted_at || order.status==='cancelled')throw Error('Esta encomenda já não está disponível para conferência.');
-    const {vehicleLines,partLines}=receivingLines(order,lines,parts,vehicles,receivedParts);
+    if(!checked && order.status==='processing')throw Error('Checklist indisponível.');
+    const {vehicleLines,partLines}=receiptProgress(order,lines,parts,vehicles,receivedParts,checked || []);
     const rows=[...vehicleLines.map(line=>{
       const colour=[line.snapshot.colour_reference,line.snapshot.colour_name].filter(Boolean).join(' · ');
       return {reference:[line.position,line.snapshot.reference].filter(Boolean).join(' · '),material:line.snapshot.model,
@@ -1818,13 +1895,13 @@ export function createProcurement(ui) {
   async function shipmentList() {
     layout('Expedições');
     const rows=await list(()=>db.from('cms_purchase_orders').select('id,number,supplier_snapshot,status,expected_date,container_reference')
-      .in('status',['production','ready_shipping','shipped','customs','received']).order('expected_date').order('id'));
+      .is('deleted_at',null).in('status',['processing','production','ready_shipping','shipped','customs','received']).order('expected_date').order('id'));
     const body=table(main,['Encomenda','Fornecedor','Estado','Contentor','Chegada prevista','Ações'],
       rows.map(order=>[order.number,order.supplier_snapshot.name,states[order.status],order.container_reference || '—',order.expected_date || '—']));
     Array.from(body?.rows || []).forEach((row,index)=>{
       const order=rows[index],cell=element('td',null,row);
       button('Abrir',cell,()=>orderDetails(order.id));
-      if(['shipped','customs'].includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
+      if(receivableStates.includes(order.status))button('Dar entrada',cell,()=>orderDetails(order.id,true),true);
     });
   }
   async function costAnalysis() {
@@ -1998,7 +2075,9 @@ export function createProcurement(ui) {
   actions.set('options',configurationLibrary);actions.set('parts',spareParts);actions.set('cost',costAnalysis);
   actions.set('shipments',shipmentList);actions.set('imports',importExport);actions.set('settings',settings);
   return {
-    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:()=>navigate('orders'),
+    overview:()=>navigate('overview'),suppliers:()=>navigate('suppliers'),orders:(route={})=>navigate('orders',()=>orders(false,null,route)),
+    pendingOrders:items=>navigate('orders',()=>orders(false,items || null,{fluxo:'processo'})),
+    openView:key=>actions.has(key)?navigate(key):navigate('overview'),
     options:()=>navigate('options'),parts:()=>navigate('parts'),
     newOrder:()=>navigate('new'),newSupplier:()=>navigate('suppliers',()=>supplierEditor()),
     openSupplier:async id=>navigate('suppliers',async()=>supplierEditor(await one('cms_partners',id))),

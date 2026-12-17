@@ -1,8 +1,21 @@
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
-import { catalogueCard } from '/assets/site/product-card.mjs';
-import { studioCover } from '/assets/site/product-studio.mjs';
+import {productPhoto} from '../src/components/productPhoto.js';
+import {groupRows} from '../src/core/collections.js';
 import { vendorFields, vendorConfig } from '/assets/site/vendor-config.mjs';
-import { viewSwitcher,icon,paintIcon,readPreference,writePreference,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
+import {viewSwitcher,icon,paintIcon,readPreference,writePreference} from './admin.ui.mjs';
+import {getConnection} from '../src/core/supabaseClient.js';
+import {createApiClient,query} from '../src/core/apiClient.js';
+import {roles,permissions} from '../src/core/permissions.js';
+import {createRegistry} from '../src/core/registry.js';
+import {areaRoute,routeURL,crmId,productId,slugify,navigate} from '../src/core/router.js';
+import {normalize,euro,todayInLisbon,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice} from '../src/core/formatters.js';
+import {element,field,skeleton} from '../src/components/controls.js';
+import {mountLearningCapture} from '../src/modules/clientes-vendas/learning.js';
+import {mountLearningReview} from '../src/modules/definicoes/learning.js';
+import {renderDay} from '../src/modules/inicio/index.js';
+import {quickProduct} from '../src/modules/produtos/index.js';
+import {contactPreview,contactLinks,contactIndicators,agendaEditor,decorateContact} from '../src/modules/clientes-vendas/index.js';
+import {settingsNavigation} from '../src/modules/definicoes/index.js';
 
 const main = document.querySelector('#main');
 const shell = document.querySelector('#admin-shell');
@@ -48,43 +61,31 @@ const logout = document.querySelector('#logout');
 const feedback = document.querySelector('#feedback');
 const {db,publicOrigin,supportAssistantName}=await (async()=>{
   try {
-    const response=await fetch('/admin/config.json');
-    if(!response.ok) throw new Error('Configuração indisponível.');
-    const {url,key,publicOrigin,supportAssistantName}=await response.json();
-    return {db:window.supabase.createClient(url,key,{auth:{flowType:'pkce'}}),publicOrigin,supportAssistantName};
+    return await getConnection();
   } catch(error) {
     authHeading('Administração indisponível','Não foi possível estabelecer a ligação.');
     button('Tentar novamente',authContent,()=>location.reload(),true);
     throw error;
   }
 })();
+const salesRequest=createApiClient(db);
 const loginUrl = location.origin + '/admin/login/';
 let member, signedInUser, dirty = false, recovering = false, sessionVersion = 0;
 let activeArea = null, openingArea = false, activeListPage = 0;
 let commerce,referrals,procurement,uploadCommercialPdf;
 const productFilters = {search:'',category:'',status:'',stock:'',sort:'name',...readPreference('products'),page:0};
-const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-PT');
-const euro = new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'});
 const stage = {new:'Novo contacto',contacted:'Contactado',qualified:'Interessado',test_drive:'Test drive agendado',proposal:'Proposta enviada',finance:'Financiamento em análise',negotiation:'Negociação',won:'Venda concluída',lost:'Perdido'};
 const status = {draft:'Rascunho',published:'Publicado',archived:'Arquivado'};
 const priceModes = {request:'Sob consulta',fixed:'Preço fixo',from:'Desde',promotion:'Promoção',unavailable:'Indisponível'};
-const roles = {super:'Super administrador',admin:'Administrador',manager:'Gestor',commercial:'Colaborador comercial',editor:'Editor de conteúdo',analyst:'Analista',
-  affiliate_manager:'Gestor de parceiros',finance_manager:'Gestor financeiro'};
-const canManageSales = () => ['super','admin'].includes(member?.role);
-const canManage = () => ['super','admin','manager'].includes(member?.role);
-const canReviewWhatsAppContacts = () => ['super','admin'].includes(member?.role);
-const canProcure = () => ['super','admin'].includes(member?.role);
-const canViewReports = () => canManage() || member?.role==='analyst';
-const canViewLeads = () => canManage() || member?.role==='commercial';
-const canEditContent = () => canManage() || member?.role==='editor';
-const areas=new Map();
-
-function element(tag,text,parent) {
-  const node=document.createElement(tag);
-  if (text != null) node.textContent=text;
-  parent?.append(node);
-  return node;
-}
+const {canManageSales,canManage,canReviewWhatsAppContacts,canProcure,canViewReports,canViewLeads,canEditContent,canViewPartners}=permissions(()=>member);
+const registry=createRegistry();
+const {areas}=registry;
+registry.state.subscribe(({state})=>{
+  main.dataset.workspace=state.area || '';
+  if(state.loading)main.setAttribute('aria-busy','true');
+  else main.removeAttribute('aria-busy');
+});
+registry.events.on('mounted',({root})=>root.focus({preventScroll:true}));
 function button(text,parent,action,primary=false) {
   const node=element('button',text,parent);
   node.type='button';
@@ -97,18 +98,6 @@ function button(text,parent,action,primary=false) {
   };
   return node;
 }
-function field(parent,label,value='',type='text',options) {
-  const wrapper=element('label',label,parent);
-  const input=element(options?'select':type==='textarea'?'textarea':'input',null,wrapper);
-  if(options) for(const [key,name] of Object.entries(options)) {
-    const option=element('option',name,input);
-    option.value=key;
-  }
-  else if(type!=='textarea') input.type=type;
-  if(type==='checkbox') { input.checked=Boolean(value); wrapper.prepend(input); }
-  else input.value=value ?? '';
-  return input;
-}
 function panel(title,parent=main) {
   const form=element('form',null,parent);
   form.onsubmit=event=>event.preventDefault();
@@ -118,11 +107,6 @@ function panel(title,parent=main) {
 }
 function requireClean() { return !dirty || confirm('Descartar as alterações por guardar?'); }
 window.addEventListener('beforeunload',event=>{if(dirty) event.preventDefault();});
-async function query(operation) {
-  const {data,error}=await operation;
-  if(error) throw new Error(error.message);
-  return data;
-}
 const list = (table,sort='id') => query(db.from(table).select().order(sort).limit(500));
 const save = (table,data,conflict) => query(db.from(table).upsert(data,conflict?{onConflict:conflict}:{}).select().single());
 const areaDescriptions = {
@@ -138,7 +122,7 @@ const areaDescriptions = {
   'Especificações':'Define os campos técnicos disponíveis nas fichas de cada categoria.',
   'Multimédia':'Carrega fotografias e consulta os ficheiros originais.',
   'Páginas':'Edita o conteúdo e os títulos que aparecem no site.',
-  'Contactos comerciais':'Consulta e acompanha os pedidos que entraram pelo catálogo.',
+  'Contactos comerciais':'Acompanha contactos, propostas e pedidos de financiamento.',
   'Financiamento':'Organiza os contactos e dados dos parceiros de financiamento.',
   'Fornecedores':'Consulta e atualiza os dados dos fornecedores.',
   'Utilizadores':'Gere os papéis e o acesso de cada conta.',
@@ -150,15 +134,19 @@ function heading(title, description = areaDescriptions[title]) {
   main.classList.remove('catalog-workspace');
   const header = element('div',null,main);
   header.className='page-header';
-  const currentTitle=title===activeArea?.label?activeArea.title:title;
+  const currentTitle=title==='Contactos comerciais'?'Clientes e vendas':title===activeArea?.label?activeArea.title:title;
+  const isDetail=activeArea && currentTitle!==activeArea.title &&
+    !(activeArea.label==='Contactos comerciais' && title==='Contactos comerciais') &&
+    !(activeArea.label==='Encomendas' && title==='Encomendas a fornecedores') &&
+    !(activeArea.label==='Início' && title==='Visão geral');
   topCrumbs.replaceChildren();
   if(member && activeArea) {
     button('Painel',topCrumbs,()=>openArea(areas.get('Visão geral'))).className='quiet';
-    if(currentTitle!==activeArea.title) element('span',activeArea.title,topCrumbs);
+    if(isDetail) element('span',activeArea.title,topCrumbs);
     element('span',currentTitle,topCrumbs).setAttribute('aria-current','page');
     document.title=currentTitle+' | Luzion';
   }
-  if(member && activeArea && currentTitle!==activeArea.title) {
+  if(member && isDetail) {
     const back=button('← Voltar',header,()=>backToArea(activeArea.label));
     back.className='quiet back-button';
   }
@@ -193,6 +181,8 @@ function resetNavigation() {
   main.replaceChildren();nav.replaceChildren();mobileNav.replaceChildren();account.open=false;
   feedback.textContent='';notificationCount.hidden=true;
   areas.clear();
+  cachedNotificationCounts={};
+  registry.state.set({area:null,loading:false});
   activeArea=null;
   signedInUser=null;
   dirty=false;
@@ -211,29 +201,15 @@ drawer.addEventListener('close',()=>{if(!drawer.open)closeDrawer();});
 drawer.addEventListener('click',event=>{if(event.target===drawer) closeDrawer();});
 matchMedia('(min-width: 821px)').addEventListener('change',event=>{if(event.matches) closeDrawer();});
 document.querySelector('#drawer-close').onclick=closeDrawer;
-const crmId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 let renderedRoute = '';
 let renderedPosition = 0;
 let pendingHistory = false;
 let ignoringPop = false;
-const areaRoute=label=>({vista:slugify(label)});
-function routeURL(values) {
-  const params=new URLSearchParams();
-  for(const [key,value] of Object.entries(values))if(value)params.set(key,String(value));
-  return '/admin/'+(params.size?'?'+params:'');
-}
 function routeDetail(label,params,replace=false) {
   if(pendingHistory)return;
   const url=routeURL({...areaRoute(label),...params});
-  const current=location.pathname+location.search+location.hash;
-  const previous=history.state?.luzion;
-  if(url!==current || !previous) {
-    const position=replace?(previous?.position || 0):(previous?.position ?? -1)+1;
-    const state={luzion:{position}};
-    if(replace)history.replaceState(state,'',url);
-    else history.pushState(state,'',url);
-  }
-  renderedRoute=url;renderedPosition=history.state?.luzion?.position || 0;
+  renderedPosition=navigate(url,replace);
+  renderedRoute=url;
 }
 function backToArea(label) {
   if(!requireClean())return;
@@ -251,9 +227,11 @@ async function restoreRoute(replace=true) {
   let action=area.action;
   if(['Clientes e vendas','Contactos comerciais'].includes(area.label)) {
     const contact=crmId.test(values.contacto || '')?values.contacto:null;
-    action=()=>enquiriesPage('',contact,false,values);
-  } else if(area.label==='Stock' && crmId.test(values.produto || '')) {
+    action=values.contacto==='novo'?commerce.manualLead:()=>enquiriesPage('',contact,false,values);
+  } else if(area.label==='Stock' && productId.test(values.produto || '')) {
     action=()=>commerce.inventory(false,values.produto);
+  } else if(area.label==='Stock' && values.separador) {
+    action=()=>commerce.inventory(false,null,values.separador);
   } else if(area.label==='Vendas' && crmId.test(values.venda || '')) {
     action=()=>commerce.sales(null,false,values.venda);
   } else if(area.label==='Vendas' && values.venda==='nova') {
@@ -262,7 +240,7 @@ async function restoreRoute(replace=true) {
     action=()=>procurement.openOrder(values.encomenda,values.rececao==='1');
   } else if(area.label==='Encomendas' && !values.compras) {
     action=()=>procurement.orders(values);
-  } else if(area.label==='Produtos' && crmId.test(values.produto || '')) {
+  } else if(area.label==='Produtos' && canManage() && productId.test(values.produto || '')) {
     action=async()=>{
       const [product,categories,definitions]=await Promise.all([
         query(db.from('cms_products').select().eq('id',values.produto).single()),
@@ -277,10 +255,6 @@ async function restoreRoute(replace=true) {
     action=()=>procurement.openSupplier(values.fornecedor);
   } else if(values.compras && canProcure() && ['Encomendas','Peças','Gestão de compras'].includes(area.label)) {
     action=()=>procurement.openView(values.compras);
-  }
-  if(action!==area.action && area.decorate) {
-    const load=action;
-    action=async()=>{await load();area.decorate();};
   }
   return openArea({...area,route:values.vista===slugify(area.label)?values:areaRoute(area.label),action},{replace,restoring:true});
 }
@@ -301,8 +275,11 @@ function openContact(id) {
   const area=areas.get('Contactos comerciais');
   if(area)return openArea({...area,route:{...areaRoute(area.label),contacto:id},action:()=>enquiriesPage('',id)});
 }
+function newContact(){
+  return openArea({...areas.get('Contactos comerciais'),route:{contacto:'novo'},action:commerce.manualLead});
+}
 async function openArea(area,{replace=false,restoring=false}={}) {
-  if(!area || openingArea || (!restoring && !requireClean())) return;
+  if(!areas.has(area?.label) || openingArea || (!restoring && !requireClean())) return;
   openingArea=true;
   selectArea(area);
   const {vista,...state}=area.route || {};
@@ -310,12 +287,12 @@ async function openArea(area,{replace=false,restoring=false}={}) {
   dirty=false;
   announce('');
   closeDrawer();
-  main.setAttribute('aria-busy','true');
+  registry.state.set({loading:true});
   heading(area.title);
   skeleton(main);
   try {
     await area.action();
-    main.focus({preventScroll:true});
+    registry.mounted(area,main);
     window.scrollTo(0,0);
   } catch(error) {
     if(!shell.hidden) {
@@ -325,13 +302,14 @@ async function openArea(area,{replace=false,restoring=false}={}) {
       announce(error.message,'error');
     }
   } finally {
-    main.removeAttribute('aria-busy');
+    registry.state.set({loading:false});
     openingArea=false;
     if(pendingHistory){pendingHistory=false;void restoreRoute();}
   }
 }
 function selectArea(area) {
   activeArea=area;
+  registry.state.set({area:area?.control?.dataset.area || area?.label});
   for(const control of mobileNav.querySelectorAll("[data-area]")) {
     if([area?.label,area?.control?.dataset.area].includes(control.dataset.area))control.setAttribute("aria-current","page");
     else control.removeAttribute("aria-current");
@@ -340,12 +318,6 @@ function selectArea(area) {
   if(area?.control) {
     area.control.setAttribute('aria-current','page');
   }
-}
-function skeleton(parent) {
-  const block=element('div',null,parent);block.className='loading-block';
-  block.setAttribute('role','status');block.setAttribute('aria-label','A carregar');
-  for(let i=0;i<3;i++) element('span',null,block).setAttribute('aria-hidden','true');
-  return block;
 }
 function markDirty() {
   dirty=true;
@@ -386,7 +358,6 @@ function productPriceFields(parent,product) {
     return {price,promotional_price,vat_included:price!=null || promotional_price!=null?true:null};
   }};
 }
-const slugify = input => input.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100);
 async function loadWorkspaces(version) {
   const [commercial,affiliate,purchasing]=await Promise.all([
     import('./admin.commerce.mjs'),import('./admin.referrals.mjs'),import('./admin.procurement.mjs')
@@ -396,14 +367,16 @@ async function loadWorkspaces(version) {
     text,number,slugify,validatedSlug,downloadCsv,memberId:()=>member?.user_id,enquiriesPage,
     onSaleRoute:(params,replace)=>routeDetail('Vendas',params,replace),
     onStockRoute:params=>routeDetail('Stock',params),
-    backToArea,
+    backToArea,canProcure:canProcure(),openParts:()=>openArea(areas.get('Peças')),
     openOrder:(id,focusReceiving)=>openArea({...areas.get('Encomendas'),route:{encomenda:id,rececao:focusReceiving?'1':''},action:()=>procurement.openOrder(id,focusReceiving)})});
   referrals=affiliate.createReferralAdmin({db,query,main,heading,field,element,button,panel,submitButton,toolbar,makeTable,row,done,downloadCsv,
     role:()=>member?.role,publicOrigin:publicOrigin || location.origin,
+    openCampaigns:canManage()?()=>openArea(areas.get('Campanhas')):null,
     showLeads:code=>openArea({...areas.get('Contactos comerciais'),action:()=>enquiriesPage(code)})});
   uploadCommercialPdf=affiliate.uploadCommercialPdf;
   procurement=purchasing.createProcurement({db,query,main,heading,element,button,panel,field,submitButton,toolbar,makeTable,row,done,requireClean,
-    orderPreview:(order,state,open,receive)=>{
+    openStock:()=>openArea({...areas.get('Stock'),route:{separador:'receber'},action:()=>commerce.inventory(false,null,'receber')}),
+    orderPreview:async(order,state,open,receive,preview)=>{
       dialogTitle(order.number,'side');
       element('p',order.supplier_snapshot.name,dialogContent);
       element('p',[state,formatDay(order.order_date)].filter(Boolean).join(' · '),dialogContent);
@@ -411,6 +384,7 @@ async function loadWorkspaces(version) {
       element('p',units+' unidades na encomenda',dialogContent);
       button('Abrir documentos e custos',dialogContent,()=>{dialog.close();return open();},true);
       if(receive)button('Abrir receção',dialogContent,()=>{dialog.close();return receive();});
+      if(preview)await preview(dialogContent);
     },
     onOrderFilters:params=>routeDetail('Encomendas',params,true),
     onRoute:(key,params={})=>{
@@ -447,7 +421,7 @@ function setSidebar(open) {
   const label=open?'Recolher menu':'Expandir menu';
   sidebarToggle.setAttribute('aria-label',label);sidebarToggle.title=label;
 }
-setTheme((preference('luzion-admin-theme') || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'))==='dark');
+setTheme(preference('luzion-admin-theme')!=='light');
 setSidebar(preference('luzion-admin-sidebar')!=='collapsed');
 for(const [control,name] of [[sidebarToggle,'panel'],[navToggle,'menu'],[globalSearch,'search'],[quickCreate,'plus'],
   [notifications,'bell'],[document.querySelector('#public-site'),'external'],[document.querySelector('#drawer-close'),'close']]) paintIcon(control,name);
@@ -461,16 +435,23 @@ sidebarToggle.onclick=()=>{
 };
 function dialogTitle(title,kind='') {
   dialogContent.replaceChildren();
-  element('h2',title,dialogContent).id='admin-dialog-title';
+  const bar=kind==='side'?element('header',null,dialogContent):dialogContent;
+  element('h2',title,bar).id='admin-dialog-title';
+  if(kind==='side'){
+    bar.className='drawer-heading';
+    const close=button('×',bar,()=>dialog.close());
+    close.setAttribute('aria-label','Fechar painel');
+  }
   dialog.dataset.kind=kind;
   if(!dialog.open) dialog.showModal();
+  dialog.scrollTop=0;
 }
 globalSearch.onclick=()=>{
   dialogTitle('Pesquisar no painel','palette');
   const input=field(dialogContent,'Pesquisa','','search');input.placeholder='Área, produto, fornecedor, contacto ou encomenda';input.focus();
   const notice=element('p',null,dialogContent);notice.setAttribute('role','status');notice.className='section-note';
   const results=element('div',null,dialogContent);results.className='command-results';
-  let version=0,timer,activeListPage=0;
+  let version=0,timer;
   const pick=(label,type,action)=>{
     const item=button(label,results,()=>{dialog.close();return action();});
     element('small',type,item);
@@ -496,7 +477,7 @@ globalSearch.onclick=()=>{
       .then(result=>result.items.slice(0,6).map(item=>({label:item.name,type:'Contacto',run:()=>openArea({
         ...areas.get('Contactos comerciais'),route:{contacto:item.id},action:()=>enquiriesPage('',item.id)
       })}))));
-    if(canManage()) {
+    if(canProcure()) {
       add('cms_partners','id,name','name','Fornecedor',item=>()=>openArea({
         ...areas.get('Fornecedores'),route:{fornecedor:item.id},action:()=>procurement.openSupplier(item.id)
       }),operation=>operation.eq('kind','supplier'));
@@ -511,17 +492,35 @@ globalSearch.onclick=()=>{
     for(const item of matches.flatMap(result=>result.status==='fulfilled'?result.value:[]))pick(item.label,item.type,item.run);
     notice.textContent=matches.some(result=>result.status==='rejected')?'Alguns resultados estão indisponíveis.':results.childElementCount?'':'Sem resultados.';
   };
-  input.oninput=()=>{clearTimeout(timer);version++;timer=setTimeout(paint,180);};
-  dialog.addEventListener('keydown',function move(event) {
-    if(!results.isConnected) {dialog.removeEventListener('keydown',move);return;}
+  let pending;
+  const search=()=>{timer=null;pending=paint();};
+  input.oninput=()=>{
+    clearTimeout(timer);
+    version++;
+    results.replaceChildren();
+    notice.textContent='A pesquisar…';
+    timer=setTimeout(search,180);
+  };
+  dialogContent.onkeydown=function move(event) {
     const items=[...results.querySelectorAll('button')];
     if(!items.length || !['ArrowUp','ArrowDown'].includes(event.key)) return;
     event.preventDefault();
     const current=items.indexOf(document.activeElement);
     (items[current+(event.key==='ArrowDown'?1:-1)] || input).focus();
+  };
+  dialog.addEventListener('close',()=>{
+    clearTimeout(timer);version++;
+    dialogContent.onkeydown=null;
+  },{once:true});
+  input.addEventListener('keydown',async event=>{
+    if(event.key!=='Enter' || event.isComposing)return;
+    event.preventDefault();
+    if(timer){clearTimeout(timer);search();}
+    const request=version;
+    await pending;
+    if(request===version && results.isConnected && dialog.open)results.querySelector('button')?.click();
   });
-  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click();}});
-  void paint();
+  search();
 };
 document.addEventListener('keydown',event=>{
   if(!shell.hidden && (event.ctrlKey || event.metaKey) && event.key.toLowerCase()==='k') {
@@ -533,16 +532,16 @@ function quickActions() {
   const actions=[];
   if(canManage()) actions.push(['Novo produto','Produtos',newProduct],['Registar venda','Vendas',()=>commerce.sales(undefined,true)]);
   if(canProcure()) actions.push(['Nova encomenda','Encomendas',procurement.newOrder],['Novo fornecedor','Fornecedores',procurement.newSupplier]);
-  if(canViewLeads()) actions.push(['Novo contacto','Contactos comerciais',commerce.manualLead]);
-  if(['admin','super','affiliate_manager'].includes(member?.role))
+  if(canViewLeads()) actions.push(['Novo contacto','Contactos comerciais',commerce.manualLead,{contacto:'novo'}]);
+  if(canManage() || member?.role==='affiliate_manager')
     actions.push(['Criar link de parceiro','Parceiros',referrals.createLink]);
   return actions;
 }
 quickCreate.onclick=()=>{
   dialogTitle('Criar registo','palette');
   const results=element('div',null,dialogContent);results.className='command-results';
-  for(const [label,area,action] of quickActions()) button(label,results,()=>{
-    dialog.close();return openArea({...areas.get(area),action});
+  for(const [label,area,action,route] of quickActions()) button(label,results,()=>{
+    dialog.close();return openArea({...areas.get(area),action,route});
   });
 };
 document.querySelector('#account-settings').onclick=()=>{
@@ -556,7 +555,6 @@ document.querySelector('#account-settings').onclick=()=>{
   });
 };
 document.addEventListener('click',event=>{if(!account.contains(event.target))account.open=false;});
-const todayInLisbon=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Lisbon',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 async function reminderCounts() {
   const [leads,stock,replies]=await Promise.all([
     db.from('cms_enquiries').select('id',{head:true,count:'exact'}).lte('follow_up',todayInLisbon()).not('status','in','(won,lost)'),
@@ -568,9 +566,19 @@ async function reminderCounts() {
     unreadTeamCount:replies.error?null:replies.data?.teamTotal,unreadItems:replies.error?[]:replies.data?.items || []};
 }
 let cachedNotificationCounts={};
+const notificationPreferences=()=>readPreference('alerts:'+member?.user_id) || {};
 function setNotificationBadge(next) {
   cachedNotificationCounts={...cachedNotificationCounts,...next};
-  const {leads,stock,unreadCount}=cachedNotificationCounts;
+  const preferences=notificationPreferences();
+  const leads=preferences.leads===false?0:cachedNotificationCounts.leads;
+  const stock=preferences.stock===false?0:cachedNotificationCounts.stock;
+  const unreadCount=preferences.team===false||preferences.marta===false
+    ?(preferences.team===false?0:cachedNotificationCounts.unreadTeamCount||0)+(preferences.marta===false?0:cachedNotificationCounts.unreadMartaCount||0)
+    :cachedNotificationCounts.unreadCount;
+  for(const [kind,value] of [['team',cachedNotificationCounts.unreadTeamCount],['marta',cachedNotificationCounts.unreadMartaCount]]){
+    const target=main.querySelector('[data-unread="'+kind+'"] strong');
+    if(target&&value!=null)target.textContent=value;
+  }
   const count=(leads || 0)+(stock || 0)+(unreadCount || 0);
   notificationCount.hidden=!count;
   notificationCount.textContent=count>99?'99+':count;
@@ -620,7 +628,7 @@ setInterval(async()=>{
   unreadPollBusy=true;
   try {
     const {data,error}=await db.rpc('cms_customer_reply_notifications');
-    if(!error && !shell.hidden)setNotificationBadge({unreadCount:data?.total});
+    if(!error && !shell.hidden)setNotificationBadge({unreadCount:data?.total,unreadTeamCount:data?.teamTotal,unreadMartaCount:data?.martaTotal});
   } catch {} finally {unreadPollBusy=false;}
 },7000);
 
@@ -723,7 +731,8 @@ function makeTable(headers,body,preferenceKey=null) {
   for (const label of headers) element('th',label,header).scope='col';
   const rows=element('tbody',null,table);
   if(preferenceKey) {
-    const hidden=new Set(readPreference('table-'+preferenceKey) || []);
+    const defaults={leads:[1,2,5,7,8,9],inventory:[2,3,4]};
+    const hidden=new Set(readPreference('table-'+preferenceKey) ?? defaults[preferenceKey] ?? []);
     const options=element('details',null,null);options.className='table-columns';
     scroll.before(options);
     element('summary','Colunas visíveis',options);
@@ -851,12 +860,14 @@ function renderCampaignDocuments() {
 }
 
 async function dashboard(version = sessionVersion, detailed = false) {
-  if(canViewReports()) {
+  if(canViewReports() || canViewLeads()) {
     const {renderBusinessDashboard}=await import('./admin.dashboard.mjs');
     if(version!==sessionVersion)return;
-    return renderBusinessDashboard({
+    const render=!detailed && canViewLeads()?renderDay:renderBusinessDashboard;
+    return render({
       db,query,main,heading,field,element,panel,submitButton,button,makeTable,row,skeleton,canManage,canProcure,stage,
-      renderCampaignDocuments,
+      renderCampaignDocuments,memberId:()=>member?.user_id,
+      openStock:id=>openArea({...areas.get('Stock'),route:{produto:id},action:()=>commerce.inventory(false,id)}),
       compact:!detailed,openReports:()=>openArea(areas.get('Desempenho')),
       go:key=>openArea(areas.get(key)),
       openLead:openContact,
@@ -869,9 +880,9 @@ async function dashboard(version = sessionVersion, detailed = false) {
       openLowStock:()=>openArea({...areas.get('Stock'),action:()=>commerce.inventory(true)}),
       newProduct:()=>openArea({...areas.get('Produtos'),action:newProduct}),
       newOrder:canProcure()?()=>openArea({...areas.get('Encomendas'),route:{compras:'new'},action:procurement.newOrder}):null,
-      newLead:()=>openArea({...areas.get('Clientes e vendas'),action:commerce.manualLead}),
+      newLead:newContact,
       newPartnerLink:()=>openArea({...areas.get('Parceiros'),action:referrals.createLink}),
-      canCreatePartnerLink:()=>['admin','super','affiliate_manager'].includes(member?.role)
+      canCreatePartnerLink:()=>canManage() || member?.role==='affiliate_manager'
     });
   }
   heading('Visão geral');
@@ -1138,25 +1149,37 @@ async function productsPage() {
   const [categories,definitions]=await Promise.all([list('cms_categories','name'),list('cms_specifications','label')]);
   const categoryNames=Object.fromEntries(categories.map(c=>[c.id,c.name]));
   const edit=(product,duplicate=false)=>productEditor(product,categories,definitions,duplicate);
-  const actions=toolbar();
   let view=preference('luzion-products-view') || 'cards';
-  viewSwitcher(actions,'Vista do catálogo',{cards:'Grelha',table:'Lista'},view,key=>{
-    view=key;preference('luzion-products-view',view);void paint().catch(error=>announce(error.message,'error'));
-  });
   const controls=element('div',null,main);controls.className='list-controls';
   const search=field(controls,'Pesquisar',productFilters.search,'search');search.placeholder='Nome, modelo ou referência';
   const category=field(controls,'Categoria',productFilters.category,'text',{'':'Todas',...categoryNames});
-  const publication=field(controls,'Publicação',productFilters.status,'text',{'':'Todas',...status});
-  const stock=field(controls,'Stock',productFilters.stock,'text',{'':'Todos',available:'Disponível',empty:'Esgotado',unknown:'Por confirmar'});
-  const sorting=field(controls,'Ordenar por',productFilters.sort,'text',{name:'Nome',price:'Preço mais baixo',updated_at:'Alteração mais recente'});
-  button('Limpar filtros',actions,()=>{search.value='';category.value='';publication.value='';stock.value='';sorting.value='name';return update();});
-  if(canManage()) button('Adicionar produto',actions,()=>edit(null),true);
+  const actions=toolbar(controls);
+  const toggle=button('Filtros',actions,()=>toggleFilters(extra.hidden));
+  const extra=element('div',null,controls);extra.className='list-controls';extra.id='catalog-filters';
+  toggle.setAttribute('aria-controls',extra.id);
+  function toggleFilters(open){
+    extra.hidden=!open;
+    toggle.setAttribute('aria-expanded',String(open));
+  }
+  const publication=field(extra,'Publicação',productFilters.status,'text',{'':'Todas',...status});
+  const stock=field(extra,'Stock',productFilters.stock,'text',{'':'Todos',available:'Disponível',empty:'Esgotado',unknown:'Por confirmar'});
+  const sorting=field(extra,'Ordenar por',productFilters.sort,'text',{name:'Nome',price:'Preço mais baixo',updated_at:'Alteração mais recente'});
+  toggleFilters(Boolean(publication.value||stock.value||sorting.value!=='name'));
+  button('Limpar filtros',extra,()=>{search.value='';category.value='';publication.value='';stock.value='';sorting.value='name';return update();});
+  viewSwitcher(actions,'Vista do catálogo',{cards:'Grelha',table:'Lista'},view,key=>{
+    view=key;preference('luzion-products-view',view);void paint().catch(error=>announce(error.message,'error'));
+  });
+  if(canManage()) button('+ Adicionar produto',main.querySelector('.page-header'),()=>edit(null),true);
   const notice=element('p',null,main);notice.setAttribute('role','status');
   const body=element('div',null,main);
   const selected=new Set();
   let version=0,timer;
   if(canManage()) {
-    const bulk=toolbar();
+    const batch=element('details');
+    batch.className='product-batch';
+    notice.before(batch);
+    element('summary','Ações em lote',batch);
+    const bulk=toolbar(batch);
     const operation=field(bulk,'Ação para selecionados','','text',{'':'Escolher ação',published:'Publicar',draft:'Retirar do site',archived:'Arquivar',
       featured:'Marcar em destaque',unfeatured:'Retirar destaque',category:'Mudar categoria'});
     const targetCategory=field(bulk,'Categoria de destino','','text',{'':'Selecionar categoria',...categoryNames});
@@ -1182,21 +1205,17 @@ async function productsPage() {
   function itemActions(product,parent) {
     parent.classList.add('table-actions');
     if(canManage()) {
-      button('Editar',parent,()=>edit(product),true);
-      button('Vista rápida',parent,()=>{
-        dialogTitle(product.name,'side');
-        element('p',categoryNames[product.category_id] || 'Produto',dialogContent);
-        element('p',status[product.status] || product.status,dialogContent);
-        const price=productGrossPrice(product);
-        element('p',price==null?'Preço sob consulta':new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR'}).format(price)+' com IVA',dialogContent);
-        button('Editar ficha',dialogContent,()=>{dialog.close();return edit(product);},true);
-      });
+      button('Editar',parent,()=>{
+        dialogTitle('Editar produto','side');
+        quickProduct({product,parent:dialogContent,status,priceModes,db,
+          button,submitButton,edit,change,dialog});
+      },true);
       button('Pré-visualizar',parent,()=>showProductPreview(product));
       const menu=element('details',null,parent);menu.className='card-menu';
       element('summary','Mais ações',menu);
       const actions=toolbar(menu);
       button('Duplicar',actions,()=>edit(product,true));
-      button('Gerir stock',actions,()=>selectArea('Stock'));
+      button('Gerir stock',actions,()=>openArea({...areas.get('Stock'),route:{produto:product.id},action:()=>commerce.inventory(false,product.id)}));
       button(product.featured?'Retirar destaque':'Destacar',actions,()=>change(product,{featured:!product.featured},'Destaque atualizado.'));
       if(['draft','archived'].includes(product.status)) button('Eliminar produto',actions,async()=>{
         if(!confirm(`Eliminar definitivamente «${product.name}»? Só é possível eliminar produtos sem stock nem histórico comercial ou de publicação.`)) return;
@@ -1219,67 +1238,16 @@ async function productsPage() {
   }
   function card(product,grid) {
     const block=element('article',null,grid);block.className='stock-card';
-    const cover=studioCover(product,product.data.images?.[0]);
-    const initial=cover || product.data.images?.[0];
-    const thumb=initial?.thumbnailPath || initial?.storagePath;
-    const photo=initial?.src?.startsWith('/assets/')?initial.src:
-      thumb && product.status==='published'?'/media/'+thumb:null;
-    const model=catalogueCard({name:product.name,slug:product.slug,images:cover?[cover]:product.data.images,
-      shortDescription:product.data.shortDescription,price:{mode:product.price_mode,amount:productGrossPrice(product)}},
-      {imagePath:photo,categoryName:categoryNames[product.category_id]});
-    const picture=element('img',null,block);picture.className='stock-card-image';picture.alt=model.alt;picture.loading='lazy';picture.src=model.image;
-    picture.addEventListener('error',()=>{picture.src='/assets/site/product-fallback.svg';},{once:true});
-    if(thumb && !photo && canEditContent()) void db.storage.from('luzion-derivatives').createSignedUrl(thumb,300).then(result=>{
-      if(result.data && picture.isConnected) picture.src=result.data.signedUrl;
-    });
+    const picture=element('img',null,block);picture.className='stock-card-image';picture.loading='lazy';
+    productPhoto(picture,db,product,{decorative:false,canSign:canEditContent()});
     const content=element('div',null,block);content.className='stock-card-body';
-    element('small',model.category || 'Categoria indisponível',content);
-    element('h2',model.name,content);
-    if(!canManage()) element('span',status[product.status],content).className='status-tag status-'+product.status;
+    element('small',categoryNames[product.category_id] || 'Categoria indisponível',content);
+    element('h2',product.name,content);
+    element('span',status[product.status],content).className='status-tag status-'+product.status;
     if(product.featured) element('span','Em destaque',content).className='status-tag';
-    element('strong',priceLabel(product),content).className='catalog-price';
-    if(canManage()) {
-      const edits=element('div',null,content);edits.className='catalog-quick-edits';
-      const state=field(edits,'Estado',product.status,'text',status);
-      state.onchange=async()=>{
-        const next=state.value;
-        if(next==='published' && !String(product.data?.shortDescription || '').trim()) {
-          state.value=product.status;
-          announce('Adicione uma descrição breve em Editar antes de publicar este produto.','error');
-          return;
-        }
-        if(next==='archived' && !confirm('Arquivar este produto?')) {state.value=product.status;return;}
-        try {state.disabled=true;await change(product,{status:next},'Estado do produto atualizado.');}
-        catch(error) {state.value=product.status;announce(error.message,'error');}
-        finally {state.disabled=false;}
-      };
-      const priceForm=element('form',null,edits);priceForm.className='catalog-price-form';
-      const mode=field(priceForm,'Mostrar preço como',product.price_mode,'text',priceModes);
-      const current=product.price==null?'':product.vat_included===false?product.price:withoutVat(product.price);
-      const amount=field(priceForm,'Preço sem IVA (€)',current,'number');amount.min='0';amount.step='.01';
-      const currentPromotion=product.promotional_price==null?'':product.vat_included===false?product.promotional_price:withoutVat(product.promotional_price);
-      const promotion=field(priceForm,'Promoção sem IVA (€)',currentPromotion,'number');promotion.min='0';promotion.step='.01';
-      const pricePreview=element('output',null,priceForm);pricePreview.className='vat-preview';pricePreview.setAttribute('role','status');
-      const updatePricePreview=()=>{
-        promotion.parentElement.hidden=mode.value!=='promotion';
-        const net=number(mode.value==='promotion'?promotion:amount);
-        pricePreview.textContent=!['fixed','from','promotion'].includes(mode.value)?'Preço sob consulta.':
-          net==null || !Number.isFinite(net)?'IVA ('+VAT_RATE+'%): — · Com IVA: —':
-          'IVA ('+VAT_RATE+'%): '+euro.format(vatAmount(net))+' · Com IVA: '+euro.format(withVat(net));
-      };
-      for(const control of [mode,amount,promotion])control.addEventListener('input',updatePricePreview);
-      mode.addEventListener('change',updatePricePreview);updatePricePreview();
-      submitButton(priceForm,'Guardar preço',async()=>{
-        const value=number(amount);
-        if(['fixed','from','promotion'].includes(mode.value) && value==null) throw new Error('Introduza um preço para este modo.');
-        const sale=number(promotion);
-        if(mode.value==='promotion' && sale==null) throw new Error('Introduza o preço promocional.');
-        const priceUnchanged=value===(current===''?null:Number(current)) && sale===(currentPromotion===''?null:Number(currentPromotion));
-        await change(product,{price_mode:mode.value,price:priceUnchanged?product.price:value==null?null:withVat(value),
-          promotional_price:priceUnchanged?product.promotional_price:sale==null?null:withVat(sale),
-          vat_included:priceUnchanged?product.vat_included ?? null:value==null && sale==null?null:true},'Preço atualizado.');
-      });
-    }
+    const net=productNetPrice(product);
+    element('strong',priceLabel(product)+(net==null?'':' com IVA'),content).className='catalog-price';
+    if(net!=null)element('small',euro.format(net)+' sem IVA',content);
     const facts=element('dl',null,content);facts.className='analytics-breakdown catalog-secondary';
     for(const [label,value] of [['Referência',product.sku || 'Por definir'],['Stock',product.stock_quantity ?? 'Por confirmar']]) {
       element('dt',label,facts);element('dd',value,facts);
@@ -1301,7 +1269,7 @@ async function productsPage() {
       const relations=canManage() && view==='table' && items.length?
         await db.from('cms_supplier_models').select('product_id,cms_partners(name)').in('product_id',ids).eq('active',true):{data:[]};
       if(request!==version || !body.isConnected) return;
-      const suppliersByProduct=Map.groupBy(relations.data || [],item=>item.product_id);
+      const suppliersByProduct=groupRows(relations.data || [],item=>item.product_id);
       const supplierName=id=>[...new Set((suppliersByProduct.get(id) || []).map(item=>item.cms_partners?.name).filter(Boolean))].join(', ');
       notice.textContent=total===1?'1 produto encontrado':total+' produtos encontrados';
       body.replaceChildren();
@@ -2161,12 +2129,14 @@ const martaQualification = {
 
 async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,route={}) {
   heading('Contactos comerciais');
+  const indicators=element('div',null,main);
   const commands=toolbar();
-  button('+ Novo contacto',commands,commerce.manualLead,true);
+  commands.classList.add('contact-commands');
+  button('+ Novo contacto',main.querySelector('.page-header'),newContact,true);
   const options=element('details',null,commands);
   element('summary','Mais opções',options);
   const secondaryActions=toolbar(options);
-  const controls=element('div',null,main);controls.className='list-controls';
+  const controls=element('div',null,main);controls.className='list-controls contact-controls';
   const search=field(controls,'Pesquisar contactos','','search');
   search.placeholder='Nome, email, telefone, zona ou qualificação';
   const filter=field(controls,'Estado','','text',{'':'Todos',...stage});
@@ -2175,6 +2145,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   if(['table','board'].includes(savedView))display.value=savedView;
   const due=field(controls,'Seguimento até hoje',initialDue,'checkbox');
   const advanced=element('details',null,main);advanced.open=Boolean(initialCode);element('summary','Filtros',advanced);
+  commands.append(advanced);
   for(const input of [filter,due])advanced.append(input.closest('label'));
   display.closest('label').hidden=true;
   const switcher=viewSwitcher(controls,'Vista dos contactos',{table:'Lista',board:'Kanban'},display.value,key=>{
@@ -2204,7 +2175,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   const choices=[['Todos','',''],['Por contactar','new',''],['Em negociação','negotiation','']];
   if(people.some(person=>person.user_id===signedInUser?.id))choices.push(['Meus','',signedInUser.id]);
   const pills=choices.map(([label,status,owner])=>({
-    status,owner,control:button(label,quickFilters,()=>{route.naoLidas='';filter.value=status;employee.value=owner;return paint();})
+    status,owner,control:button(label,quickFilters,()=>{resetFilters();filter.value=status;employee.value=owner;return paint();})
   }));
   const listControls={q:search,estado:filter,modo:display,seguimento:due,referencia:refCode,zona:zone,
     pagamento:payment,parceiro:affiliate,produto:product,categoria:category,campanha:campaign,
@@ -2230,13 +2201,29 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   });
   let version=0,timer;
   if(initialLead) return edit(initialLead);
+  const resetFilters=()=>{
+    for(const input of Object.values(listControls)){
+      if(input===display)continue;
+      if(input.type==='checkbox')input.checked=false;
+      else input.value='';
+    }
+    route.naoLidas='';
+    advanced.open=false;
+  };
+  const refreshIndicators=()=>contactIndicators({parent:indicators,db,button,
+    filter:value=>{resetFilters();filter.value=value;return paint();},
+    unread:value=>{resetFilters();route.naoLidas=value;return paint();},
+    today:()=>{resetFilters();due.checked=true;advanced.open=true;return paint();}
+  });
+  void refreshIndicators();
+  button('Limpar filtros',advanced,()=>{resetFilters();return paint();});
   async function paint(page=0) {
     activeListPage=page;
     const request=++version;
     if(!content.isConnected)return;
     saveListRoute(page);
     for(const {kind,control} of unreadFilters)control.setAttribute('aria-pressed',String(route.naoLidas===kind));
-    for(const {status,owner,control} of pills)control.setAttribute('aria-pressed',String(filter.value===status && employee.value===owner));
+    for(const {status,owner,control} of pills)control.setAttribute('aria-pressed',String(!route.naoLidas && !due.checked && filter.value===status && employee.value===owner));
     result.textContent='A carregar contactos…';content.replaceChildren();
     try {
       const {items,total}=await query(db.rpc('cms_search_referral_leads',params(page)));
@@ -2256,6 +2243,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
             const card=element('article',null,lane);
             card.dataset.leadId=item.id;
             button(item.name,card,()=>edit(item.id));
+            contactLinks(card,item);
             if(item.has_unread_marta_reply)element('span','Respondeu à Marta',card).className='status-tag status-unread status-reply-marta';
             if(item.has_unread_team_reply)element('span','Resposta à equipa',card).className='status-tag status-unread status-reply-team';
             if(item.code)element('p',item.affiliate+' · '+item.code,card);
@@ -2270,6 +2258,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
               try {
                 await query(db.rpc('cms_move_lead_stage',{p_id:item.id,p_previous:item.status,p_stage:move.value}));
                 announce('Estado do contacto atualizado.');
+                void refreshIndicators();
                 await paint(page);
               } catch(error) {
                 move.value=item.status;
@@ -2288,7 +2277,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
           const tr=row(table,[item.name,item.email,item.phone,null,null,item.code?item.affiliate+' · '+item.code:'—',formatDay(item.follow_up),
             item.location_zone,shortQualification || (item.qualification_summary?'Ver ficha':null),item.assigned_agent_name]);
           tr.dataset.leadId=item.id;
-          element('span',stage[item.status],tr.cells[3]).className='status-tag '+(item.status==='won'?'status-published':'');
+          decorateContact(tr,item,stage);
           if(item.has_unread_marta_reply)element('span','Respondeu à Marta',tr.cells[4]).className='status-tag status-unread status-reply-marta';
           if(item.has_unread_team_reply)element('span','Resposta à equipa',tr.cells[4]).className='status-tag status-unread status-reply-team';
           const phone=String(item.phone || '').replace(/[\s().-]/g,'');
@@ -2297,15 +2286,18 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
             element('a',item.phone,tr.cells[2]).href='tel:'+phone;
           }
           const actions=element('td',null,tr);
+          contactLinks(actions,item);
           button('Abrir contacto',actions,()=>edit(item.id));
-          button('Vista rápida',actions,()=>{
-            dialogTitle(item.name,'side');
-            element('p',stage[item.status] || 'Contacto',dialogContent);
-            if(item.qualification_summary)element('p',item.qualification_summary,dialogContent);
-            if(item.follow_up)element('p','Seguimento · '+formatDay(item.follow_up),dialogContent);
-            if(/^\+?\d{7,15}$/.test(phone))element('a','Ligar',dialogContent).href='tel:'+phone;
-            button('Abrir ficha e conversa',dialogContent,()=>{dialog.close();return edit(item.id);},true);
+          const preview=button(null,actions,()=>{
+            dialogTitle(item.name||'Contacto','side');
+            return contactPreview({db,item,button,parent:dialogContent,stage,submitButton,onChange:refreshIndicators,
+              open:()=>{dialog.close();return edit(item.id);}});
           });
+          preview.className='lead-preview';
+          preview.title='Vista rápida';
+          preview.setAttribute('aria-label','Vista rápida de '+(item.name||item.phone||'contacto'));
+          preview.append(icon('eye'));
+          element('span','Vista rápida',preview);
         }
       }
       const pages=toolbar(content);
@@ -2364,6 +2356,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
     if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
       const qualification=panel('Qualificação da Marta');
+      if(item.qualification_summary)element('p',item.qualification_summary,qualification);
       const fields=element('dl',null,qualification);fields.className='details-list';
       const benefit=martaQualification.benefit[item.campaign_choice];
       const conversation=whatsapp.data?.channel==='web'
@@ -2452,6 +2445,8 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
       else await query(db.rpc('cms_update_assigned_enquiry',{enquiry_id:item.id,new_status:updates.status,new_notes:updates.notes,new_follow_up:updates.follow_up}));
       done();await edit(id);
     });
+    agendaEditor({parent:commercial,db,lead:item,button,submitButton});
+    if(whatsapp.data)mountLearningCapture({parent:commercial,id,db,element,button,field,announce});
     if(canManage()) {
       const review=panel('Rever atribuição de referência');
       const code=field(review,'Código de referência',attribution.data?.code || '');code.maxLength=40;
@@ -2539,15 +2534,20 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(document.hidden || listPollBusy)return;
     listPollBusy=true;
     try {
-      const {items}=await query(db.rpc('cms_search_referral_leads',params(activeListPage)));
+      const polledVersion=version;
+      const {items,total}=await query(db.rpc('cms_search_referral_leads',params(activeListPage)));
+      if(polledVersion!==version||!content.isConnected)return;
       const visible=new Map(items.map(item=>[item.id,item]));
-      if(route.naoLidas && [...content.querySelectorAll('[data-lead-id]')].some(node=>!visible.has(node.dataset.leadId))) {
+      const rows=[...content.querySelectorAll('[data-lead-id]')];
+      if(!content.contains(document.activeElement) && (rows.length!==items.length || rows.some(node=>!visible.has(node.dataset.leadId)))) {
+        void refreshIndicators();
         await paint(activeListPage);
         return;
       }
       for(const node of content.querySelectorAll('[data-lead-id]')) {
         const item=visible.get(node.dataset.leadId);
         if(!item)continue;
+        node.classList.toggle('needs-attention',!!item.has_unread_team_reply);
         if(node.tagName==='TR') {
           node.cells[4].replaceChildren();
           if(item.has_unread_marta_reply)element('span','Respondeu à Marta',node.cells[4]).className='status-tag status-unread status-reply-marta';
@@ -2929,21 +2929,12 @@ function renderContactChat(overview,id,conversation) {
         }
       }
       reply.value='';request=null;
+      section.closest('.lead-detail')?.dispatchEvent(new Event('luzion:operator-replied'));
       await refresh(true);
     } finally {sending=false;picker.disabled=false;reply.readOnly=false;}
   },true);
 }
 
-async function salesRequest(path,method='GET',body,extraHeaders={}) {
-  const {session}=await query(db.auth.getSession());
-  if(!session)throw new Error('Inicia sessão para continuar.');
-  const headers={Authorization:'Bearer '+session.access_token,...extraHeaders};
-  if(body)headers['Content-Type']='application/json';
-  const response=await fetch(path,{method,headers,...(body && {body:JSON.stringify(body)})});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.message || 'Não foi possível concluir o pedido.');
-  return result;
-}
 
 async function salesTeamPage(selectedId=null) {
   heading('Equipa comercial');
@@ -3035,29 +3026,30 @@ async function settingsPage() {
   const menus=group(form,'Menu principal');
   const menu=(setting.data.mainRoutes || []).map(([path,label])=>[field(menus,'Endereço',path),field(menus,'Etiqueta',label)]);
   button('Adicionar ligação',menus,()=>{menu.push([field(menus,'Endereço','/'),field(menus,'Etiqueta')]);dirty=true;});
-  const searchStatus=element('p',null,searchBar);searchStatus.setAttribute('role','status');
-  settingsSearch.addEventListener('input',()=>{
-    const normalize=value=>value.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('pt-PT');
-    const term=normalize(settingsSearch.value.trim());
-    let visible=0;
-    for(const input of [...Object.values(inputs),...Object.values(tags),...menu.flat()]) {
-      const label=input.closest('label');
-      if(!label)continue;
-      label.hidden=!!term&&!normalize(label.textContent).includes(term);
-      if(!label.hidden)visible++;
-    }
-    for(const section of [identity,contact,hours,providers]) {
-      section.hidden=!!term&&![...section.querySelectorAll('label')].some(label=>!label.hidden);
-    }
-    searchStatus.textContent=term&&!visible?'Nenhuma definição encontrada.':'';
-  });
+  const preferences=element('section');preferences.className='panel';
+  element('p','Contadores no sino e no menu deste dispositivo. A lista de notificações mantém todos os avisos.',preferences);
+  for(const [key,label] of [['leads','Seguimentos'],['stock','Stock baixo'],['team','Respostas à equipa'],['marta','Respostas à Marta']]){
+    const input=field(preferences,label,notificationPreferences()[key]!==false,'checkbox');
+    input.onchange=()=>{
+      writePreference('alerts:'+member.user_id,{...notificationPreferences(),[key]:input.checked});
+      setNotificationBadge({});
+    };
+  }
   submitButton(form,'Guardar definições',async()=>{
     const data={...setting.data,...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,text(input)])),
       integrations:vendorConfig(Object.fromEntries(Object.entries(tags).map(([key,input])=>[key,text(input)]))),
       mainRoutes:menu.map(([path,label])=>[text(path),text(label)]).filter(([path,label])=>/^\/(?!\/)[a-z0-9/\-]*$/.test(path)&&label)};
     await query(db.from('cms_settings').update({data}).eq('id','business').select('id').single());
+    setting.data=data;
+    form.querySelector('.save-state').textContent='Guardado';
     done();
   });
+  settingsNavigation({main,form,search:settingsSearch,button,areas,openArea,identity,contact,hours,providers,menus,notifications:preferences});
+}
+function learningPage(){
+  if(!canManageSales())return;
+  heading('Aprendizagem da Marta');
+  mountLearningReview({parent:main,db,element,button,field,announce});
 }
 async function auditPage() {
   heading('Histórico de alterações');
@@ -3103,16 +3095,16 @@ async function initialize() {
     button('Entrar com outra conta',authContent,()=>query(db.auth.signOut()));
     return;
   }
-  if(!await loadWorkspaces(version))return;
   member=staff;signedInUser=user;
+  if(!await loadWorkspaces(version))return;
   preference('luzion-traffic-admin-v1','true');
   const sections=[
     ['Início',dashboard,'dashboard'],
     ...(canManage() || ['editor','commercial'].includes(member.role)?[['Produtos',productsPage,'box']]:[]),
-    ...(canProcure()?[['Encomendas',procurement.orders,'receipt']]:[]),
     ...(canManage()?[['Stock',commerce.inventory,'layers']]:[]),
     ...(canViewLeads()?[['Clientes e vendas',enquiriesPage,'users']]:[]),
-    ...(['super','admin','affiliate_manager','finance_manager'].includes(member.role)?[['Parceiros',referrals.dashboard,'link']]:[]),
+    ...(canProcure()?[['Encomendas',procurement.orders,'receipt']]:[]),
+    ...(canViewPartners()?[['Parceiros',referrals.dashboard,'link']]:[]),
     ...(canViewReports()?[['Relatórios',()=>dashboard(sessionVersion,true),'chart']]:[]),
     ...(canManage() || canEditContent()?[['Definições',canManage()?settingsPage:pagesPage,'sliders']]:[])
   ];
@@ -3129,7 +3121,8 @@ async function initialize() {
     ['Tráfego do site','Relatórios',trafficPage],['Analytics comercial','Relatórios',analyticsPage],
     ['Páginas','Definições',pagesPage],['Multimédia','Definições',mediaPage],
     ['Integrações','Definições',integrationsPage],['Configurações de fornecedores','Definições',procurement.options],
-    ['Equipa comercial','Definições',salesTeamPage],['Utilizadores','Definições',usersPage],['Histórico de alterações','Definições',auditPage]
+    ['Equipa comercial','Definições',salesTeamPage],['Utilizadores','Definições',usersPage],['Histórico de alterações','Definições',auditPage],
+    ['Aprendizagem da Marta','Definições',learningPage]
   ];
   notifications.hidden=!canViewLeads();
   quickCreate.hidden=!quickActions().length;
@@ -3145,31 +3138,39 @@ async function initialize() {
     'Clientes e vendas':['Clientes e vendas','Vendas','Financiamento'],
     Parceiros:['Parceiros','Campanhas'],
     Relatórios:['Relatórios','Indicadores','Tráfego do site','Analytics comercial'],
-    Definições:['Definições','Páginas','Multimédia','Integrações','Configurações de fornecedores','Equipa comercial','Utilizadores','Histórico de alterações']
+    Definições:['Definições','Páginas','Multimédia','Integrações','Configurações de fornecedores','Equipa comercial','Utilizadores','Aprendizagem da Marta','Histórico de alterações']
   };
   const visible=label=>{
-    if(['Categorias','Especificações','Stock','Peças','Vendas','Financiamento','Campanhas','Configurações de fornecedores'].includes(label))return canManage();
+    if(['Categorias','Especificações','Stock','Vendas','Financiamento','Campanhas','Configurações de fornecedores','Peças'].includes(label))return canManage();
     if(['Tráfego do site','Analytics comercial'].includes(label))return canManage();
     if(['Páginas','Multimédia'].includes(label))return canEditContent();
-    if(label==='Equipa comercial')return canManageSales();
+    if(label==='Equipa comercial'||label==='Aprendizagem da Marta')return canManageSales();
     if(label==='Utilizadores')return ['super','admin'].includes(member.role);
     if(label==='Histórico de alterações')return member.role==='super';
     if(label==='Integrações')return canViewReports();
     return true;
   };
   const showTabs=(section,current)=>{
+    if(section==='Stock' && main.querySelector('.workspace-tabs'))return;
+    if(section==='Parceiros' && current!=='Campanhas')return;
+    if(section==='Definições' && main.querySelector('.settings-layout'))return;
     const choices=(tabs[section] || []).filter(label=>label===section || visible(label));
     if(choices.length<2)return;
     const header=main.querySelector('.page-header');
     if(!header)return;
     const bar=element('nav');bar.className='workspace-tabs';bar.setAttribute('aria-label','Áreas de '+section);
     for(const label of choices) {
-      const tab=button(label,bar,()=>openArea(areas.get(label)));
-      if(label===current)tab.setAttribute('aria-current','page');
+      const tab=button(({'Clientes e vendas':'Contactos','Relatórios':'Visão geral','Stock':'Por produto'})[label]||label,bar,()=>openArea(areas.get(label)));
+      if(label===current || (label==='Clientes e vendas' && current==='Contactos comerciais') ||
+        (label==='Relatórios' && current==='Desempenho'))tab.setAttribute('aria-current','page');
     }
     header.after(bar);
   };
-  const within=(section,label,action)=>async()=>{await action();if(main.isConnected)showTabs(section,label);};
+  function registerArea(label,action,section=label,control){
+    const area=registry.register({label,title:label,action,control});
+    registry.extend(label,{onEnter:()=>showTabs(section,label)});
+    return area;
+  }
   const groups=[
     ['Visão geral',['Início']],
     ['Vendas e contactos',['Clientes e vendas','Encomendas']],
@@ -3184,8 +3185,7 @@ async function initialize() {
     for(const label of labels)containers.set(label,group);
   }
   for(const [label,action,glyph] of sections) {
-    const area={label,title:label,action:within(label,label,action),decorate:()=>showTabs(label,label)};
-    areas.set(label,area);
+    const area=registerArea(label,action);
     area.control=button(null,containers.get(label),()=>openArea(area));
     area.control.title=label;
     area.control.append(icon(glyph));
@@ -3195,7 +3195,7 @@ async function initialize() {
   }
   for(const [label,section,action] of secondary) {
     const parent=areas.get(section);
-    if(parent && visible(label))areas.set(label,{label,title:label,control:parent.control,action:within(section,label,action),decorate:()=>showTabs(section,label)});
+    if(parent && visible(label))registerArea(label,action,section,parent.control);
   }
   for(const [key,label,glyph] of [['Início','Início','dashboard'],['Clientes e vendas','Contactos','users'],
     ['Vendas','Vendas','receipt'],['Stock','Stock','layers']]) {

@@ -3,8 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.mjs",
-    "test": "node --test tests/site.test.mjs tests/support-chat.test.mjs tests/cms.test.mjs tests/referrals.test.mjs tests/procurement.test.mjs supabase/functions/luzion-whatsapp/logic.test.mjs",
+    "dev": "node --env-file-if-exists=.env scripts/dev-crm.mjs",
+    "build:crm": "vite build",
+    "build": "npm run build:crm && node scripts/build.mjs",
+    "prestart": "npm run build:crm",
+    "pretest:admin-browser": "npm run build:crm",
+    "test": "node --test tests/site.test.mjs tests/support-chat.test.mjs tests/cms.test.mjs tests/referrals.test.mjs tests/procurement.test.mjs tests/analytics-panels.test.mjs tests/crm-day.test.mjs tests/marta-learning.test.mjs tests/crm-conversation-media.test.mjs supabase/functions/luzion-whatsapp/logic.test.mjs",
     "check": "node --check assets/site/site.js && node --check assets/site/support-chat.mjs && node --check assets/site/traffic.js && node --check assets/site/vendors.mjs && node --check assets/site/vendor-config.mjs && node --check assets/site/product-card.mjs && node --check assets/site/calculator.js && node --check assets/site/logic.mjs && node --check scripts/build.mjs && node --check scripts/render-support-chat.mjs && node --check data/catalogue.mjs && node --check data/site.mjs",
     "start": "node --env-file-if-exists=.env cms/server.mjs",
     "test:admin-browser": "node --test tests/admin-browser.test.mjs",
@@ -19,7 +23,8 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.1",
-    "@xmldom/xmldom": "0.9.12"
+    "@xmldom/xmldom": "0.9.12",
+    "vite": "8.4.4"
   },
   "engines": {
     "node": "24.x"

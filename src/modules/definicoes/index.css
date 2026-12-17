@@ -1,0 +1,30 @@
+.settings-layout {display:grid;grid-template-columns:clamp(14.5rem,20vw,18rem) minmax(0,1fr);align-items:start;gap:1.25rem}
+.settings-layout > * {min-width:0}
+.settings-layout nav {padding:.6rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--white)}
+.settings-layout nav section + section {margin-top:.7rem;border-top:1px solid var(--line);padding-top:.7rem}
+.settings-layout nav h3 {font-size:.87rem;font-weight:600;color:var(--muted);padding:.5rem}
+.settings-layout nav button {display:flex;gap:.55rem;width:100%;align-items:center;text-align:start;font-size:.88rem;font-weight:500;line-height:1.3;padding:.4rem;border-color:transparent}
+.settings-layout nav svg {flex:none;width:1.15rem;height:1.15rem;color:var(--blue-dark)}
+.settings-layout nav button[aria-current] {color:#fff;background:var(--primary)}
+.settings-layout nav button[aria-current] svg {color:inherit}
+#main .settings-layout form {padding:0;background:transparent;border:0}
+.settings-layout form > h2 {display:none}
+.settings-layout fieldset {background:var(--white);border-radius:var(--radius);margin:0;padding:1.1rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.9rem}
+.settings-layout fieldset :is(legend,p,.identity-logo) {grid-column:1/-1}
+.settings-layout legend {float:left;padding:0}
+.settings-layout :is(label,p) {margin:0}
+.settings-layout .identity-logo {width:9rem;max-width:100%;padding:1rem;background:#071d36;border:1px solid var(--line);border-radius:var(--control)}
+.settings-layout .settings-actions {border-top:1px solid var(--line);padding-top:1rem;justify-content:flex-end}
+.settings-actions .save-state {margin-right:auto;font-size:.86rem;color:var(--blue)}
+.settings-layout .panel label {display:flex;gap:.45rem;align-items:center;min-height:44px}
+.settings-layout [role=status]:empty {display:none}
+@media(min-width:951px){.settings-toggle {display:none}}
+@media(max-width:950px){
+  .settings-layout {grid-template-columns:minmax(0,1fr);gap:.8rem}
+  .settings-toggle {width:100%;display:flex;justify-content:space-between}
+  .settings-toggle[aria-expanded=false] + nav {display:none}
+  .settings-layout nav {margin-top:.45rem}
+  .settings-layout nav section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))}
+  .settings-layout nav h3 {grid-column:1/-1}
+  .settings-layout .settings-actions button {width:100%}
+}

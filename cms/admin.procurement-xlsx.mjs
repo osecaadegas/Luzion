@@ -1,4 +1,5 @@
 import { vatAmount,withVat } from './admin.ui.mjs';
+import {groupRows} from '../src/core/collections.js';
 
 export const initialReferences = ['30','29','28','27','26','2','9','5','7','6'];
 export const optionLabels = {
@@ -170,8 +171,8 @@ const fill=argb=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+argb}});
 
 export function receivingLines(order,lines,parts,vehicles,receivedParts) {
   const legacyDelivery=['received','completed'].includes(order.status) && !receivedParts.length;
-  const vehicleCounts=Map.groupBy(vehicles,item=>item.position);
-  const partCounts=Map.groupBy(receivedParts,item=>item.ordered_part_id);
+  const vehicleCounts=groupRows(vehicles,item=>item.position);
+  const partCounts=groupRows(receivedParts,item=>item.ordered_part_id);
   return {
     vehicleLines:lines.filter(line=>line.quantity>0).map(line=>({...line,
       pending:line.quantity-(vehicleCounts.get(line.position)?.length || 0)})),

@@ -5,6 +5,8 @@ import {randomUUID} from 'node:crypto';
 import {DOMParser} from '@xmldom/xmldom';
 import {unzipSync} from 'fflate';
 import Excel from 'exceljs';
+import {receiptKey,receiptProgress,parseSerials} from '../src/modules/encomendas/receipts.js';
+import {receiptEntries,saveChecklist} from '../src/modules/encomendas/checklist.js';
 import {PGlite} from '@electric-sql/pglite';
 import {inspectCatalogue,suggestedMapping,mappedColours,purchaseWorkbook,receivingLines,containerAllocation,orderTotals,landedCosts,initialReferences} from '../cms/admin.procurement-xlsx.mjs';
 
@@ -406,5 +408,96 @@ test('imports 30 anchored supplier images, creates the initial draft, isolates d
     assert.equal(registered[0].price,null);
     assert.equal(registered[1].id,base.model_id);
     assert.equal(Number(registered[1].price),7000);
+
+    // Check both receiving paths against the actual migration chain and policies.
+    for(const name of ['20261208204756_luzion_stock_adjustment_reason','20261208204803_luzion_purchase_order_batch_receipts',
+      '20261208204812_luzion_order_stock_movement_links','20261208204822_luzion_supplier_order_checklist',
+      '20261209091500_luzion_supplier_receipt_actual_variants','20261216205929_luzion_receipt_guard',
+      '20261216205929_luzion_receipt_guard']) {
+      await db.exec(await readFile(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+    }
+    await db.exec(`update public.cms_categories set status='published' where id='receipt';
+      update public.cms_products set data='{"shortDescription":"Veículo"}' where id='receipt-product';`);
+    await as('authenticated',admin);
+    const po=randomUUID();
+    await call('cms_save_purchase_order',[po,null,json(mixedOrder),json([selected(second,3,[red])])]);
+    await call('cms_finalize_purchase_order',[po,1]);
+    const entries=[{kind:'vehicle',position:1,accepted:1,discrepancy:'',discrepancy_quantity:0,serials:['serial-test-01'],location:'Braga',
+      combination:{exterior:'Vermelho',interior:'Preto'}},
+      {kind:'part',part_id:part,accepted:1,discrepancy:'',discrepancy_quantity:0}];
+    const verify=(ver,id,rows=entries)=>call('cms_confirm_supplier_checklist',[po,ver,id,json(rows)]);
+    const receipt=await receiptKey({id:po,version:2},entries);
+    assert.equal(receipt,await receiptKey({id:po,version:2},entries));
+    assert.notEqual(receipt,await receiptKey({id:po,version:3},entries));
+    await as('authenticated',commercial);
+    await assert.rejects(verify(2,receipt),{code:'42501'});
+    await as('anon');
+    await assert.rejects(verify(2,receipt),{code:'42501'});
+    await as('authenticated',admin);
+    await verify(2,receipt);
+    await verify(2,receipt);
+    const readProgress=async()=>{
+      const saved=await call('cms_procurement_export',[po]);
+      const rows=async relation=>(await db.query('select * from public.'+relation+' where order_id=$1',[po])).rows;
+      return receiptProgress(saved.order,saved.lines,saved.parts,await rows('cms_received_vehicles'),
+        await rows('cms_received_parts'),await rows('cms_supplier_receipt_lines'));
+    };
+    assert.equal((await readProgress()).pendingVehicles,2);
+    assert.equal((await readProgress()).pendingParts,1);
+    assert.equal((await call('cms_supplier_parts_on_order',[supplier]))[part],1);
+    assert.equal((await call('cms_admin_inventory_units',['SERIAL-TEST-01',0])).items[0].storage_location,'Braga');
+    const getVariant=async()=>(await db.query("select * from public.cms_vehicle_configurations where product_id='receipt-product' and exterior='Vermelho' and interior='Preto'")).rows[0];
+    assert.equal((await getVariant()).stock_quantity,1);
+    await assert.rejects(verify(3,randomUUID(),[{...entries[0],serials:undefined,combination:{exterior:''}},entries[1]]),/cores exterior e interior/);
+    await assert.rejects(verify(2,receipt,[{...entries[0],accepted:2},entries[1]]),/já foi utilizada/);
+    await assert.rejects(verify(2,randomUUID()),/encomenda mudou/);
+    await assert.rejects(verify(3,randomUUID()),/VIN ou chassis repetido/);
+    await assert.rejects(verify(3,randomUUID(),[{...entries[0],accepted:2},entries[1]]),/VIN ou chassis por veículo/);
+    const last=[{...entries[0],accepted:2,serials:undefined},entries[1]];
+    const lastId=randomUUID();
+    await verify(3,lastId,last);
+    await verify(3,lastId,last);
+    assert.equal((await readProgress()).pendingVehicles,0);
+    assert.equal((await readProgress()).pendingParts,0);
+    assert.equal((await call('cms_procurement_export',[po])).order.status,'received');
+    await assert.rejects(call('cms_receive_vehicle',[po,1,'REPLAY-VIN']),/pela checklist/);
+    await assert.rejects(call('cms_receive_purchase_order',[po,4,randomUUID(),json({kind:'vehicles',position:1,serials:['VIN-OTHER']})]),/pela checklist/);
+    assert.deepEqual((await db.query('select count(*)::int as movements,sum(after_quantity-before_quantity)::int as units from public.cms_stock_history where order_id=$1',[po])).rows[0],{movements:2,units:3});
+    assert.equal((await db.query('select stock from public.cms_supplier_parts where id=$1',[part])).rows[0].stock,5);
+    const variant=await getVariant();
+    assert.equal(variant.stock_quantity,3);
+    const reservation=await call('cms_reserve_configured_stock',['receipt-product',1,null,variant.id]);
+    const sale=[randomUUID(),'receipt-product',null,null,reservation,saved.order.order_date,1,7000,0,23,4000,0,'paid',admin,variant.id];
+    await call('cms_register_configured_sale',sale);
+    await call('cms_register_configured_sale',sale);
+    assert.equal((await getVariant()).stock_quantity,2);
+    assert.equal((await db.query("select status from public.cms_reservations where id=$1",[reservation])).rows[0].status,'consumed');
+    assert.equal((await db.query('select * from public.cms_stock_history where sale_id=$1',[sale[0]])).rows.length,1);
+    await verify(3,lastId,last);
+    assert.equal((await getVariant()).stock_quantity,2,'a receipt replay after a sale must not restock a sold unit');
+    const changedOrder=randomUUID();
+    await call('cms_save_purchase_order',[changedOrder,null,json(order),json([selected(second,1,[red])])]);
+    await call('cms_finalize_purchase_order',[changedOrder,1]);
+    const changed=receiptEntries([{kind:'vehicle',source:{position:1,pending:1},values:()=>({
+      accepted:1,vin:'vin-test-2',variant:{model_id:second,colour_id:null,configuration:{supplier_options:[red],interior:'Beige'}}
+    })}]);
+    const confirm=(name,input)=>call(name,[input.p_order,input.p_version,input.p_receipt,json(input.p_entries)]);
+    await saveChecklist(confirm,{id:changedOrder,version:2},changed);
+    await saveChecklist(confirm,{id:changedOrder,version:2},changed);
+    const item=(await call('cms_admin_inventory_units',['VIN-TEST-2',0])).items[0];
+    assert.equal(item.colour,'Red');
+    assert.equal(item.interior,'Beige');
+    assert.equal((await db.query('select * from public.cms_stock_history where order_id=$1',[changedOrder])).rows.length,1);
   }finally{await db.close();}
+});
+
+test('serials are normalized per line and cannot be repeated',()=>{
+  assert.deepEqual(parseSerials(' abc \n DEF ',2),['ABC','DEF']);
+  assert.throws(()=>parseSerials('abc\nABC',2));
+  assert.throws(()=>parseSerials('abc',2));
+  const line={kind:'vehicle',source:{position:1,pending:1},values:()=>({accepted:1,vin:'abc'})};
+  assert.throws(()=>receiptEntries([line,line]),/repetido/);
+  assert.throws(()=>receiptEntries([{...line,values:()=>({accepted:1,combination:{exterior:'Azul'}})}]),/cores/);
+  assert.throws(()=>receiptEntries([{...line,values:()=>({accepted:1,issue:1,reason:'damaged'})}]),/exceder/);
+  assert.deepEqual(receiptEntries([line])[0].serials,['ABC']);
 });

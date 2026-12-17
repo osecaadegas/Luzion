@@ -1,0 +1,33 @@
+.catalog-workspace .stock-grid {grid-template-columns:repeat(auto-fill,minmax(min(100%,16.6rem),1fr));gap:.85rem}
+.catalog-workspace .stock-card {border-radius:var(--radius)}
+.catalog-workspace .stock-card:hover {border-color:var(--focus)}
+.catalog-workspace .stock-card-image {height:clamp(9rem,11vw,12rem);object-fit:contain;background:#f1f3f5}
+.catalog-workspace .stock-card-body {display:flex;flex-direction:column;flex:1;padding:.8rem;gap:.32rem;position:relative}
+.catalog-workspace .stock-card-body > small:first-child {position:static;padding:0;color:var(--muted);font-weight:500}
+.catalog-workspace .stock-card-body > label:has(input[type=checkbox]) {position:absolute;right:.4rem;top:-3rem;font-size:0!important;display:grid;place-items:center;width:2.6rem;height:2.6rem;margin:0;background:var(--white);border:1px solid var(--line);border-radius:var(--control)}
+.catalog-workspace .stock-card-body input[type=checkbox] {margin:0}
+#main.catalog-workspace .stock-card-body h2 {font-size:1rem;line-height:1.25}
+.catalog-workspace .catalog-price {font-size:1rem}
+.catalog-workspace .catalog-price+small {color:var(--muted)}
+.catalog-workspace .stock-card-body .catalog-secondary {padding:0;margin:.15rem 0;font-size:.82rem;gap:.2rem .55rem}
+.catalog-workspace .table-actions .card-menu summary {font-size:.81rem}
+.catalog-workspace .product-batch {color:var(--blue);font-size:.85rem}
+.catalog-workspace > .list-controls {margin-block:.6rem;padding:.7rem;border-radius:var(--radius);grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto}
+.catalog-workspace > .list-controls > .actions {margin:0;gap:.45rem}
+#catalog-filters {grid-column:1/-1}
+.catalog-workspace [aria-controls=catalog-filters][aria-expanded=true] {border-color:var(--focus);background:var(--active)}
+@media(max-width:950px){
+  .catalog-workspace > .list-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .catalog-workspace > .list-controls > .actions {grid-column:1/-1}
+}
+#admin-dialog .quick-product {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:.2rem .7rem;margin-block:1.2rem}
+.quick-product img {grid-row:span 2;width:5rem;aspect-ratio:1;object-fit:contain;border-radius:var(--control);background:#f1f3f5}
+.quick-product small {color:var(--muted)}
+#admin-dialog .price-editor {border:0;border-top:1px solid var(--line);padding:.4rem 0;border-radius:0}
+#admin-dialog .price-editor output {display:block;padding:1rem;border-radius:var(--control);border:1px solid var(--line);background:var(--active);font-size:1.16rem;font-weight:650;margin:1rem 0}
+#admin-dialog .price-editor button,#admin-dialog .price-editor + button {width:100%}
+@media(max-width:620px){
+  .catalog-workspace > .list-controls {grid-template-columns:minmax(0,1fr)}
+  .catalog-workspace > .list-controls label:first-child {grid-column:1/-1}
+  .catalog-workspace .stock-card-image {height:12rem}
+}
