@@ -545,7 +545,7 @@ test('Christmas campaign has a limited lot and a conditional refund', async () =
   assert.match(reply, /3 rodas.*4 rodas.*financiar/);
   assert.ok(reply.length <= 1400);
   assert.notEqual(directSalesReply('oferecem a carta am?', campaign,true,reply).reply,reply);
-  assert.match(directSalesReply('entrega gratis?', campaign).reply, /Açores ou Madeira/);
+  assert.match(directSalesReply('entrega gratis?', campaign).reply, /Portugal Continental/);
   assert.match(directSalesReply('e se o credito for recusado?', campaign,true).reply, /na íntegra.*por escrito.*irrecuperável.*400 €/);
   assert.equal(directSalesReply('entrega gratis?', null),null);
 });
@@ -582,7 +582,7 @@ test('Marta keeps triage private and distinguishes questions from concrete reque
 test('both channels generate sales answers with Gemini before any local fallback', async () => {
   const cases = [
     ['Preciso da carta AM. Como funciona a oferta?', 'Pagamos à escola até 400 € pela preparação e primeira tentativa.'],
-    ['Já tenho carta AM. A entrega é oferecida?', 'Sim, inclui uma entrega após a compra, mesmo nas ilhas.'],
+    ['Já tenho carta AM. A entrega é oferecida?', 'Sim, inclui uma entrega em Portugal Continental após a compra.'],
     ['Qual o valor do carro?', 'Tanto o SQ3 como o SX-SQ4 começam nos 7.995 € com IVA.'],
     ['Estão abertos ao sábado?', 'Não, estamos abertos de segunda a sexta das 08h às 19h.'],
     ['Tem fotos do interior?', 'Aqui tem o interior dos dois microcarros.'],
@@ -611,7 +611,7 @@ test('both channels generate sales answers with Gemini before any local fallback
       assert.equal(parts[0].text.match(/^[1-6]\. /gm).length,6);
       const campaign=JSON.parse(parts[1].text).christmasCampaign;
       assert.match(campaign.benefits,/400 €/);
-      assert.match(campaign.territory,/Açores.*Madeira/);
+      assert.match(campaign.territory,/Portugal Continental/);
       assert.equal(result.reply,expected);
       assert.equal(isGeminiReply(result),true);
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
@@ -679,7 +679,7 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
     }
     const message='Sou de Santarém, já tenho carta AM e quero reservar o SQ4.';
     const hot=await ask(message);
-    assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*entrega.*Açores.*Madeira/);
+    assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*entrega.*Portugal Continental.*ficha de reserva/);
     assert.doesNotMatch(hot.reply,/teste concluído|classificação|QUENTE/i);
     assert.match(classify([message]).summary,/^Classificação: QUENTE\nPerfil e dor: .*Santarém.*carta AM\nPróximo passo: /);
     if(channel==='whatsapp') assert.equal(hot.handoff.type,'proposta');
@@ -702,5 +702,43 @@ test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
   assert.match(payloads[1].image.link,/\/sx-sq4-cor-3\.jpg$/);
   assert.deepEqual(vehicleMedia('Tem fotos do SQ3?','Sim.'),['sq3']);
   assert.deepEqual(vehicleMedia('Qual o preço da pickup SQ4?','SQ4'),[]);
-  assert.deepEqual(vehicleMedia('E o valor?','SQ3 e SX-SQ4','SQ3 e SX-SQ4'),[]);
+  assert.deepEqual(vehicleMedia('E o valor?','SQ3 e SX-SQ4','sq3 e sx-sq4'),['sq3','sx-sq4']);
+});
+
+test('WhatsApp: price request after text links still sends two valid Meta photos',async()=>{
+  const {vehiclePayloads,protectDelivery}=await import('../cms/marta-dialogue.mjs');
+  const assistant=createSupportAssistant({responseLanguage:'pt',loadSite:async()=>site,
+    now:()=>new Date('2026-12-17T10:00Z'),fetchImpl:offline});
+  const result=await assistant.answer({}, {message:'qual é o preço dos carros ?',history:[
+    {role:'user',text:'Quais os modelos?'},{role:'model',text:'SQ3 e SX-SQ4. Consulte as fichas.'}
+  ]},'whatsapp');
+  assert.deepEqual(result.media,['sq3','sx-sq4']);
+  const {sendConversationReply}=await import('../cms/whatsapp.mjs');
+  const sent=[];
+  const request={answer:result,phone:'',publicOrigin:'https://luzion.pt',question:'qual é o preço dos carros ?',previousReply:'SQ3 e SX-SQ4',reply:result.reply+'\\nhttps://luzion.pt/produtos/'};
+  const delivered=await sendConversationReply({...request,sendPayload:async(_,payload)=>{sent.push(payload);}});
+  assert.deepEqual(sent.map(p=>p.type),['image','image','text']);
+  assert.ok(sent.every(p=>p.messaging_product==='whatsapp'));
+  assert.equal(delivered.reply,sent[2].text.body);
+  assert.doesNotMatch(delivered.reply,/https?:/);
+  const partial=await sendConversationReply({...request,sendPayload:async(_,payload)=>{
+    if (payload.image?.caption==='Luzion SQ3') throw new Error('Rejected');
+  }});
+  assert.equal(partial.reply,request.reply);
+  const images=vehiclePayloads(result.media,'https://luzion.pt');
+  assert.equal(images.length,2);
+  for (const payload of images) {
+    assert.equal(payload.messaging_product,'whatsapp');
+    assert.equal(payload.type,'image');
+    assert.match(payload.image.link,/^https:\/\/luzion\.pt\/assets\/.*\.jpg$/);
+  }
+  for(const text of ['A oferta inclui entrega nacional.', 'Oferecemos entrega em Portugal Continental, Açores e Madeira.', 'A entrega é gratuita em todo o país.']) {
+    const reply=protectDelivery(text,'ja tenho carta am, a entrega e oferecida?');
+    assert.match(reply,/apenas em Portugal Continental/);
+    assert.doesNotMatch(reply,/Madeira|Açores|nacional/);
+  }
+  const hot=await assistant.answer({}, {message:'quero avançar com a reserva do carro de 4 rodas'},'whatsapp');
+  assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*Portugal Continental.*ficha de reserva/);
+  assert.equal(hot.handoff.type,'proposta');
+  assert.doesNotMatch(hot.reply,/Madeira|Açores|nacional/);
 });

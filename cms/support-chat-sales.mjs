@@ -54,6 +54,7 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     return answer('Não. Os 400 € são o limite pago à escola pela formação e primeira tentativa da AM. A oferta não se converte em dinheiro nem se acumula com a entrega.');
   if (campaign && /segunda tentativa|2\.?[aª]? tentativa|reprovar|chumbar/.test(text))
     return answer('A oferta cobre a primeira apresentação a cada prova obrigatória. A segunda tentativa e as aulas extra ficam a seu cargo.');
+  if (campaign && /acores|madeira|ilhas/.test(text) && (delivery || followUp)) return answer('A entrega gratuita da campanha aplica-se apenas em Portugal Continental, numa única entrega após conclusão da compra, para quem já tem título válido.');
   const closing = !known ? 'Prefere o SQ3 de 3 rodas ou o SX-SQ4 de 4 rodas para comprar a pronto ou financiar?' : !/\b(?:a pronto|pronto pagamento|quero financiar)\b/.test(text) ? pay : 'Quer avançar com a reserva?';
   if (campaign && ((offer && (am || delivery || /\b(?:campanha|natal|oferta)\b/.test(text))) || (followUp && (am || delivery || finance || /\b(?:reserva|seguro|limite|unidades)\b/.test(text))) || (finance && /reserv|recus|devol|indisponivel/.test(text)))) {
     const parts = followUp && !offer && !/limite|unidades|reserva/.test(text) ? [] : ['A campanha de Natal vai de 15/12/2026 a 15/01/2027 ou até esgotar o lote inicial de 12 SQ4 e 2 SQ3. Para consumidores, uma unidade por pessoa e por modelo no próximo lote. Os 2.000 € são um adiantamento descontado no preço total, sem natureza de sinal.'];
@@ -62,7 +63,7 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     if (!finance || offer || delivery || /inscricao antecipada/.test(text)) {
       parts.push('Se ainda não tens carta AM e és elegível, pagamos até 400 € com IVA diretamente à escola indicada na ficha de reserva.');
       if (am || (!finance && !delivery)) parts.push('Inclui inscrição, formação obrigatória, primeira tentativa de cada prova e emissão inicial do título quando prevista no pacote. Exames médicos, documentos pessoais, deslocações, aulas extra e novas tentativas ficam a teu cargo. Podes esperar pela compra ou pedir inscrição antecipada com orçamento e autorização escrita separada.');
-      parts.push('Se já tens título válido em Portugal para o modelo, oferecemos uma entrega normal gratuita após a compra, no continente, Açores ou Madeira. As ofertas não se acumulam nem se convertem em dinheiro.');
+      parts.push('Se já tens título válido em Portugal para o modelo, oferecemos uma única entrega normal gratuita após a conclusão da compra, apenas em Portugal Continental. As ofertas não se acumulam nem se convertem em dinheiro.');
     }
     const next = finance && !offer ? 'Queres fazer uma simulação de financiamento?' : closing;
     return answer([...parts, next].join('\n\n'), photos ? models : []);

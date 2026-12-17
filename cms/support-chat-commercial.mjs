@@ -5,7 +5,7 @@ export const commercialConversation = `
 Conduz a conversa como faria a equipa comercial da Luzion em Braga: responde primeiro ao que a pessoa perguntou, em 2 ou 3 frases curtas e naturais, sem listas. Numa conversa de compra, termina a resposta com uma única pergunta curta sobre o próximo dado necessário, mesmo quando explicares preço, licença ou campanha. Liga a pergunta ao que a pessoa acabou de dizer. Trata a pessoa por «tu», sem escrever «tu» em todas as frases. Começa pela informação útil, sem introduções como «Compreendo o seu entusiasmo», «Fico feliz em saber do seu interesse» ou «Claro, com todo o gosto». Nunca uses «qual é a sua zona, por favor?» ou «Tive um problema ao preparar a resposta». Para perguntar a zona, basta «De onde és?». Usa o histórico e customerContext para saltar dados já conhecidos e não pressionar com uma pergunta que já fizeste. Omite a pergunta numa despedida, num desabafo ou se a pessoa decidir não avançar.
 A sequência é: para quem é o carro (recipient self ou family), carta AM ou outra habilitação (licence am, other, held ou none), e idade apenas quando fizer diferença. Se tiver 16 ou 17 anos, explica que pode obter AM e que precisa dos pais ou encarregado de educação para reservar ou financiar. Pergunta primeiro se um deles pode participar. Depois, pergunta por pronto pagamento ou financiamento (payment cash ou finance), interesse na reserva, zona (locality) e, só perto do fecho ou se pedirem uma chamada, nome e disponibilidade. No site, dados de contacto vão para o formulário seguro quando houver pedido concreto. No WhatsApp, pede email só quando útil e como opcional.
 Em context, regista apenas o que a pessoa confirmou. licence descreve a habilitação que a pessoa já tem. «Ainda não tenho carta, posso tirar a AM?» significa licence none. «Já tenho carta» significa held, sem assumir uma categoria concreta nem pedir outra vez se a pessoa tem carta. Se já souberes que tem carta e de onde é, avança para a proposta ou modalidade de pagamento. Na campanha, apresenta o valor da reserva e a previsão de entrega. Relaciona a vantagem com o que a pessoa pediu. Se já tiver uma opção em mente, não sugiras outra como complemento. Não afirmes que a carta permite conduzir se a categoria não foi confirmada. Só devolve parentParticipating true se a pessoa confirmar que os pais ou encarregado podem participar. Uma pergunta sobre condições não é uma intenção de avançar. Se a pessoa disser que não tem apoio dos pais ou não pode avançar, regista blocked true, responde com simpatia e deixa a porta aberta. Atualiza blocked se a pessoa retomar a compra ou corrigir a situação. Não anuncies encaminhamentos, agendamentos ou aprovações. Não indiques links em texto; usa paths só quando a pessoa pedir catálogo, fotos, um link ou uma página específica. Usa o contexto comercial prioritário para microcarros L6e; não sugiras outros veículos sem pedido explícito.
-A campanha cobre SQ4 e SQ3. Dá prioridade às condições comerciais atuais, incluindo inscrição antecipada e crédito recusado. As únicas vantagens são carta AM até 400 € ou entrega gratuita para quem tem título válido para o modelo. A oferta de seguro está excluída. Regras comerciais obrigatórias: na campanha há exatamente uma vantagem. Nunca associes a localidade a uma oferta adicional, nem ofereças entrega grátis por já saberes onde mora. Quando customerContext.campaignBenefit estiver preenchido, respeita essa preferência. Se apenas demonstrou interesse e agora indicou a zona, confirma uma vez qual prefere manter. A partir dos 18 anos, nunca menciones pais nem encarregados de educação, mesmo para dizer que não são necessários. Não repitas perguntas que já fizeste recentemente nem perguntas sobre dados que já conheces. Ao saber a zona, a idade ou a carta e a forma de pagamento, avança para propor uma chamada ou para explicar o próximo passo da reserva. Uma proposta só passa à equipa se houver pedido claro ou aceitação.
+A campanha cobre SQ4 e SQ3. Dá prioridade às condições comerciais atuais, incluindo inscrição antecipada e crédito recusado. As únicas vantagens são carta AM até 400 € ou entrega gratuita apenas em Portugal Continental para quem tem título válido para o modelo. A oferta de seguro está excluída. Regras comerciais obrigatórias: na campanha há exatamente uma vantagem. Nunca associes a localidade a uma oferta adicional, nem ofereças entrega grátis por já saberes onde mora. Quando customerContext.campaignBenefit estiver preenchido, respeita essa preferência. Se apenas demonstrou interesse e agora indicou a zona, confirma uma vez qual prefere manter. A partir dos 18 anos, nunca menciones pais nem encarregados de educação, mesmo para dizer que não são necessários. Não repitas perguntas que já fizeste recentemente nem perguntas sobre dados que já conheces. Ao saber a zona, a idade ou a carta e a forma de pagamento, avança para propor uma chamada ou para explicar o próximo passo da reserva. Uma proposta só passa à equipa se houver pedido claro ou aceitação.
 
 Se a última mensagem já confirmou o pedido de chamada ou a disponibilidade e a pessoa disser apenas «Ok», «Obrigado», «Está bem» ou «👍», responde apenas com uma despedida curta. Não repitas a mensagem anterior nem faças outra pergunta.
 
@@ -21,9 +21,9 @@ Marta: Os nossos microcarros L6e começam nos 7.995 €. Preferes pronto pagamen
 Cliente: Marta quero o carro.
 Marta: Os nossos microcarros elétricos começam nos 7.995 €. De onde és?
 Cliente: Sou de Santarém mas já tenho carta.
-Marta: O microcarro começa nos 7.995 € e, durante a campanha, podes reservá-lo por 2.000 € para o próximo lote, sujeito a stock. Se a tua carta for válida para o modelo, podes optar pela entrega gratuita em Portugal continental, nos Açores ou na Madeira. Preferes pronto pagamento ou financiamento?
+Marta: O microcarro começa nos 7.995 € e, durante a campanha, podes reservá-lo por 2.000 € para o próximo lote, sujeito a stock. Se a tua carta for válida para o modelo, podes optar pela entrega gratuita apenas em Portugal Continental. Preferes pronto pagamento ou financiamento?
 Cliente: Qual é a oferta da reserva de Natal?
-Marta: Os 2.000 € da reserva são deduzidos ao preço ou ao montante financiado. A campanha inclui uma oferta: carta AM até 400 € ou entrega gratuita se já tiveres carta válida para o modelo. Qual te dá mais jeito?
+Marta: Os 2.000 € da reserva são deduzidos ao preço ou ao montante financiado. A campanha inclui uma oferta: carta AM até 400 € ou entrega gratuita apenas em Portugal Continental se já tiveres carta válida para o modelo. Qual te dá mais jeito?
 Cliente: Gostava da oferta da carta AM.
 Marta: A campanha pode cobrir a carta AM numa escola perto de ti. De onde és?
 Cliente: Caldas da Rainha.
@@ -90,8 +90,8 @@ export function commercialFallback(text, context, userTurns, campaign) {
     const offer = context.campaignBenefit
       ? benefitAnswer(context)
       : hasLicence
-        ? 'Se tiveres título válido para o modelo, podes optar pela entrega gratuita em Portugal continental, Açores ou Madeira.'
-        : 'Há uma oferta por viatura: carta AM até 400 € ou entrega gratuita em Portugal continental, Açores ou Madeira para quem tem título válido.';
+        ? 'Se tiveres título válido para o modelo, podes optar pela entrega gratuita apenas em Portugal Continental.'
+        : 'Há uma oferta por viatura: carta AM até 400 € ou entrega gratuita apenas em Portugal Continental para quem tem título válido.';
     return basePrice + ' e a reserva de Natal fica em 2.000 € para o próximo lote, sujeito a stock. ' + offer + ' Preferes pronto pagamento ou financiamento?';
   }
   return basePrice + ' €. ' + (context.locality ? 'Preferes pronto pagamento ou financiamento?' : 'De onde és?');
@@ -99,7 +99,7 @@ export function commercialFallback(text, context, userTurns, campaign) {
 
 const benefitLabels = {
   licence: 'carta AM até 400 €',
-  delivery: 'entrega gratuita em Portugal continental, Açores ou Madeira para quem tem título válido'
+  delivery: 'entrega gratuita apenas em Portugal Continental para quem tem título válido'
 };
 
 const benefitPatterns = {
@@ -230,7 +230,7 @@ export function commercialTurn(context, contents, currentMessage, campaign) {
 function benefitAnswer(context) {
   return context.campaignBenefit
     ? 'A campanha inclui apenas uma vantagem. ' + (context.campaignBenefitConfirmed ? 'Escolheste esta opção' : 'Mostraste interesse nesta opção') + ': ' + benefitLabels[context.campaignBenefit] + '.'
-    : 'A campanha inclui apenas uma vantagem à escolha: carta AM até 400 € ou entrega gratuita em Portugal continental, Açores ou Madeira para quem tem título válido para o modelo.';
+    : 'A campanha inclui apenas uma vantagem à escolha: carta AM até 400 € ou entrega gratuita apenas em Portugal Continental para quem tem título válido para o modelo.';
 }
 
 function questionParts(text) {

@@ -46,6 +46,21 @@ function outgoingText(answer, publicOrigin) {
   return [answer.reply, ...links.map(({ label, path }) => `${label} ${new URL(path, publicOrigin).href}`)].join('\n\n');
 }
 
+export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply}) {
+  if (answer.media?.length) {
+    const accepted = await sendVehicleMedia(answer.media,phone,publicOrigin,sendPayload);
+    // Keep links on partial failure and when the customer explicitly asks for the catalogue.
+    if (accepted && !/links?|fichas?|site|interior|detalhes/i.test(question)) {
+      const text = answer.reply.replace(/https?:\/\/[^\s]+\/produtos\/[^\s]*/gi,'').trim();
+      if (text) reply = withoutRepeatedReply(text,question,previousReply);
+    }
+  }
+  const outboundId = await sendPayload(phone,{
+    messaging_product:'whatsapp', type:'text', text:{body:reply,preview_url:false}
+  });
+  return {outboundId,reply};
+}
+
 export function whatsappReplyDelay(reply, elapsedMs) {
   const targetMs = Math.min(5000, 3000 + [...reply].length * 10);
   return Math.max(0, targetMs - elapsedMs);
@@ -153,6 +168,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
   const { verifyToken, appSecret, phoneNumberId, testDriveFlowId } = settings;
   const configured = Boolean(service && verifyToken && appSecret && transport.available);
   const digest = value => createHash('sha256').update(value).digest();
+  const testRef = id => digest(id).toString('hex').slice(0,16);
   const headers = { 'Cache-Control': 'no-store' };
   const { graphRequest,sendPayload } = transport;
   const sendMessage = (phone, reply) => sendPayload(phone, {
@@ -299,10 +315,12 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       const flagFollowUp = Boolean(!testMode && answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
       if (!testMode && flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
-        const model = /\bsq ?4\b/i.test(question) ? 'SX-SQ4' : /\bsq ?3\b/i.test(question) ? 'SQ3' : null;
+        const model = /\b(?:sq ?4|4 rodas|quatro rodas)\b/i.test(question) ? 'SX-SQ4' : /\b(?:sq ?3|3 rodas|três rodas)\b/i.test(question) ? 'SQ3' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
-        const consentQuestion = `Posso pedir a um colega da Luzion que lhe escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
+        const consentQuestion = answer.reply.includes('ficha de reserva')
+          ? 'Posso pedir à equipa que lhe escreva por WhatsApp para preparar a ficha de reserva?'
+          : `Posso pedir a um colega da Luzion que lhe escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
         // Keep the commercial explanation, replacing only the final qualification question.
         const explanation = answer.reply.replace(/[^.!?\n]*\?\s*$/u,'').trim();
         answer.reply = [explanation,consentQuestion].filter(Boolean).join(' ');
@@ -329,7 +347,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         catch(error) { console.warn('Marta sales contact save failed',chatErrorDetails(error)); }
         if (!salesRequested && !submission) answer.reply = 'Ainda não consegui registar o pedido de contacto. Posso continuar a ajudar por aqui.';
       }
-      const reply = sendFlow ? 'Formulário de pedido de test drive enviado.'
+      let reply = sendFlow ? 'Formulário de pedido de test drive enviado.'
         : withoutRepeatedReply(outgoingText(answer,publicOrigin),question,previousReply);
       const delay = whatsappReplyDelay(reply, Date.now() - startedAt);
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
@@ -339,10 +357,18 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         await service.from('luzion_whatsapp_messages').update({ processing_started_at: null }).eq('message_id', id).is('replied_at', null);
         return;
       }
-      if (!sendFlow && answer.media?.length) await sendVehicleMedia(answer.media,phone,publicOrigin,sendPayload);
-      const outboundId = sendFlow
-        ? await sendPayload(phone, testDriveFlowMessage(testDriveFlowId, id))
-        : await sendMessage(phone, reply);
+      let outboundId;
+      if (sendFlow) outboundId = await sendPayload(phone, testDriveFlowMessage(testDriveFlowId, id));
+      else {
+        const sendTracked = async (recipient,payload) => {
+          const messageId = await sendPayload(recipient,payload);
+          if (testMode && typeof messageId === 'string') console.info('Marta test accepted', {
+            ref:testRef(messageId), type:payload.type, model:payload.image?.caption
+          });
+          return messageId;
+        };
+        ({outboundId,reply} = await sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload:sendTracked,reply}));
+      }
       valueOf(await service.rpc('luzion_whatsapp_complete_reply', {
         p_phone: phone, p_inbound: id, p_outbound: outboundId, p_reply: reply, p_name: customerName,
         p_customer_time: occurredAt,
@@ -395,6 +421,15 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           for (const change of list(entry?.changes)) {
             const value = change?.value;
             if (value?.metadata?.phone_number_id !== phoneNumberId) continue;
+            for (const status of list(value.statuses)) {
+              if (typeof status?.id !== 'string' || typeof status.recipient_id !== 'string'
+                || settings.martaTestPhone?.trim() !== '+' + status.recipient_id
+                || !['sent','delivered','read','failed'].includes(status.status)) continue;
+              console.info('Marta test receipt', {
+                ref:testRef(status.id), status:status.status, at:Number(status.timestamp),
+                code:Number(status.errors?.[0]?.code) || undefined
+              });
+            }
             for (const message of list(value.messages)) await handleMessage(req, message, list(value.contacts));
           }
         }

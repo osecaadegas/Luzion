@@ -1,4 +1,4 @@
-import { internalOnly, informal, courteous, vehicleMedia, reservationReply } from './marta-dialogue.mjs';
+import { internalOnly, informal, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { documentState } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -323,9 +323,12 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const neutral = language==='pt' && !informal(userTurns);
       const previousText = contents.at(-2)?.parts[0].text || '';
       const finish = result => {
+        if (campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)) {
+          result.reply = protectDelivery(result.reply,text);
+        }
         if (neutral) result.reply = courteous(result.reply);
         if (inWhatsApp && !result.handoff && !result.salesContact) {
-          const media = vehicleMedia(text,result.reply,previousText,subject);
+          const media = vehicleMedia(text,result.reply,subject);
           if (media.length) result.media=media;
         }
         return result;
@@ -411,9 +414,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const productSlug = (action || asksPrice) && site ? rememberedProduct(site.publishedProducts, contents, context) : undefined;
       if (action && (reservation || !asksPrice || inWhatsApp)) {
         const route = enquiryReply(action, language, productSlug || undefined, channel);
-        if (reservation && campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)
-          && (!answer || !/2\.?000/.test(answer.reply) || !/12 SQ4/i.test(answer.reply) || !/2 SQ3/i.test(answer.reply) || !/entrega/i.test(answer.reply))) {
-          route.reply = reservationReply(userTurns)+(inWhatsApp ? '' : ' Preencha o pedido para confirmarmos a disponibilidade.');
+        if (reservation && campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)) {
+          route.reply = reservationReply(inWhatsApp);
           return withContext(route);
         }
         return withContext(answer ? { ...answer, ...route, reply:answer.reply } : route);
@@ -425,8 +427,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         const business = publicContext.client === 'business' || /\b(?:empresa|empresarial|business|company|societe|sem iva|excluding vat|sin iva|hors tva)\b/.test(text);
         if (product && ['pt', 'en', 'es', 'fr'].includes(language)) {
           const price = cataloguePriceReply(product, language, business);
-          return { ...price,
-            context: { ...publicContext, language, product: productSlug } };
+          return finish({ ...price,
+            context: { ...publicContext, language, product: productSlug } });
         }
       }
       if (!answer) throw generationError;

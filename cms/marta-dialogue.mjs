@@ -1,5 +1,4 @@
 import { normaliseQuestion } from './support-chat-policy.mjs';
-import { statedLicence } from './support-chat-commercial.mjs';
 import { defaultPaintFor, paintPhotoFor } from '../assets/site/vehicle-configurations.mjs';
 
 export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
@@ -30,7 +29,7 @@ const vehicles = {
   sq3:{slug:'luzion-tres-rodas', caption:'Luzion SQ3'},
   'sx-sq4':{slug:'xiangyuan-sx-sq4', caption:'Luzion SX-SQ4'}
 };
-export function vehicleMedia(question,reply,previous='',subject='') {
+export function vehicleMedia(question,reply,subject='') {
   const text = normaliseQuestion(question);
   const response = normaliseQuestion(reply);
   const explicit = /fotos?|imagens?|fotografias?/.test(text);
@@ -40,10 +39,12 @@ export function vehicleMedia(question,reply,previous='',subject='') {
   const prior = modelIds(subject);
   const presented = modelIds(response);
   const request = explicit || /\b(?:precos?|valor|quanto custa[m]?|modelos|detalhes|caracteristicas|diferenca|comparar)\b/.test(text);
-  if (!request && !(presented.length===2 && /rodas|agil|estabilidade|7\.995/.test(response))) return [];
-  if (!explicit && !named.length && !prior.length && !presented.length && !/carro|microcarro/.test(text)) return [];
-  const ids = named.length ? named : prior.length && !/modelos|ambos|dois carros/.test(text) ? prior : presented.length ? presented : Object.keys(vehicles);
-  return ids.filter(id=>explicit || !modelIds(normaliseQuestion(previous)).includes(id));
+  if (!request && !(presented.length===2 && /rodas|agil|estabilidade|7[. ]?995|modelos/.test(response))) return [];
+  if (!explicit && !named.length && !prior.length && !presented.length && !/carro|modelos|viaturas/.test(text)) return [];
+  // Text history cannot establish that an image was sent or delivered.
+  if (!named.length && /\b(?:microcarros?|carros?|modelos|ambos|viaturas?)\b/.test(text)) return Object.keys(vehicles);
+  if (presented.length === 2 && !named.length) return presented;
+  return named.length ? named : prior.length ? prior : presented.length ? presented : Object.keys(vehicles);
 }
 
 export function vehiclePayloads(ids,origin) {
@@ -53,25 +54,44 @@ export function vehiclePayloads(ids,origin) {
     const {slug,caption}=vehicles[id];
     const link=new URL(paintPhotoFor(slug,defaultPaintFor(slug)),origin);
     if (link.protocol!=='https:') continue;
-    payloads.push({type:'image',image:{link:link.href,caption}});
+    payloads.push({messaging_product:'whatsapp',type:'image',image:{link:link.href,caption}});
   }
   return payloads;
 }
 
 export async function sendVehicleMedia(ids,phone,origin,sendPayload) {
-  for (const payload of vehiclePayloads(ids,origin)) {
+  const payloads=vehiclePayloads(ids,origin);
+  let accepted=0;
+  for (const payload of payloads) {
     try {
       await sendPayload(phone,payload);
-    } catch {
-      console.warn('WhatsApp vehicle photo unavailable',{model:payload.image.caption});
+      accepted++;
+    } catch (error) {
+      console.warn('WhatsApp vehicle photo unavailable',{
+        model:payload.image.caption, status:Number.isInteger(error?.cause)?error.cause:null,
+        metaCode:Number.isInteger(error?.metaCode)?error.metaCode:null
+      });
     }
   }
+  console.info('WhatsApp vehicle photos',{requested:payloads.length,accepted});
+  return accepted>0 && accepted===payloads.length;
 }
 
-export function reservationReply(turns) {
-  const licence = turns.map(statedLicence).filter(Boolean).at(-1);
-  const benefit = ['am','other'].includes(licence)
-    ? 'Com a sua carta válida, a entrega é gratuita em todo o território nacional, incluindo Açores e Madeira, numa única viagem depois da compra.'
-    : 'A oferta é a carta AM até 400 € para quem precisa dela ou a entrega nacional para quem já tem título válido.';
-  return 'Na campanha de Natal, a reserva de 2.000 € é descontada no preço. O lote inicial é de 12 SQ4 e 2 SQ3, sujeito a disponibilidade. '+benefit;
+export const deliveryTerms = 'Para quem já tem carta AM ou outro título válido para o modelo, oferecemos uma única entrega apenas em Portugal Continental após a conclusão da compra.';
+export function protectDelivery(reply,question) {
+  const normalized=normaliseQuestion(reply);
+  const remote=/\b(?:acores|madeira|ilhas|funchal|ponta delgada)\b/;
+  const delivery=/entrega|transporte|portes/;
+  if (remote.test(question) && !/reserva de 2\.000/.test(normalized) && /entrega|transporte|portes|oferta|campanha/.test(question+' '+normalized)) {
+    return 'A entrega gratuita da campanha não abrange as ilhas. '+deliveryTerms;
+  }
+  if (delivery.test(normalized) && (/gratuit|oferec|inclui|gratis|sem custo|oferta de (?:entrega|transporte)|nacional|todo o pais|todo o territorio/.test(normalized) || remote.test(normalized)) &&
+    (!normalized.includes('portugal continental') || remote.test(normalized) || /nacional|todo o pais|todo o territorio/.test(normalized))) {
+    return deliveryTerms;
+  }
+  return reply;
+}
+
+export function reservationReply(inWhatsApp) {
+  return 'Na campanha de Natal, a reserva de 2.000 € é descontada no preço. O lote inicial é de 12 SQ4 e 2 SQ3, sujeito a disponibilidade. '+deliveryTerms+(inWhatsApp ? ' Quer que a equipa prepare a sua ficha de reserva?' : ' Preencha o formulário para a equipa preparar a sua ficha de reserva.');
 }
