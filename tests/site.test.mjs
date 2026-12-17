@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue/index.mjs';
 import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
-import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
+import { xiangyuanSpecSheet } from '../data/catalogue/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));

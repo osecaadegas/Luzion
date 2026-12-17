@@ -1,14 +1,22 @@
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
+import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue/index.mjs';
 import { business, mainRoutes } from '../data/site.mjs';
-import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
-import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
-import { renderSupportChat } from './render-support-chat.mjs';
+import { xiangyuanEquipment, xiangyuanSpecSheet } from '../data/catalogue/xiangyuan-spec-sheets.mjs';
+import { renderVehicleConfigurator, vehicleGalleryImages } from './render/vehicle-configurator.mjs';
+import { renderSupportChat } from './render/support-chat.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+for (const area of ['root', 'site']) {
+  const source = join(root, 'assets', 'media', area);
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const destination = join(root, 'assets', area === 'root' ? '' : area, entry.name);
+    await copyFile(join(source, entry.name), destination);
+  }
+}
 const config = JSON.parse(await readFile(join(root, 'data/site-config.json'), 'utf8'));
 if (!config.web3formsAccessKey) throw new Error('Missing existing Web3Forms access key');
 if (new Set(products.map(product => product.slug)).size !== products.length) throw new Error('Duplicate product slug');
@@ -331,7 +339,7 @@ function calculatorPage() {
 }
 
 async function legalPage(kind, path, title, description) {
-  const source = await readFile(join(root, `legalidades/${kind}.html`), 'utf8');
+  const source = await readFile(join(root, `data/legal/${kind}.html`), 'utf8');
   const inner = source.match(/<div[^>]*>([\s\S]*)<\/div>\s*<\/section>/)?.[1];
   if (!inner) throw new Error(`Could not extract legal content from ${kind}`);
   const cleaned = inner.replace(/<p[^>]*>\s*©\s*2025[\s\S]*?<\/p>/i, '').replace(/src="logo\.png"/g, 'src="/assets/logo.avif"');

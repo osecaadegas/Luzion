@@ -1,4 +1,4 @@
-import { anglesFor, cabins, paintColours, roofFinishes, vehiclePhotos, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { anglesFor, cabins, paintColours, roofFinishes, vehiclePhotos, wheels } from '../../assets/site/vehicle-configurations.mjs';
 
 export function vehicleGalleryImages(product) {
   return vehiclePhotos(product.slug, product.name) ?? product.images;

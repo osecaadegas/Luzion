@@ -6,15 +6,22 @@ This repository is a static GitHub Pages site. `npm run build` pre-renders the h
 
 - `data/site.mjs`: brand, address, opening hours, phone, email and map pin.
 - `data/site-config.json`: the existing public Web3Forms access key. It is used in the generated contact forms; it is not a server secret. Check form delivery with the account owner before publishing.
-- `data/catalogue.mjs`: four categories, subcategories, product records, variant data, documentation links and category-specific specification labels.
+- `data/catalogue/categories.mjs`: categories, subcategories and category-specific specification labels.
+- `data/catalogue/products/`: product records by family, including variants and documentation links.
+- `data/catalogue/index.mjs`: combines the product records in display order and filters the published catalogue.
+- `data/catalogue/xiangyuan-spec-sheets.mjs`: translated Xiangyuan manufacturer specifications displayed next to the galleries.
 - `scripts/build.mjs`: reusable static templates and sitemap generation.
 - `assets/site/site.css`, `assets/site/site.js`: visual system and interactions.
 - `assets/site/logic.mjs`: savings and microcar delivery estimates.
+- `assets/media/root/` and `assets/media/site/`: source files for the loose public media at `/assets/` and `/assets/site/`. The build copies these files to their existing public paths.
+- `assets/configurador-xiangyuan/`, `assets/manuais/` and the product image folders remain grouped by their public use.
+- `scripts/render/`: page component renderers used by `scripts/build.mjs`.
+- `data/legal/`: source text for the generated legal pages. The existing `legalidades/` pages keep their public URLs.
 
 ## Add a product
 
-1. Add approved product images to `assets/`. Distinguish presentation imagery from documentary photographs, and confirm the depicted model and image rights before publication.
-2. Add a record to `products` in `data/catalogue.mjs` with a unique `id` and `slug`. Start with `status: 'draft'`.
+1. Add approved product images to the relevant product folder in `assets/`. For images served directly from `/assets/` or `/assets/site/`, edit the source in `assets/media/root/` or `assets/media/site/` and run the build. Distinguish presentation imagery from documentary photographs, and confirm the depicted model and image rights before publication.
+2. Add a record with a unique `id` and `slug` to the appropriate family in `data/catalogue/products/`. Start with `status: 'draft'`. Register the record in `data/catalogue/index.mjs` if the family does not already export it as part of a collection.
 3. Assign `categoryId` and a matching `subcategory` slug. If a product belongs in another listing within the same category, use `additionalSubcategories`. Fill `name`, `brand`, `model`, descriptions, image gallery and verified specification keys only. Use the `specificationLabels` for that category; add a label there for a new verified technical field.
 4. Set `price: null` if no price is confirmed. A numeric price needs its VAT treatment checked; `vatIncluded` must be `true`, `false` or `null` until confirmed. Never copy the microcar price to other models.
 5. Add documentation, warranty, safety, availability and stock values only when supported by current supplier information. Leave unknown fields `null` or empty.
