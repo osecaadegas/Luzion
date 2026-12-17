@@ -22,12 +22,12 @@ const pickup = {
 
 // Match the six documented product pages. The CMS model field can be abbreviated or shared.
 const productSheets = new Map([
-  ['xiangyuan-sx-sq4', ['SX-SQ4', { ...compact, dimensions: '2 300 × 1 000 × 1 495 mm ou 2 310 × 1 100 × 1 540 mm', wheelbase: '1 540 mm', range: 'Até 80 ou 130 km', curbWeight: '282 kg', frontTyre: '125/65-12' }]],
-  ['luzion-tres-rodas', ['AERA-SQ3', compact]],
+  ['xiangyuan-sx-sq4', ['Luzion SQ4', { ...compact, dimensions: '2 300 × 1 000 × 1 495 mm ou 2 310 × 1 100 × 1 540 mm', wheelbase: '1 540 mm', range: 'Até 80 ou 130 km', curbWeight: '282 kg', frontTyre: '125/65-12' }]],
+  ['luzion-tres-rodas', ['Luzion SQ3', compact]],
   ['xiangyuan-triciclo-lazer', ['AERA-Tricycle-Leisure', compact]],
-  ['xiangyuan-sq3-pickup', ['AERA-SQ3-Pickup Truck', pickup]],
-  ['xiangyuan-sq4-pickup', ['AERA-SQ4-Pickup Truck', pickup]],
-  ['xiangyuan-sq4-cargo-box', ['AERA-SQ4-Cargo With Box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]]
+  ['xiangyuan-sq3-pickup', ['Luzion SQ3 Pickup', pickup]],
+  ['xiangyuan-sq4-pickup', ['Luzion SQ4 Pickup', pickup]],
+  ['xiangyuan-sq4-cargo-box', ['Luzion SQ4 Cargo Box', { ...pickup, curbWeight: '360 kg', cargoBoxDimensions: '1 140 × 1 100 × 920 mm' }]]
 ]);
 
 // Configuração de 1.100 mm registada nas linhas SQ3 e SQ4 da encomenda LUZ-PO-2026-0001.

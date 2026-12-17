@@ -318,7 +318,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       const flagFollowUp = Boolean(!testMode && answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
       if (!testMode && flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
-        const model = /\b(?:sq ?4|4 rodas|quatro rodas)\b/i.test(question) ? 'SX-SQ4' : /\b(?:sq ?3|3 rodas|três rodas)\b/i.test(question) ? 'SQ3' : null;
+        const model = /\b(?:sq ?4|4 rodas|quatro rodas)\b/i.test(question) ? 'Luzion SQ4' : /\b(?:sq ?3|3 rodas|três rodas)\b/i.test(question) ? 'Luzion SQ3' : null;
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
         const consentQuestion = answer.reply.includes('ficha de reserva')

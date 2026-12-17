@@ -255,7 +255,7 @@ if (gallery) {
     showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
   const config = gallery.querySelector('[data-vehicle-config]');
-  if (config) void import('./vehicle-configurator.mjs?v=acabamentos-luzion').then(({mountConfigurator}) => mountConfigurator(config));
+  if (config) void import('./vehicle-configurator.mjs?v=cores-luzion-2').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -279,13 +279,13 @@ if (form) {
   if (selectedProduct || selectedCategory) categorySelect.value = selectedProduct?.categoryId || selectedCategory.id;
   if (params.get('campanha') === 'natal-2026' && selectedType === 'produto') {
     const message = form.querySelector('#form-message');
-    if (!message.value) message.value = 'Gostaria de saber como reservar um microcarro SQ3 ou SQ4 na Campanha de Natal Luzion.';
+    if (!message.value) message.value = 'Gostaria de saber como reservar ' + (selectedProduct?.name || 'um microcarro SQ3 ou SQ4') + ' na Campanha de Natal Luzion.';
   }
   if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
-    void import('./vehicle-configurations.mjs?v=acabamentos-luzion').then(({selectionSummary}) => {
+    void import('./vehicle-configurations.mjs?v=cores-luzion-2').then(({selectionSummary}) => {
       const message = form.querySelector('#form-message');
       const selection = selectionSummary(selectedProduct.slug, params);
-      if (selection && !message.value && product.value === selectedProduct.slug) message.value = `Configuração pretendida: ${selection}\n\n`;
+      if (selection && product.value === selectedProduct.slug && (!message.value || message.value.startsWith('Gostaria de saber como reservar '))) message.value = `Configuração pretendida: ${selection}\n\n${message.value}`;
     });
   }
   form.querySelector('#source-page').value = document.referrer && new URL(document.referrer).origin === location.origin ? new URL(document.referrer).pathname : location.pathname;
@@ -364,6 +364,17 @@ if (form) {
     button.disabled = true; button.textContent = 'A enviar…'; status.textContent = '';
     try {
       const payload=new FormData(form);
+      if (new URL(form.action).pathname === '/api/enquiries') {
+        payload.set('category_id',categorySelect.value);
+        if (selectedProduct && product.value === selectedProduct.slug) {
+          for (const key of ['cor','interior','jantes','acabamento']) {
+            if (params.has(key)) payload.set(key,params.get(key));
+          }
+        }
+        if (params.get('campanha') === 'natal-2026' && (!product.value || ['luzion-tres-rodas','xiangyuan-sx-sq4'].includes(product.value))) {
+          payload.set('campanha','natal-2026');
+        }
+      }
       if(new URL(form.action).pathname==='/api/enquiries' && globalThis.crypto?.randomUUID) {
         requestId ??= crypto.randomUUID();
         payload.set('request_id',requestId);

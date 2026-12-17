@@ -3,11 +3,11 @@ import { commercialProduct } from './support-chat-knowledge.mjs';
 
 const models = [
   { label: 'Luzion SQ3 (3 rodas)', path: '/produtos/luzion-tres-rodas/' },
-  { label: 'Luzion SX-SQ4 (4 rodas)', path: '/produtos/xiangyuan-sx-sq4/' }
+  { label: 'Luzion SQ4 (4 rodas)', path: '/produtos/xiangyuan-sx-sq4/' }
 ];
 const price = commercialProduct.basePriceEur.toLocaleString('pt-PT', { useGrouping: 'always' }).replace(/\s/g, '.') + ' €';
-const licence = 'Pode conduzir os microcarros homologados L6e SQ3 e SX-SQ4 a partir dos 16 anos com carta AM.';
-const choose = 'Preferes o SQ3 de 3 rodas ou o SX-SQ4 de 4 rodas?';
+const licence = 'Pode conduzir os microcarros homologados L6e Luzion SQ3 e Luzion SQ4 a partir dos 16 anos com carta AM.';
+const choose = 'Preferes o Luzion SQ3 de 3 rodas ou o Luzion SQ4 de 4 rodas?';
 const pay = 'Pensas pagar a pronto ou financiar?';
 
 export function directSalesReply(text, campaign, followUp, previous = '', priorProduct = '', history = '') {
@@ -48,14 +48,14 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     && !/\b(?:cor|cores|jantes|sem iva|empresa|pecas|prestacao|mensalidade|seguro|reparacao)\b/.test(text);
   const known = /\b(?:sq ?[34]|[34] rodas)\b/.test(text) || (!car && /\b(?:sq ?[34]|[34] rodas)\b/.test(priorProduct));
   if (/diferenc|comparar|melhor para/.test(text) && /sq ?[34]|rodas|modelos/.test(text+' '+priorProduct)) {
-    return answer('O SQ3 (3 rodas) é ágil na cidade e fácil de estacionar em espaços pequenos. O SX-SQ4 (4 rodas) oferece mais estabilidade e uma condução mais próxima de um automóvel tradicional. Ambos são 100% elétricos, desde '+price+' com IVA incluído, e permitem conduzir com carta AM a partir dos 16 anos.',models);
+    return answer('O Luzion SQ3 (3 rodas) é ágil na cidade e fácil de estacionar em espaços pequenos. O Luzion SQ4 (4 rodas) oferece mais estabilidade e uma condução mais próxima de um automóvel tradicional. Ambos são 100% elétricos, desde '+price+' com IVA incluído, e permitem conduzir com carta AM a partir dos 16 anos.',models);
   }
   if (campaign && /(?:400|oferta|carta|beneficio)/.test(text) && /dinheiro|numerario|converter/.test(text))
     return answer('Não. Os 400 € são o limite pago à escola pela formação e primeira tentativa da AM. A oferta não se converte em dinheiro nem se acumula com a entrega.');
   if (campaign && /segunda tentativa|2\.?[aª]? tentativa|reprovar|chumbar/.test(text))
     return answer('A oferta cobre a primeira apresentação a cada prova obrigatória. A segunda tentativa e as aulas extra ficam a seu cargo.');
   if (campaign && /acores|madeira|ilhas/.test(text) && (delivery || followUp)) return answer('A entrega gratuita da campanha aplica-se apenas em Portugal Continental, numa única entrega após conclusão da compra, para quem já tem título válido.');
-  const closing = !known ? 'Prefere o SQ3 de 3 rodas ou o SX-SQ4 de 4 rodas para comprar a pronto ou financiar?' : !/\b(?:a pronto|pronto pagamento|quero financiar)\b/.test(text) ? pay : 'Quer avançar com a reserva?';
+  const closing = !known ? 'Prefere o Luzion SQ3 de 3 rodas ou o Luzion SQ4 de 4 rodas para comprar a pronto ou financiar?' : !/\b(?:a pronto|pronto pagamento|quero financiar)\b/.test(text) ? pay : 'Quer avançar com a reserva?';
   if (campaign && ((offer && (am || delivery || /\b(?:campanha|natal|oferta)\b/.test(text))) || (followUp && (am || delivery || finance || /\b(?:reserva|seguro|limite|unidades)\b/.test(text))) || (finance && /reserv|recus|devol|indisponivel/.test(text)))) {
     const parts = followUp && !offer && !/limite|unidades|reserva/.test(text) ? [] : ['A campanha de Natal vai de 15/12/2026 a 15/01/2027 ou até esgotar o lote inicial de 12 SQ4 e 2 SQ3. Para consumidores, uma unidade por pessoa e por modelo no próximo lote. Os 2.000 € são um adiantamento descontado no preço total, sem natureza de sinal.'];
     if (/seguro/.test(text)) parts.push('O seguro não está incluído.');
@@ -74,7 +74,7 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     const use = profile === 'família' ? 'A cabine protege da chuva e do frio e dá mais independência nas deslocações.'
       : profile === 'deslocações diárias' ? 'Podes carregar em casa numa tomada adequada e comparar a poupança com o teu percurso habitual.' : '';
     const question = profile ? 'Quantos quilómetros fazem por dia?' : 'Que uso pensas dar ao carro?';
-    return answer([use, asksPrice && 'O Luzion SQ3 (3 rodas) e o Luzion SX-SQ4 (4 rodas) começam ambos nos ' + price + ' com IVA incluído.', photos && 'Aqui tens as fotos e as fichas dos dois modelos.', licence, asksPrice && 'Podes pagar a pronto ou financiar por cerca de 120 € a 150 €/mês, conforme a entrada e o prazo, sujeito a aprovação.', question].filter(Boolean).join(' '), models);
+    return answer([use, asksPrice && 'O Luzion SQ3 (3 rodas) e o Luzion SQ4 (4 rodas) começam ambos nos ' + price + ' com IVA incluído.', photos && 'Aqui tens as fotos e as fichas dos dois modelos.', licence, asksPrice && 'Podes pagar a pronto ou financiar por cerca de 120 € a 150 €/mês, conforme a entrada e o prazo, sujeito a aprovação.', question].filter(Boolean).join(' '), models);
   }
   if ((am || /\bhomologacao\b/.test(text)) && !/\b(?:teste|test[ -]?drive|suspensa|apreendida|cassada|categoria b|carta b|renovar|perdi|roubada|inibido|taxa)\b/.test(text)) {
     if (/\b(?:tenho|fiz) (?:16|17) anos\b/.test(text))

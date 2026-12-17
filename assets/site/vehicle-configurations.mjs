@@ -1,9 +1,10 @@
-const directory = '/assets/configurador-xiangyuan/';
+import { hasLuzionColours, luzionColours, luzionPhoto } from './luzion-colours.mjs';
+export const directory = '/assets/configurador-xiangyuan/';
 const studio = directory + 'catalogo-z/';
 const front = 'Frente a três quartos';
 const opposite = 'Lado oposto';
 const rear = 'Traseira';
-const models = {
+export const models = {
   'xiangyuan-sx-sq4': { file: 'sx-sq4', cover: '3', extra: [['sx-sq4-oposto', opposite], ['sx-sq4-rear', 'Traseira a três quartos']] },
   'luzion-tres-rodas': { file: 'sq3', cover: '3', extra: [['sq3-oposto', opposite], ['sq3-traseira', rear]] },
   'xiangyuan-triciclo-lazer': { file: 'leisure', cover: '16', extra: [['leisure-oposto', opposite]] },
@@ -40,15 +41,21 @@ export const defaultPaintFor = slug => modelFor(slug)?.cover || '';
 
 export function paintPhotoFor(slug, reference, secondView = false, finish = roofFinishes[0].id) {
   const model = modelFor(slug);
+  if (finish==='luzion') return secondView ? null : luzionPhoto(slug,reference);
   const roof = roofFinishes.find(item => item.id === finish);
   if (!model || !roof || !paintColours.some(paint => paint.id === reference)) return null;
-  return directory + roof.album + '/' + model.file + '-cor-' + reference + (secondView ? '-vista-2' : '') + '.jpg';
+  // Optional per-model root, e.g. /assets/cores/sq3/ with the same roof albums.
+  return (model.paintDirectory ?? directory) + roof.album + '/' + model.file + '-cor-' + reference + (secondView ? '-vista-2' : '') + '.jpg';
 }
+
+export const paletteFor = (slug,finish) => hasLuzionColours(slug) && finish==='luzion' ? luzionColours : paintColours;
+export const finishesFor = slug => hasLuzionColours(slug)
+  ? [{id:'luzion',label:'Cores Luzion'},...roofFinishes] : roofFinishes;
 
 export function anglesFor(slug) {
   const model = modelFor(slug);
   if (!model) return null;
-  return [{src: paintPhotoFor(slug,model.cover), label:front},
+  return [{src: luzionPhoto(slug,model.cover) ?? paintPhotoFor(slug,model.cover), label:front},
     ...model.extra.map(([file,label]) => ({src:studio + file + '.jpg',label}))];
 }
 
@@ -58,10 +65,10 @@ export function vehiclePhotos(slug, name) {
 
 export function selectionSummary(slug, params) {
   if (!anglesFor(slug)) return '';
-  const paint = paintColours.find(item => item.id === params.get('cor'));
+  const paint = paletteFor(slug,params.get('acabamento')).find(item => item.id === params.get('cor'));
   const cabin = cabins.find(item => item.id === params.get('interior'));
   const wheel = wheels.find(item => item.id === params.get('jantes'));
-  const roof = roofFinishes.find(item => item.id === params.get('acabamento'));
+  const roof = finishesFor(slug).find(item => item.id === params.get('acabamento'));
   return [paint && `Cor exterior ${paint.id} (${paint.label})`, cabin && `Interior ${cabin.label.toLowerCase()}`,
     wheel && `Jantes ${wheel.label.toLowerCase()}`, roof?.label].filter(Boolean).join(' · ');
 }

@@ -1,3 +1,4 @@
+import { publicModelText } from '../assets/site/luzion-colours.mjs';
 import { internalOnly, informal, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { documentState } from './marta-triage.mjs';
@@ -326,6 +327,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         if (campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)) {
           result.reply = protectDelivery(result.reply,text);
         }
+        result.reply = publicModelText(result.reply);
         if (neutral) result.reply = courteous(result.reply);
         if (inWhatsApp && !result.handoff && !result.salesContact) {
           const media = vehicleMedia(text,result.reply,subject);

@@ -13,7 +13,7 @@ const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
   categories: [{ id: 'urban', name: 'Mobilidade Urbana' }],
   publishedProducts: [
-    { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', model: 'SX-SQ4', name: 'Mini carro elétrico SX-SQ4',
+    { status: 'published', categoryId: 'urban', slug: 'xiangyuan-sx-sq4', model: 'SQ4', name: 'Luzion SQ4',
       price: { mode: 'from', amount: 7995, vatIncluded: true }, specs: { range: 'Até 100 km na versão anunciada' }, specLabels: { range: 'Autonomia' },
       margin: 999, privateNote: 'CONFIDENCIAL', images: [{ src: '/original-fornecedor.jpg' }] },
     { status: 'draft', slug: 'oculto', name: 'Rascunho privado' }
@@ -111,7 +111,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   assert.deepEqual(await response.json(), {
-    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Mini carro elétrico SX-SQ4' }]
+    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }]
   });
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
@@ -190,7 +190,7 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   assert.equal(upstream.request.reasoning_effort, 'none');
   assert.deepEqual(upstream.request.response_format.json_schema.schema.required, ['reply', 'paths']);
   assert.deepEqual(upstream.request.messages.map(message => message.role), ['system', 'user', 'assistant', 'user']);
-  assert.match(upstream.request.messages[0].content, /Mini carro elétrico SX-SQ4/);
+  assert.match(upstream.request.messages[0].content, /Luzion SQ4/);
   assert.doesNotMatch(upstream.request.messages[0].content, /CONFIDENCIAL|Rascunho privado|original-fornecedor/);
   assert.equal(upstream.request.messages.at(-1).content, 'Quando abrem? O meu email é [email].');
 });
@@ -583,7 +583,7 @@ test('both channels generate sales answers with Gemini before any local fallback
   const cases = [
     ['Preciso da carta AM. Como funciona a oferta?', 'Pagamos à escola até 400 € pela preparação e primeira tentativa.'],
     ['Já tenho carta AM. A entrega é oferecida?', 'Sim, inclui uma entrega em Portugal Continental após a compra.'],
-    ['Qual o valor do carro?', 'Tanto o SQ3 como o SX-SQ4 começam nos 7.995 € com IVA.'],
+    ['Qual o valor do carro?', 'Tanto o Luzion SQ3 como o Luzion SQ4 começam nos 7.995 € com IVA.'],
     ['Estão abertos ao sábado?', 'Não, estamos abertos de segunda a sexta das 08h às 19h.'],
     ['Tem fotos do interior?', 'Aqui tem o interior dos dois microcarros.'],
     ['O SQ4 tem homologação?', 'O SQ4 é um microcarro homologado.'],
@@ -697,9 +697,9 @@ test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
   assert.equal(informal(['pode ajudar-me?']),false);
   assert.ok(internalOnly('Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.'));
   const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'],'https://www.luzion.pt');
-  assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3'],['image','Luzion SX-SQ4']]);
-  assert.match(payloads[0].image.link,/\/sq3-cor-3\.jpg$/);
-  assert.match(payloads[1].image.link,/\/sx-sq4-cor-3\.jpg$/);
+  assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3'],['image','Luzion SQ4']]);
+  assert.match(payloads[0].image.link,/\/sq3\/03-sky-blue\.jpg$/);
+  assert.match(payloads[1].image.link,/\/sq4\/03-sky-blue\.jpg$/);
   assert.deepEqual(vehicleMedia('Tem fotos do SQ3?','Sim.'),['sq3']);
   assert.deepEqual(vehicleMedia('Qual o preço da pickup SQ4?','SQ4'),[]);
   assert.deepEqual(vehicleMedia('E o valor?','SQ3 e SX-SQ4','sq3 e sx-sq4'),['sq3','sx-sq4']);

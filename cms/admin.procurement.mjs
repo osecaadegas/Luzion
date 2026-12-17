@@ -593,7 +593,7 @@ export function createProcurement(ui) {
     button('+ Adicionar modelo',controls,()=>modelEditor(),true);
     button('+ Adicionar cor',controls,()=>colourEditor());
     button('Importar catálogo Excel',controls,()=>importer());
-    button('Importar catálogo inicial SX-SQ4',controls,()=>importer(true));
+    button('Importar catálogo inicial Luzion SQ4',controls,()=>importer(true));
     const filters=toolbar();
     const term=field(filters,'Pesquisar modelo, cor ou referência',browse.term,'search');
     const select=(key,label,options)=>field(filters,label,browse[key],'text',options);
@@ -727,7 +727,7 @@ export function createProcurement(ui) {
   }
 
   async function importer(initial=false) {
-    layout(initial?'Importar catálogo inicial SX-SQ4':'Importar catálogo Excel',
+    layout(initial?'Importar catálogo inicial Luzion SQ4':'Importar catálogo Excel',
       initial?'Carregue o ficheiro mestre original para importar as 30 referências, os exemplos e o rascunho de 14 veículos.':
         'Escolha o modelo de destino. Reveja as colunas, referências e imagens antes de confirmar.');
     const [people,records]=await Promise.all([suppliers(),models()]);
@@ -1933,7 +1933,7 @@ export function createProcurement(ui) {
     layout('Importar e exportar catálogos');
     const tools=toolbar();
     button('Importar cores de um modelo',tools,()=>importer());
-    button('Importar catálogo inicial SX-SQ4',tools,()=>importer(true));
+    button('Importar catálogo inicial Luzion SQ4',tools,()=>importer(true));
     const people=await suppliers();
     if(!people.length){empty('Adicione um fornecedor para importar.',main);return;}
     const supplier=field(tools,'Fornecedor',librarySupplier || people[0].id,'text',choices(people,supplierLabel));

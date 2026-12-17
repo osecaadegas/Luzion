@@ -1,3 +1,4 @@
+import { publicVehicle, publicModelText } from '../assets/site/luzion-colours.mjs';
 import { createClient } from '@supabase/supabase-js';
 import { business, mainRoutes } from '../data/site.mjs';
 import { categories as catalogueCategories } from '../data/catalogue.mjs';
@@ -133,8 +134,15 @@ export async function loadSite(db) {
     let current=leaf;
     while(!current.template_id && map.has(current.parent_id)) current=map.get(current.parent_id);
     const template = current.template_id || current.id;
-    return productFromRow(row, leaf.root, { ...leaf, route: leaf.route.slice(leaf.root.route.length + 1) }, fields.filter(field => field.category_id === template));
+    return publicVehicle(productFromRow(row, leaf.root, { ...leaf, route: leaf.route.slice(leaf.root.route.length + 1) }, fields.filter(field => field.category_id === template)));
   });
+  for (const category of categories) {
+    for (const section of [category,...category.subcategories]) {
+      for (const key of ['description','introduction','seoTitle','seoDescription']) {
+        if (key in section) section[key]=publicModelText(section[key]);
+      }
+    }
+  }
   // Root-level products have no subcategory.
   for (const product of publishedProducts) if (!product.subcategory) product.subcategory = null;
   const stored = settings.find(row => row.id === 'business').data;

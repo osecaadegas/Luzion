@@ -1,4 +1,4 @@
-import { anglesFor, cabins, paintColours, roofFinishes, vehiclePhotos, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { anglesFor, cabins, paletteFor, finishesFor, vehiclePhotos, wheels } from '../assets/site/vehicle-configurations.mjs';
 
 export function vehicleGalleryImages(product) {
   return vehiclePhotos(product.slug, product.name) ?? product.images;
@@ -6,7 +6,8 @@ export function vehicleGalleryImages(product) {
 
 export function renderVehicleConfigurator(product, escape) {
   if (!anglesFor(product.slug)) return '';
-  const paints = paintColours.map(({ id, label, hex }) =>
+  const finishes = finishesFor(product.slug);
+  const paints = paletteFor(product.slug,finishes[0].id).map(({ id, label, hex }) =>
     `<button type="button" class="vehicle-swatch" data-vehicle-paint="${id}" aria-label="Cor ${id} · ${label}" title="${label}" aria-pressed="false"><span class="vehicle-swatch-chip" style="--vehicle-paint:${hex}" aria-hidden="true"></span>${id}</button>`).join('');
   const finish = (label, name, values) => `<label>${label}<select name="${name}"><option value="">Por escolher</option>${values.map(item =>
     `<option value="${item.id}">${item.label}</option>`).join('')}</select></label>`;
@@ -18,9 +19,9 @@ export function renderVehicleConfigurator(product, escape) {
     </fieldset>
     <div class="vehicle-finishes">
       <div class="vehicle-body-finish">
-        <label>Acabamento exterior<select name="acabamento" aria-describedby="vehicle-roof-help">${roofFinishes.map(roof =>
+        <label>Acabamento exterior<select name="acabamento" aria-describedby="vehicle-roof-help">${finishes.map(roof =>
           `<option value="${roof.id}">${roof.label}</option>`).join('')}</select></label>
-        <p id="vehicle-roof-help" class="small-note">O capô acompanha a cor da carroçaria.</p>
+        <p id="vehicle-roof-help" class="small-note">${finishes[0].id==='luzion' ? 'As outras opções mostram simulações de tejadilho com uma paleta própria.' : 'O capô acompanha a cor da carroçaria.'}</p>
       </div>
       ${finish('Interior','interior',cabins)}${finish('Jantes','jantes',wheels)}
     </div>

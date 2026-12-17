@@ -1,3 +1,4 @@
+import { enquiryContext, contextFields } from './enquiry-context.mjs';
 import { classify, saveSummary } from './marta-triage.mjs';
 import { createServer } from 'node:http';
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
@@ -181,7 +182,7 @@ async function submit(req,res) {
       message.length<2 || message.length>5000 || phone.length>80 || company.length>150) {
     return json(res,400,{success:false,message:'Verifique os dados do pedido.'});
   }
-  const details = {};
+  const details = enquiryContext(get);
   for (const field of ['tipo_pedido','quantidade','localidade','aplicacao','data_preferida','horario_preferido','codigo_postal_entrega','marketing']) {
     details[field] = get(field).slice(0,1000);
   }
@@ -245,7 +246,7 @@ async function submit(req,res) {
   form.delete('chat_session_id');
   if (!preview && process.env.WEB3FORMS_NOTIFY === 'true') {
     form.set('access_key',formConfig.web3formsAccessKey);
-    for (const field of ['email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);
+    for (const field of [...contextFields,'email_to','redirect','subject','from_name','utm_campaign','request_id','advertising_consent','referral_consent']) form.delete(field);
     try {
       const result = await fetch('https://api.web3forms.com/submit',{method:'POST',body:form,signal:AbortSignal.timeout(5000)});
       if (!result.ok || !(await result.json()).success) console.error('Web3Forms notification rejected');

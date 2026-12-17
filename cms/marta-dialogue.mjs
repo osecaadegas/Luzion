@@ -1,5 +1,6 @@
+import { luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
-import { defaultPaintFor, paintPhotoFor } from '../assets/site/vehicle-configurations.mjs';
+import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
 export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
 export const informal = turns => !turns.some(t=>/nao (?:me )?trates por tu|prefiro tratamento formal/.test(t)) && turns.some(t => /\b(?:tu|podes|consegues|tens|achas|ajuda-me|diz-me|mostra-me|explica-me|trata-me por tu)\b/.test(t));
@@ -27,7 +28,7 @@ const modelIds = text => [/\b(?:sq ?3|3 rodas|tres rodas)\b/.test(text) && 'sq3'
   /\b(?:sq ?4|4 rodas|quatro rodas)\b/.test(text) && 'sx-sq4'].filter(Boolean);
 const vehicles = {
   sq3:{slug:'luzion-tres-rodas', caption:'Luzion SQ3'},
-  'sx-sq4':{slug:'xiangyuan-sx-sq4', caption:'Luzion SX-SQ4'}
+  'sx-sq4':{slug:'xiangyuan-sx-sq4', caption:'Luzion SQ4'}
 };
 export function vehicleMedia(question,reply,subject='') {
   const text = normaliseQuestion(question);
@@ -52,7 +53,7 @@ export function vehiclePayloads(ids,origin) {
   for (const id of new Set(ids)) {
     if (!Object.hasOwn(vehicles,id)) continue;
     const {slug,caption}=vehicles[id];
-    const link=new URL(paintPhotoFor(slug,defaultPaintFor(slug)),origin);
+    const link=new URL(luzionPhoto(slug,defaultPaintFor(slug)),origin);
     if (link.protocol!=='https:') continue;
     payloads.push({messaging_product:'whatsapp',type:'image',image:{link:link.href,caption}});
   }

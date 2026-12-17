@@ -1,3 +1,6 @@
+import { finishesFor, paletteFor } from '../assets/site/vehicle-configurations.mjs';
+import { luzionPhoto, luzionColours } from '../assets/site/luzion-colours.mjs';
+import { enquiryContext } from '../cms/enquiry-context.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -125,7 +128,7 @@ test('manufacturer sheets show the translated specifications of each model besid
   const cms = createRenderer({ dynamic: true });
   const luzionMicrocar = products.find(product => product.slug === 'luzion-microcarro-eletrico');
   assert.doesNotMatch(cms.productPage({ ...luzionMicrocar, model: 'SX-SQ4' }), /class="manufacturer-sheet"/);
-  for (const [slug, model, reference] of [['luzion-tres-rodas', 'SQ3', 'AERA-SQ3'], ['xiangyuan-triciclo-lazer', 'AERA-Leisure', 'AERA-Tricycle-Leisure']]) {
+  for (const [slug, model, reference] of [['luzion-tres-rodas', 'SQ3', 'Luzion SQ3'], ['xiangyuan-triciclo-lazer', 'AERA-Leisure', 'AERA-Tricycle-Leisure']]) {
     const product = products.find(item => item.slug === slug);
     assert.ok(cms.productPage({ ...product, model }).includes(`<p class="manufacturer-sheet-model">${reference}</p>`));
   }
@@ -144,12 +147,12 @@ test('Xiangyuan galleries use Luzion colour chips and each roof finish in two vi
     assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
     const roofSelect = page.match(/<select name="acabamento"[^>]*>([\s\S]+?)<\/select>/)?.[1] || '';
     assert.deepEqual([...roofSelect.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].map(([,id,label]) => ({id,label})),
-      roofFinishes.map(({id,label}) => ({id,label})));
+      finishesFor(product.slug).map(({id,label}) => ({id,label})));
     assert.doesNotMatch(page, /data-paint-mode|amostras-fabricante|assets\/manufacturer\/xiangyuan/);
-    assert.match(page,/site\.js\?v=acabamentos-luzion/);
+    assert.match(page,/site\.js\?v=cores-luzion-2/);
     assert.ok(paintColours.some(paint => paint.id === defaultPaintFor(product.slug)));
     for (const photo of angles) assert.ok(existsSync(join(root,photo.src.slice(1))) && page.includes(photo.src));
-    for (const paint of paintColours) assert.ok(page.includes("--vehicle-paint:" + paint.hex), paint.id);
+    for (const paint of paletteFor(product.slug,"luzion")) assert.ok(page.includes("--vehicle-paint:" + paint.hex), paint.id);
     const colourPhotos = paintColours.flatMap(paint => roofFinishes.flatMap(({ id }) =>
       [paintPhotoFor(product.slug,paint.id,false,id),paintPhotoFor(product.slug,paint.id,true,id)]));
     assert.equal(new Set(colourPhotos).size,180);
@@ -162,7 +165,7 @@ test('Xiangyuan galleries use Luzion colour chips and each roof finish in two vi
     choice.set('acabamento', id);
     assert.equal(selectionSummary('xiangyuan-sx-sq4',choice),`Cor exterior 23 (Vermelho metalizado) · Interior bege · Jantes pretas · ${label}`);
   }
-  assert.match(read('contactos/index.html'),/site\.js\?v=acabamentos-luzion/);
+  assert.match(read('contactos/index.html'),/site\.js\?v=cores-luzion-2/);
   assert.equal(selectionSummary('xiangyuan-sx-sq4',new URLSearchParams('cor=31&interior=<script>&jantes=none&acabamento=incorreto')),'');
   assert.equal(selectionSummary('luzion-microcarro-eletrico',choice),'');
   assert.equal(paintPhotoFor('xiangyuan-sx-sq4','31'),null);
@@ -297,7 +300,7 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.ok(!threeWheels.includes('Agendar test drive'));
   assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
   assert.ok(threeWheels.includes('"manufacturer":{'));
-  assert.ok(threeWheels.includes('AERA-SQ3'));
+  assert.ok(threeWheels.includes('Luzion SQ3'));
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas').at(-1).src));
   assert.ok(threeWheels.includes('Os valores e equipamentos indicados podem variar conforme a versão.'));
@@ -420,4 +423,33 @@ test('enquiry succeeds only after an accepted backend response', async () => {
   assert.equal(calls[0][1].body, body);
   await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: false, json: async () => ({ success: true }) })));
   await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: true, json: async () => ({ success: false }) })));
+});
+
+test('enquiry attribution validates options without leaking URLs or unrelated campaign data',()=>{
+  const params=new URLSearchParams('produto=xiangyuan-sx-sq4&cor=2&interior=bege&jantes=pretas&campanha=natal-2026&utm_source=facebook&utm_medium=paid&utm_term=user@example.com&source_page=/produtos/xiangyuan-sx-sq4/&category_id=urban');
+  const context=()=>enquiryContext(key=>params.get(key)||'');
+  assert.deepEqual(context(),{product_slug:'xiangyuan-sx-sq4',cor:'2',cor_nome:'Branco',interior:'bege',jantes:'pretas',campanha:'natal-2026',utm_source:'facebook',utm_medium:'paid',source_page:'/produtos/xiangyuan-sx-sq4/',category_id:'urban'});
+  params.set('produto','xiangyuan-sq4-pickup');
+  params.set('cor','999');
+  assert.equal(context().cor,undefined);
+  assert.equal(context().campanha,undefined);
+});
+
+test('four independent Luzion palettes with exact paths and backwards compatible selections',()=>{
+  const seen=new Set();
+  for (const slug of ['luzion-tres-rodas','xiangyuan-sx-sq4','xiangyuan-sq3-pickup','xiangyuan-sq4-pickup']) {
+    const html=read('produtos/'+slug+'/index.html');
+    assert.doesNotMatch(html,/SX-SQ4|AERA-SQ[34]/);
+    assert.ok(html.includes('<option value="luzion">Cores Luzion</option>'));
+    for (const {id,label} of luzionColours) {
+      const file=luzionPhoto(slug,id);
+      assert.ok(html.includes('title="'+label+'"'));
+      assert.ok(existsSync(join(root,file.slice(1))));
+      assert.match(file,/\/[0-9]{2}-[a-z-]+\.jpg$/);
+      assert.ok(selectionSummary(slug,new URLSearchParams('cor='+id+'&acabamento=luzion')).includes(label));
+      seen.add(file);
+    }
+  }
+  assert.equal(seen.size,120);
+  assert.equal(luzionPhoto('xiangyuan-sq4-cargo-box','3'),null);
 });

@@ -1,4 +1,4 @@
-import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, wheels } from './vehicle-configurations.mjs?v=acabamentos-luzion';
+import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels } from './vehicle-configurations.mjs?v=cores-luzion-2';
 
 export function mountConfigurator(config) {
   const gallery = config.closest('[data-product-gallery]');
@@ -41,10 +41,11 @@ export function mountConfigurator(config) {
   }
 
   function modelView(paint, index) {
-    const views = paint ? angles.slice(0, 2).map((angle, i) => ({
+    const views = paint && roofInput.value === "luzion" ? [{src:paintPhotoFor(slug,paint.id,false,roofInput.value),label:paint.label}] : paint ? angles.slice(0, 2).map((angle, i) => ({
       ...angle,
       src: paintPhotoFor(slug, paint.id, i === 1, roofInput.value)
     })) : angles;
+    for (const control of gallery.querySelectorAll('[data-gallery-previous],[data-gallery-next]')) control.hidden = views.length < 2;
     const selected = Math.min(index ?? (paint ? paintIndex : baseIndex), views.length - 1);
     if (paint) paintIndex = selected;
     else baseIndex = selected;
@@ -64,7 +65,7 @@ export function mountConfigurator(config) {
 
   async function showPhoto(index) {
     const request = ++version;
-    const paint = paintColours.find(item => item.id === paintId);
+    const paint = paletteFor(slug,roofInput.value).find(item => item.id === paintId);
     if (!paint) {
       const { src, alt } = modelView(null, index);
       gallery.removeAttribute('aria-busy');
@@ -73,8 +74,8 @@ export function mountConfigurator(config) {
       return;
     }
 
-    const roof = roofFinishes.find(item => item.id === roofInput.value);
-    const label = `Vista ilustrativa · Ref. ${paint.id} · ${roof.label}`;
+    const roof = finishesFor(slug).find(item => item.id === roofInput.value);
+    const label = `Vista ilustrativa · Ref. ${paint.id} · ${paint.label} · ${roof.label}`;
     const view = modelView(paint, index);
     const photo = new Image();
     photo.src = view.src;
@@ -110,11 +111,26 @@ export function mountConfigurator(config) {
 
   buttons.forEach(button => button.addEventListener('click', () => {
     paintId = button.dataset.vehiclePaint;
-    if (!paintId) roofInput.selectedIndex = 0;
+    if (!paintId) { roofInput.selectedIndex = 0; refreshPalette(); }
     syncSelection();
     void showPhoto();
   }));
+  let palette = paletteFor(slug,roofInput.value);
+  function refreshPalette() {
+    const next = paletteFor(slug,roofInput.value);
+    if (palette === next) return;
+    palette = next;
+    paintId = '';
+    for (const button of buttons) {
+      const paint = palette.find(item=>item.id===button.dataset.vehiclePaint);
+      if (!paint) continue;
+      button.title = paint.label;
+      button.setAttribute('aria-label','Cor '+paint.id+' · '+paint.label);
+      button.querySelector('.vehicle-swatch-chip').style.setProperty('--vehicle-paint',paint.hex);
+    }
+  }
   roofInput.addEventListener('change', () => {
+    refreshPalette();
     if (!paintId) paintId = defaultPaintFor(slug);
     syncSelection();
     void showPhoto();
