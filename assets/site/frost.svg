@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640">
+<defs>
+<linearGradient id="ice" x2="0" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#c5e1fc" stop-opacity=".1"/></linearGradient>
+<filter id="grain" x="-10%" y="-30%" width="120%" height="160%"><feTurbulence baseFrequency=".26" numOctaves="3" result="noise"/><feDisplacementMap in="SourceGraphic" in2="noise" scale="8"/></filter>
+</defs>
+<g fill="url(#ice)" filter="url(#grain)">
+<path d="M236 188Q251 171 290 167Q425 142 493 175Q465 164 423 165Q294 175 236 188"/>
+<path opacity=".86" d="M145 326L179 286 378 281 333 293 268 295 251 306 182 304Z"/>
+<path d="M0 465L80 456 30 469 91 473 59 488 0 495ZM0 532L100 514 76 536 185 533 136 551 0 565ZM640 403L559 414 592 425 640 417ZM640 476L601 481 552 501 608 495 559 514 448 532 418 553 640 551Z"/>
+</g></svg>
