@@ -1,4 +1,17 @@
 const euros=new Intl.NumberFormat('de-DE',{maximumFractionDigits:2});
+const catalogueImages={
+  'luzion-tres-rodas':'/assets/site/catalogue-images/leisure-oposto_sem_fundo.png',
+  'xiangyuan-sx-sq4':'/assets/site/catalogue-images/sx-sq4-oposto_sem_fundo.png',
+  'xiangyuan-sq3-pickup':'/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',
+  'xiangyuan-sq4-pickup':'/assets/site/catalogue-images/sq4-pickup-frente_sem_fundo.png',
+  'xiangyuan-sq4-cargo-box':'/assets/site/catalogue-images/sq4-cargo-box.png',
+  'xiangyuan-triciclo-lazer':'/assets/site/catalogue-images/leisure-oposto_sem_fundo.png',
+  'raider-s4':'/assets/site/catalogue-images/E-scooter_sem_fundo.png',
+  'vespy':'/assets/site/catalogue-images/vespy.png',
+  'corta-relvas-amd':'/assets/site/catalogue-images/corta_relvas_e_comando_sem_fundo.png',
+  'mini-escavadora':'/assets/site/catalogue-images/mini_excavator_sem_fundo.png',
+  'scooter-mobilidade-ms03':'/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png'
+};
 
 export function catalogueCard(product,{imagePath,categoryName}={}) {
   const image=product.images?.[0];
@@ -7,7 +20,7 @@ export function catalogueCard(product,{imagePath,categoryName}={}) {
     name:product.name,
     category:categoryName,
     description:product.shortDescription,
-    image:imagePath || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
+    image:imagePath || catalogueImages[product.slug] || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
     alt:image?.alt || product.name,
     scale:image?.scale || 100,
     crop:Boolean(image?.crop),
