@@ -150,3 +150,29 @@ export async function contactPreview({db,item,button,parent,stage,open,submitBut
   }
   if(!activity.data?.length)element('p',activity.error?'Histórico indisponível.':'Ainda sem interações.',timeline);
 }
+
+export async function inlineConversationPreview({parent,item,button,open,onChange}){
+  parent.className='lead-inline-preview';
+  const header=element('div',null,parent);header.className='lead-inline-preview__header';
+  const title=element('strong','Conversa · '+(item.source==='whatsapp'?'WhatsApp':'Site'),header);
+  const state=item.conversation_state || (item.last_actor==='comercial'?'Aguardar resposta do cliente':item.last_actor==='cliente'?'Respondeu à Marta':'Marta ativa');
+  element('span',state,header).className='status-tag';
+  const actions=element('div',null,header);actions.className='actions';
+  button('Assumir conversa',actions,async()=>{await onChange?.('takeover');});
+  const openButton=button('Abrir contacto ↗',actions,open);openButton.className='quiet';
+  button('Fechar preview',actions,()=>parent.closest('tr')?.previousElementSibling?.click()).className='quiet';
+  const body=element('div',null,parent);body.className='lead-inline-preview__messages';
+  body.textContent='A carregar mensagens…';
+  try {
+    const response=await fetch('/admin/sales-leads/'+encodeURIComponent(item.id)+'/conversation',{credentials:'same-origin'});
+    const data=await response.json();
+    body.replaceChildren();
+    for(const message of data.messages||[]) {
+      const bubble=element('article',null,body);bubble.dataset.author=message.author;
+      element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author]||message.author,bubble);
+      if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
+      if(message.body)element('p',message.body,bubble);
+    }
+    if(!data.messages?.length)element('p','Ainda sem mensagens nesta conversa.',body);
+  } catch { body.textContent='Não foi possível carregar a pré-visualização.'; }
+}

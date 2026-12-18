@@ -14,7 +14,7 @@ import {mountLearningCapture} from '../src/modules/clientes-vendas/learning.js';
 import {mountLearningReview} from '../src/modules/definicoes/learning.js';
 import {renderDay} from '../src/modules/inicio/index.js';
 import {quickProduct} from '../src/modules/produtos/index.js';
-import {contactPreview,contactLinks,contactIndicators,agendaEditor,decorateContact} from '../src/modules/clientes-vendas/index.js';
+import {contactPreview,inlineConversationPreview,contactLinks,contactIndicators,agendaEditor,decorateContact} from '../src/modules/clientes-vendas/index.js';
 import {settingsNavigation} from '../src/modules/definicoes/index.js';
 
 const main = document.querySelector('#main');
@@ -452,6 +452,7 @@ globalSearch.onclick=()=>{
   const notice=element('p',null,dialogContent);notice.setAttribute('role','status');notice.className='section-note';
   const results=element('div',null,dialogContent);results.className='command-results';
   let version=0,timer;
+  let expandedPreview=null;
   const pick=(label,type,action)=>{
     const item=button(label,results,()=>{dialog.close();return action();});
     element('small',type,item);
@@ -2298,6 +2299,22 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
           preview.setAttribute('aria-label','Vista rápida de '+(item.name||item.phone||'contacto'));
           preview.append(icon('eye'));
           element('span','Vista rápida',preview);
+          tr.addEventListener('click',event=>{
+            if(event.target.closest('a,button,input,select,textarea'))return;
+            if(expandedPreview){expandedPreview.remove();expandedPreview=null;}
+            if(tr.classList.contains('lead-row-expanded')){tr.classList.remove('lead-row-expanded');return;}
+            tr.classList.add('lead-row-expanded');
+            const expanded=row(table, [null], tr.parentNode);
+            expanded.className='lead-inline-row';
+            expanded.cells[0].colSpan=table.rows[0].cells.length;
+            expanded.replaceChildren();
+            const panel=element('div',null,expanded.cells[0]);
+            expandedPreview=expanded;
+            void inlineConversationPreview({parent:panel,item,button,open:()=>edit(item.id),onChange:async action=>{
+              if(action==='takeover') await query(db.rpc('cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
+              await paint(page);
+            }});
+          });
         }
       }
       const pages=toolbar(content);
