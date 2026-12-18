@@ -800,6 +800,7 @@ body{overflow-x:clip;background:#071321}
 .premium-home .hero-price-pill{display:flex;align-items:center;justify-content:center;gap:1rem;width:min(100%,760px);padding:1rem 1.6rem;border:1px solid rgba(151,205,255,.3);border-radius:1.5rem;background:rgba(16,30,46,.9);color:#c5d3e2;box-shadow:0 12px 30px rgba(0,0,0,.2);font-size:1rem;white-space:nowrap}
 .premium-home .hero-price-pill strong{color:#55aaff;font-size:clamp(2rem,4vw,3rem);line-height:1}
 .premium-home .hero-price-pill i{font-style:normal;color:#6b8eb2;font-size:1.4rem}
+.premium-home .home-mobility{display:none}
 @media(max-width:650px){.premium-home .hero-price-pill{gap:.55rem;padding:.8rem .75rem;font-size:.72rem;border-radius:1.1rem}.premium-home .hero-price-pill strong{font-size:1.65rem}.premium-home .hero-price-pill i{font-size:1rem}}
 @media(max-width:650px){.premium-home .home-hero-actions .ev-stats{justify-content:flex-start;padding:.8rem 1rem}.premium-home .home-hero-actions .ev-price{gap:.5rem}.premium-home .home-hero-actions .ev-price:after{padding-left:.6rem;font-size:.78rem}.premium-home .home-hero-actions .ev-price .price-label{font-size:.68rem}.premium-home .home-hero-actions .ev-price .price-label:after{font-size:.68rem}}
 @media(max-width:650px){.premium-home .hero-campaign-pill{font-size:.76rem;line-height:1.35}.premium-home .header-actions{gap:.4rem}.premium-home .header-login{font-size:.75rem;padding:.5rem .65rem}}
