@@ -2,7 +2,7 @@ import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {motion,animate,useReducedMotion} from 'framer-motion';
 import {BatteryCharging,Zap,Clock,Check,CarFront,ArrowRight} from 'lucide-react';
-import {simulate} from './finance.mjs';
+import {simulate,financingTerms} from './finance.mjs';
 import './finance.css';
 
 const root=document.getElementById('financiamento');
@@ -20,7 +20,8 @@ function Amount({value}){
 }
 function Finance(){
   const [model,setModel]=useState(models.find(m=>m.slug==='raider-s4')||models[0]);
-  const [deposit,setDeposit]=useState(0),[months,setMonths]=useState(60);
+  const [deposit,setDeposit]=useState(0),[requestedMonths,setMonths]=useState(60);
+  const {options,months}=financingTerms(model.slug,requestedMonths);
   const [tan,setTan]=useState(8.5),[fee,setFee]=useState(350),[upfront,setUpfront]=useState(false);
   const reduce=useReducedMotion();
   const {price,name,image,specs={}}=model;
@@ -61,10 +62,10 @@ function Finance(){
             <input type="range" min="0" max={max} name="entrada" value={deposit} onChange={e=>setDeposit(+e.target.value)}/>
           </label>
           <small>Máximo de 80% · {euro(max)}</small>
-          <p>Prazo em meses</p>
+          <p>Prazo em meses · até {options.at(-1)}</p>
           <input type="hidden" name="prazo" value={months}/>
           <input type="hidden" name="estimativaMensal" value={result.payment.toFixed(2)}/>
-          <div className="terms">{[24,36,48,60].map(n=><button type="button" key={n} aria-pressed={months===n} onClick={()=>setMonths(n)}>
+          <div className="terms" style={{gridTemplateColumns:'repeat('+(options.length>4?3:options.length)+',1fr)'}}>{options.map(n=><button type="button" key={n} aria-pressed={months===n} onClick={()=>setMonths(n)}>
             {months===n&&<motion.i layoutId="term" transition={{duration:reduce?0:.24}}/>}<span>{n}</span>
           </button>)}</div>
         </div>

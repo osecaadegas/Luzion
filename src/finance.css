@@ -24,7 +24,7 @@
  & input{width:100%;accent-color:#349cff;cursor:pointer;height:30px;display:block}
  & .controls{display:grid;align-items:center;gap:12px}
  & .terms,& .legend{display:flex;justify-content:space-between;text-align:center}
- & .terms{border-radius:30px;background:#081324;padding:3px}
+ & .terms{display:grid;gap:3px;border-radius:20px;background:#081324;padding:3px}
  & button,& summary{cursor:pointer;color:white}
  & button{position:relative;background:none;border:none;flex:1;padding:10px 0;font:inherit}
  & i,& .submit{background:linear-gradient(110deg,#225bec,#007dac);border-radius:24px}
