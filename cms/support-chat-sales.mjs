@@ -37,8 +37,8 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     : { reply: (reply.startsWith('Não, o nosso horário') ? '' : intro) + reply, links };
   if (/\bsabados?\b/.test(text)) {
     if (/\b(?:so|apenas|unicamente|unico|exclusivamente|nao consigo durante a semana)\b/.test(text))
-      return answer('Podemos tentar combinar uma visita em Ferreiros, Braga, sujeita a confirmação da equipa. Que sábado e horário lhe dão jeito?');
-    return answer('Não, o nosso horário normal é de segunda a sexta-feira, das 08h às 19h. Que dia lhe dá mais jeito para uma visita?');
+      return answer('Ao sábado não temos horário fixo aberto ao público, mas é possível agendar uma visita ou test drive por marcação em Ferreiros, Braga. Que sábado e horário lhe dão jeito?');
+    return answer('De segunda a sexta-feira estamos abertos das 08h às 19h. Ao sábado não temos horário fixo aberto ao público, mas é possível agendar uma visita ou test drive por marcação com a equipa comercial.');
   }
   if (/\b(?:pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora|triciclo de lazer|auto[ -]?estrada)\b/.test(text)) return null;
   const car = /\b(?:carros?|micro[ -]?carros?|viaturas?|sq ?[34])\b/.test(text);

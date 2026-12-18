@@ -598,8 +598,8 @@ test('Marta retains car information on both channels during an outage', async ()
       assert.deepEqual(result.links.map(link => link.path), ['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/']);
       if (message.includes('valor')) assert.match(result.reply, /7\.995 € com IVA/);
     }
-    assert.match((await ask('Abrem ao sábado?')).reply, /^Não, .*08h às 19h/);
-    assert.match((await ask('Só consigo ao sábado')).reply, /Ferreiros, Braga/);
+    assert.match((await ask('Abrem ao sábado?')).reply, /não temos horário fixo.*agendar.*visita/i);
+    assert.match((await ask('Só consigo ao sábado')).reply, /não temos horário fixo.*Ferreiros, Braga/i);
     assert.match((await ask('Posso conduzir com a carta AM?')).reply, /16 anos/);
   }
 });
@@ -735,8 +735,8 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
     const cases=[
       ['Preciso da carta AM. Como funciona a oferta?',/400 € com IVA/],
       ['Qual o preço e a diferença entre 3 rodas e 4 rodas?',/ágil.*estacionar.*estabilidade.*7\.995 €.*IVA.*16 anos/],
-      ['Sou de Vila Verde. Estão abertos ao sábado?',/^Não,.*08h às 19h/],
-      ['Só posso ao sábado, vivo em Vila Verde.',/Ferreiros.*confirmação/],
+      ['Sou de Vila Verde. Estão abertos ao sábado?',/não temos horário fixo.*agendar.*visita/i],
+      ['Só posso ao sábado, vivo em Vila Verde.',/Ferreiros.*Que sábado e horário/i],
       ['A oferta cobre a 2.ª tentativa?',/segunda tentativa.*seu cargo/],
       ['Recebo os 400 € em dinheiro?',/não se converte em dinheiro/],
       ['Não tenho recibos de vencimento',/3 últimos recibos.*pensão.*vínculo.*retomar/],
