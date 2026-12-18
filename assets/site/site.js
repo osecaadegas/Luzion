@@ -116,28 +116,6 @@ function filterInput(panel, key, label, options) {
   return input;
 }
 
-document.addEventListener('finance-update',event=>{
-  const form=document.querySelector('[data-fuel-savings]');
-  if(!form)return;
-  form.dataset.payment=event.detail.payment??'';
-  form.dataset.summary=event.detail.summary;
-  form.dispatchEvent(new Event('input'));
-});
-document.querySelectorAll('[data-fuel-savings]').forEach(form=>{
-  const q=s=>form.querySelector(s), euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
-  const controls={km:q('[data-fuel-km]'),gas:q('[data-fuel-consumption]'),gasPrice:q('[data-fuel-price]'),elecPrice:q('[data-electricity-price]'),elec:q('[data-electricity-consumption]')};
-  const update=()=>{
-    const km=Number(controls.km.value), gas=Number(controls.gas.value), gasPrice=Number(controls.gasPrice.value), elecPrice=Number(controls.elecPrice.value), elec=Number(controls.elec.value);
-    const gasCost=km*.3*gas*gasPrice, electricCost=km*.3*elec*elecPrice, saving=gasCost-electricCost;
-    for(const [key,value] of Object.entries({'fuel-monthly':gasCost,'electric-monthly':electricCost,'fuel-saving-monthly':saving,'fuel-saving-yearly':saving*365/30,'fuel-saving-five':saving*365/6})) q('[data-'+key+']').textContent=euro.format(value);
-    q('[data-fuel-km-label]').textContent=`${km} km`;q('[data-fuel-consumption-label]').textContent=`${gas.toFixed(1).replace('.',',')} L/100 km`;q('[data-fuel-price-label]').textContent=`${gasPrice.toFixed(2).replace('.',',')} €/L`;q('[data-electricity-price-label]').textContent=`${elecPrice.toFixed(2).replace('.',',')} €/kWh`;q('[data-electricity-consumption-label]').textContent=`${elec.toFixed(1).replace('.',',')} kWh/100 km`;
-    const payment=form.dataset.payment;
-    q('[data-fuel-real-cost]').textContent=payment?euro.format(Number(payment)-saving):'—';
-    q('[data-fuel-whatsapp]').href='https://wa.me/351932559621?text='+encodeURIComponent('Olá Marta, quero uma proposta/test-drive. '+(form.dataset.summary||'')+' Poupança mensal: '+euro.format(saving));
-  };
-  form.addEventListener('input',update);update();
-
-});
 function buildTechnicalFilters() {
   if (!technicalPanel) return;
   technicalControls.clear();

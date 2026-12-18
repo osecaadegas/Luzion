@@ -1,3 +1,6 @@
+import {createPortal} from 'react-dom';
+import Savings from './savings.jsx';
+const savingsRoot=document.getElementById('poupanca-combustivel');
 import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import {motion,animate,useReducedMotion} from 'framer-motion';
@@ -28,14 +31,12 @@ function Finance(){
   const max=Math.floor(price*.8);
   const result=price?simulate(price,deposit,months,tan,fee,upfront):null;
   const summary=result?name+' · '+euro(price)+' · entrada '+euro(deposit)+' · '+months+' meses · '+euro(result.payment)+'/mês.':name+' sob consulta.';
-  useEffect(()=>{
-    const sync=()=>document.dispatchEvent(new CustomEvent('finance-update',{detail:{summary,payment:result?.payment}}));
-    sync();document.addEventListener('DOMContentLoaded',sync);
-    return ()=>document.removeEventListener('DOMContentLoaded',sync);
-  },[summary,result?.payment]);
+
   const parts=result?[['Capital',result.capital,'#398aff'],['Juros',result.interest,'#41e1ff'],['Impostos',result.tax,'#a793ff']]:[];
   let offset=0;
-  return <div className="lz:grid lz:gap-8 lg-grid">
+  return <>
+    {savingsRoot && createPortal(<Savings payment={result?.payment} summary={summary}/>,savingsRoot)}
+    <div className="lz:grid lz:gap-8 lg-grid">
     <div>
       <div className="stage">
         <motion.img key={image} src={image} alt={name} initial={reduce?false:{opacity:0,x:32}} animate={{opacity:1,x:0}}/>
@@ -89,6 +90,8 @@ function Finance(){
       <button className="submit">Solicitar Proposta de Financiamento <ArrowRight size={19}/></button>
       <small>Simulação meramente indicativa. Os valores apresentados não dispensam a consulta da FIN junto da entidade financeira.</small>
     </form>
-  </div>
+  </div></>
 }
 if(models.length)createRoot(root).render(<Finance/>);
+
+else if(savingsRoot) createRoot(savingsRoot).render(<Savings/>);
