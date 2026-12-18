@@ -95,6 +95,22 @@ test('WhatsApp uses Marta’s public answers and routes buying intent to the sam
   assert.deepEqual(wa.links, []);
 });
 
+test('web human-contact requests always return the official Luzion contact', async () => {
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site, fetchImpl: offline });
+  const result = await assistant.answer({}, { message: 'Estou impaciente, dê-me o número de uma pessoa da equipa.' }, 'web');
+  assert.match(result.reply, /924 698 832|932 559 621/);
+  assert.match(result.reply, /contactos/);
+  assert.equal(result.handoff.type, 'informacao');
+  assert.equal(result.salesContact.channel, 'web');
+});
+
+test('web colour requests outside the catalogue are treated as customisation', async () => {
+  const assistant = createSupportAssistant({ apiKey: 'secret-for-test', loadSite: async () => site, fetchImpl: offline });
+  const result = await assistant.answer({}, { message: 'Quero o SQ4 em verde água.' }, 'web');
+  assert.match(result.reply, /personalização sob consulta/);
+  assert.match(result.reply, /Rosa Morandi/);
+});
+
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {
   let upstream;
   const handler = makeHandler({ fetchImpl: async (target, options) => {

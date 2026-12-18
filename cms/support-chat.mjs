@@ -345,6 +345,14 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      const humanContact = /(?:impaciente|numero|n[uú]mero|contacto|contactar|falar|pessoa|humano|equipa).{0,55}(?:equipa|pessoa|humano|telefone|whatsapp|numero|n[uú]mero)|\bhumano\b/.test(text);
+      if (!inWhatsApp && humanContact && language === 'pt') {
+        const phone = data.facts.shop?.phone || '+351 932 559 621';
+        return withContext({ reply: `Compreendo. Pode contactar diretamente a equipa Luzion pelo ${phone} ou WhatsApp. Não partilhamos números pessoais privados de colaboradores. Também pode usar o formulário em /contactos/.`, links: [{ path: '/contactos/', label: 'Contactar a equipa' }], handoff: { type: 'informacao' }, salesContact: { channel: 'web' } });
+      }
+      if (!inWhatsApp && /\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text)) {
+        return withContext({ reply: 'Essa cor não está listada como standard de catálogo. O Rosa Morandi cristal + branco, Orquídea Glaciar + branco e Orquídea Névoa cristalina + branco são as cores standard. Turquesa, verde água ou vermelho vivo ficam como personalização sob consulta, sujeita à viabilidade e eventual custo confirmado pela equipa.', links: [] });
+      }
       const style = await learningInstructions(service, text);
       let answer, generationError;
       try {
