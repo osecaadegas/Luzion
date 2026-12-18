@@ -186,9 +186,8 @@ function storeBlock() {
   const coordinates = encodeURIComponent(business.mapCoordinates);
   const mapUrl = `https://www.google.com/maps/search/?api=1&query=${coordinates}`;
   const directions = `https://www.google.com/maps/dir/?api=1&destination=${business.mapCoordinates.replace(',', '%2C')}`;
-  const hasPreview=business.mapCoordinates==='41.5350596,-8.440873';
-  const map = hasPreview ? '<img src="/assets/site/loja-ferreiros.svg" width="640" height="380" alt="" loading="lazy" decoding="async">' : `<span class="map-address"><span class="map-pin" aria-hidden="true"></span>${esc(business.address)}</span>`;
-  const preview = `<figure class="map-frame"><a class="map-location" href="${esc(mapUrl)}" aria-label="Abrir a localização da Luzion no Google Maps">${map}<span class="map-open">Abrir no Google Maps ↗</span></a>${hasPreview ? '<figcaption><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></figcaption>' : ''}</figure>`;
+  const googleEmbed = `https://www.google.com/maps?q=${encodeURIComponent(business.mapCoordinates)}&z=16&output=embed`;
+  const preview = `<figure class="map-frame"><iframe class="google-map-embed" title="Localização da Luzion em Braga" src="${googleEmbed}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe><a class="map-open" href="${esc(mapUrl)}" target="_blank" rel="noopener" aria-label="Abrir a localização da Luzion no Google Maps">Abrir no Google Maps ↗</a></figure>`;
   return `<section class="store-section" id="loja"><div class="container store-grid"><div class="store-copy"><span class="eyebrow">Loja física · Braga</span><h2>Venha falar connosco.</h2><p>Conte-nos o que procura. Ajudamos a encontrar o produto adequado e a confirmar as condições comerciais.</p><address>${esc(business.address)}</address><p>${esc(business.hours)}</p><div class="store-links"><a href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a href="mailto:${esc(business.email)}">${esc(business.email)}</a></div><div class="actions">${enquiry('informacao', null, 'Marcar contacto')}${a(directions, 'Obter direções ↗', 'button button-outline')}</div></div>${preview}</div></section>`;
 }
 
