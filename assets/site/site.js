@@ -138,11 +138,15 @@ document.querySelectorAll('[data-finance-simulator]').forEach(form => {
     const price=Number(option?.dataset.price||0);
     const deposit=Math.min(Number(entry.value),price||Number(entry.max));
     const months=Number(term.value);
-    const fee=Number(commission.input.value), rate=Number(tan.input.value)/100/12, financed=Math.max(0,price-deposit)+(mode.value==='capital'?fee:0);
+    const fee=Number(commission.input.value), rate=Number(tan.input.value)/100/12, netVehicle=Math.max(0,price-deposit), financed=netVehicle+(mode.value==='capital'?fee:0);
     const estimate=price?Math.ceil(financed/months):null;
-    const stampRate=months<=60?0.0176:0.0216;const interest=estimate?Math.max(0,estimate*months-financed):0;const stamp=financed*stampRate+0.04*(interest+fee);const mtic=estimate?estimate*months+fee+stamp:null;
-    const payment=rate&&financed?financed*rate/(1-Math.pow(1+rate,-months)):estimate; const apr=payment?Math.pow(1+(payment*months+fee+stamp-financed)/(Math.max(1,financed*months)),1/12)-1:null;
-    entry.max=String(Math.min(5000,Math.max(0,price||5000)));
+    const stampRate=months<=60?0.0176:0.0216;const interest=estimate?Math.max(0,estimate*months-financed):0;const stamp=financed*stampRate+0.04*(interest+fee);const mtic=estimate?estimate*months+(mode.value==='upfront'?fee:0)+stamp:null;
+    const payment=rate&&financed?financed*rate/(1-Math.pow(1+rate,-months)):estimate;
+    const netReceived=Math.max(1,financed-(mode.value==='upfront'?fee:0)-stamp);
+    let irr=rate;
+    if(payment && netReceived){for(let i=0;i<20;i++){const pv=payment*(1-Math.pow(1+irr,-months))/Math.max(irr,1e-9);const derivative=payment*((months*Math.pow(1+irr,-months-1))*(1+irr)-(1-Math.pow(1+irr,-months)))/Math.max(irr*irr,1e-9);const delta=(pv-netReceived)/Math.max(Math.abs(derivative),1e-9);irr=Math.max(0,irr-delta);if(Math.abs(delta)<1e-8)break;}}
+    const apr=payment?((Math.pow(1+irr,12)-1)*100):null;
+    entry.max=String(Math.min(5000,Math.max(0,(price||5000)-500)));
     if(Number(entry.value)>Number(entry.max)){entry.value=entry.max;return update();}
     entryLabel.textContent=euros.format(deposit);termLabel.textContent=months+' meses';
     balance.textContent=price?euros.format(financed):'Sob consulta';
