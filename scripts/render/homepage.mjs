@@ -4,7 +4,7 @@ export function renderHomepage({ publishedProducts, categories, getCategory, bus
   const microcar = publishedProducts.find(product => product.slug === 'luzion-microcarro-eletrico');
   const whatsapp = `https://wa.me/${business.phoneHref.replace(/\D/g, '')}`;
   const price = product => product.price?.amount != null
-    ? `${product.price.mode === 'from' ? 'Desde ' : ''}${money(product.price.amount)}`
+    ? `${product.price.mode === 'from' ? 'Desde ' : ''}${money(product.price.amount)} · IVA incluído`
     : 'Preço sob consulta';
   const cards = publishedProducts.map(product => {
     const category = getCategory(product.categoryId);
