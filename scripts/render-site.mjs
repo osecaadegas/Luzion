@@ -215,7 +215,7 @@ function home() {
   const showroomProducts = publishedProducts.filter(product => product.mainImage && !isSupplierPhoto(product.mainImage)).sort((a, b) => priority(b) - priority(a));
   const catalogueImage = product => ({
     'luzion-tres-rodas':'/assets/site/catalogue-images/leisure-oposto_sem_fundo.png',
-    'xiangyuan-sx-sq4':'/assets/site/catalogue-images/sx-sq4-oposto_sem_fundo.png',
+    'xiangyuan-sx-sq4':'/assets/product-studio/sq4.webp',
     'xiangyuan-sq3-pickup':'/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',
     'xiangyuan-sq4-pickup':'/assets/site/catalogue-images/sq4-pickup-frente_sem_fundo.png',
     'xiangyuan-sq4-cargo-box':'/assets/site/catalogue-images/sq4-cargo-box.png',
@@ -223,7 +223,8 @@ function home() {
     'vespy':'/assets/site/catalogue-images/vespy.png',
     'corta-relvas-amd':'/assets/site/catalogue-images/corta_relvas_e_comando_sem_fundo.png',
     'mini-escavadora':'/assets/site/catalogue-images/mini_excavator_sem_fundo.png',
-    'scooter-mobilidade-ms03':'/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png'
+    'scooter-mobilidade-ms03':'/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png',
+    'xiangyuan-triciclo-lazer':'/assets/site/catalogue-images/leisure-oposto_sem_fundo.png'
   }[product.slug] || product.mainImage);
   const heroBenefits = `<ul class="luzion-hero-benefits"><li>Estacionamento fácil</li><li>Cabine fechada</li></ul>`;
   const featureIcon = paths => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
