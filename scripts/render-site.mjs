@@ -1,3 +1,4 @@
+import {bragaSection} from './braga.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -284,7 +285,7 @@ function home() {
     </div>
   </section>
   ${financeSection}${fuelSavings}
-  <section class="section why-section"><div class="container"><div class="section-heading"><span class="eyebrow">Luzion em Braga</span><h2>Uma equipa perto de si.</h2></div><div class="why-proof-grid"><article><strong>Showroom em Ferreiros, Braga</strong><span>Seg–Sex, 08h–19h</span></article><article><strong>Assistência e acompanhamento real</strong><span>Fale diretamente com a nossa equipa</span></article><article><strong>Entrega em Portugal Continental</strong><span>Condições confirmadas na proposta</span></article><article><strong>Especialização em mobilidade elétrica L6e</strong><span>Escolha acompanhada antes da compra</span></article></div></div></section>
+  ${bragaSection(business)}
   <section class="section story-strip"><div class="container story-grid"><div><span class="eyebrow">Acompanhamento Local</span><h2>Tecnologia útil, com acompanhamento local.</h2><p>Visita o showroom em Ferreiros, Braga, conhece os veículos e esclarece todas as dúvidas com a nossa equipa.</p>${a('/sobre-nos/', 'Conhecer a Luzion ↗', 'text-link')}</div><div class="story-facts"><div><span>Carta AM</span><strong>16+ anos</strong></div><div><span>Tomada normal</span><strong>230V</strong></div><div><span>Autonomia</span><strong>até 100 km</strong></div></div></div></section>${faqSection}<section class="section final-cta"><div class="container"><span class="eyebrow">Experimente em Braga</span><h2>Pronto para experimentar?</h2><p>Marque uma visita ou fale diretamente com a Marta.</p><div class="actions">${a('/contactos/?tipo=test-drive', 'Marcar Test Drive', 'button button-primary')}${a('https://wa.me/'+business.phoneHref.replace(/\D/g, ''), 'Falar no WhatsApp', 'button button-outline')}</div></div></section>${storeBlock()}<nav class="premium-mobile-actions" aria-label="Ações rápidas"><a href="/contactos/?tipo=test-drive">Test Drive</a><a href="#financiamento">Financiamento</a><a href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}">WhatsApp</a></nav>`;
   const refinedBody = body
     .replace(/<span class="eyebrow">[^<]*<\/span><h1 class="premium-hero-title">[^<]*<\/h1>/, '<span class="eyebrow">MICROCARROS ELÉTRICOS LUZION</span><h1 class="premium-hero-title">Liberdade elétrica desde os 16 anos.</h1>')
