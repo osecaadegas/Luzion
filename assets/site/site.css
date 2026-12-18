@@ -407,3 +407,29 @@ body.premium-home{--ink:#fff;--navy:#0b1624;--navy-deep:#050c16;--blue:#00b8f5;-
 @media(max-width:900px){.premium-home .category-hero-grid{grid-template-columns:1fr}.premium-home .category-hero-media{height:360px;min-height:0}}
 @media(max-width:650px){.premium-home .page-hero{padding:2.5rem 0 3.5rem}.premium-home .category-hero-media{height:250px}.premium-home .product-image{height:250px}.premium-home .product-summary .actions{display:grid;grid-template-columns:1fr 1fr}.premium-home .product-summary .actions .button{width:100%}.premium-home .sector-grid{grid-template-columns:1fr}}
 @media(max-width:380px){.premium-home .product-summary .actions{grid-template-columns:1fr}}
+/* Hero and header refinement */
+.premium-home .premium-header-actions{gap:.55rem}
+.premium-home .premium-phone{display:none}
+.premium-home .premium-login{display:inline-flex;align-items:center;padding:.62rem .85rem;border:1px solid rgba(255,255,255,.14);border-radius:.5rem;color:#fff;font-size:.8rem;text-decoration:none}
+.premium-home .premium-whatsapp{white-space:nowrap}
+.premium-home .premium-hero-copy{max-width:620px}
+.premium-home .premium-hero h1{max-width:620px}
+.premium-home .premium-campaign-pill{display:inline-flex;align-items:center;gap:.45rem;margin-top:1rem;padding:.5rem .75rem;border:1px solid rgba(111,190,255,.28);border-radius:999px;background:rgba(13,40,70,.72);color:#c7e7ff;font-size:.82rem;text-decoration:none;transition:border-color .2s,background .2s}
+.premium-home .premium-campaign-pill:hover{border-color:#00b8f5;background:rgba(13,55,92,.88)}
+.premium-home .premium-price-card{display:flex;align-items:baseline;gap:.8rem;width:max-content;max-width:100%;margin-top:1rem;padding:.8rem 1rem;border:1px solid rgba(151,205,255,.2);border-radius:.65rem;background:rgba(16,30,46,.78)}
+.premium-home .premium-price-card span{font-size:.64rem;letter-spacing:.08em;color:#a0aec0}
+.premium-home .premium-price-card strong{font-size:1.55rem;color:#fff}
+.premium-home .premium-price-card small{color:#c5d3e2}
+.premium-home .premium-campaign-details{padding:2.5rem 0;background:#0b1624;border-top:1px solid rgba(255,255,255,.06);border-bottom:1px solid rgba(255,255,255,.06)}
+.premium-home .premium-campaign-details h2{margin:.25rem 0 .5rem}
+.premium-home .premium-campaign-details p{max-width:760px;margin:0;color:#a0aec0}
+@media (max-width:700px){
+  .premium-home .premium-hero-copy{max-width:100%}
+  .premium-home .premium-hero-layout{padding-top:5rem;padding-bottom:3rem}
+  .premium-home .premium-hero h1{font-size:clamp(2.4rem,11vw,4rem);line-height:1.02}
+  .premium-home .premium-campaign-pill{font-size:.76rem;line-height:1.35}
+  .premium-home .premium-price-card{flex-wrap:wrap;gap:.3rem .65rem}
+  .premium-home .premium-price-card span{flex-basis:100%}
+  .premium-home .premium-header-actions .premium-whatsapp{font-size:0;padding:.6rem .7rem}
+  .premium-home .premium-header-actions .premium-whatsapp span{font-size:1rem}
+}
