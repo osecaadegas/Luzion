@@ -1174,7 +1174,6 @@ async function productsPage() {
   const body=element('div',null,main);
   const selected=new Set();
   let version=0,timer;
-  let expandedPreview=null;
   if(canManage()) {
     const batch=element('details');
     batch.className='product-batch';
@@ -2201,6 +2200,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     return {kind,control};
   });
   let version=0,timer;
+  let expandedPreview=null;
   if(initialLead) return edit(initialLead);
   const resetFilters=()=>{
     for(const input of Object.values(listControls)){
