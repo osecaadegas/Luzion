@@ -212,10 +212,10 @@ function home() {
     if (product.categoryId === 'assisted') return 1;
     return 0;
   };
-  const showroomProducts = publishedProducts.filter(product => product.mainImage && !isSupplierPhoto(product.mainImage)).sort((a, b) => priority(b) - priority(a));
+  const showroomProducts = publishedProducts.filter(product => product.mainImage && (!isSupplierPhoto(product.mainImage) || product.slug === 'mini-escavadora')).sort((a, b) => priority(b) - priority(a));
   const catalogueImage = product => ({
-    'luzion-tres-rodas':'/assets/site/catalogue-images/sq3-home.png',
-    'xiangyuan-sx-sq4':'/assets/site/catalogue-images/sq4-home.png',
+    'luzion-tres-rodas':'/assets/site/catalogue-images/sq4-home.png',
+    'xiangyuan-sx-sq4':'/assets/site/catalogue-images/sq3-home.png',
     'xiangyuan-sq3-pickup':'/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',
     'xiangyuan-sq4-pickup':'/assets/site/catalogue-images/sq4-pickup-frente_sem_fundo.png',
     'xiangyuan-sq4-cargo-box':'/assets/site/catalogue-images/sq4-cargo-box.png',
