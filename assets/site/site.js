@@ -33,6 +33,7 @@ const closeMenu = () => {
   nav?.classList.remove('open');
   submenuToggle?.setAttribute('aria-expanded', 'false');
   megaMenu?.classList.remove('open');
+  document.querySelectorAll('.nav-dropdown details[open]').forEach(item => { item.open = false; });
 };
 menuToggle?.addEventListener('click', () => {
   const open = menuToggle.getAttribute('aria-expanded') !== 'true';
@@ -60,6 +61,17 @@ document.addEventListener('click', event => {
 });
 document.querySelectorAll('#primary-nav a').forEach(link => link.addEventListener('click', () => closeMenu()));
 document.querySelectorAll('[data-year]').forEach(node => { node.textContent = new Date().getFullYear(); });
+document.querySelectorAll('.luzion-carousel').forEach(carousel => {
+  const rail = carousel.querySelector('.premium-product-track');
+  if (!rail) return;
+  const move = direction => {
+    const card = rail.querySelector('.premium-product-card');
+    const gap = Number.parseFloat(getComputedStyle(rail).columnGap) || 0;
+    rail.scrollBy({ left: direction * ((card?.getBoundingClientRect().width || rail.clientWidth) + gap), behavior: 'smooth' });
+  };
+  carousel.querySelector('[data-carousel-prev]')?.addEventListener('click', () => move(-1));
+  carousel.querySelector('[data-carousel-next]')?.addEventListener('click', () => move(1));
+});
 document.querySelectorAll('[data-load-video]').forEach(poster => poster.addEventListener('click', event => {
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const frame = poster.parentElement.querySelector('iframe[data-src]');

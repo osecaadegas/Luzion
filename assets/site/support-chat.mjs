@@ -7,6 +7,7 @@ export function remainingReplyDelay(reply, elapsedMs) {
 }
 
 const root = globalThis.document?.querySelector('[data-support-chat]');
+const chatStateKey = 'luzion-support-chat-state-v1';
 
 if (root && typeof HTMLDialogElement !== 'undefined') {
   const launcher = root.querySelector('[data-chat-open]');
@@ -22,11 +23,34 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   const endpoint = root.dataset.supportChat;
   const assistantName = root.querySelector('#support-chat-title').textContent;
   const history = [];
+  const visibleHistory = [];
   let sessionId;
   let context;
   let available = false;
   let checking = false;
   let sending = false;
+
+  function saveState() {
+    try { sessionStorage.setItem(chatStateKey, JSON.stringify({ sessionId, context, history, visibleHistory: visibleHistory.slice(-30), open: dialog.open })); } catch {}
+  }
+
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(chatStateKey) || 'null');
+    if (saved && typeof saved === 'object') {
+      sessionId = typeof saved.sessionId === 'string' ? saved.sessionId : undefined;
+      context = saved.context && typeof saved.context === 'object' && !Array.isArray(saved.context) ? saved.context : undefined;
+      for (const entry of Array.isArray(saved.history) ? saved.history.slice(-6) : []) {
+        if (['user', 'model'].includes(entry?.role) && typeof entry.text === 'string') history.push({ role: entry.role, text: entry.text.slice(0, 4000) });
+      }
+      for (const entry of Array.isArray(saved.visibleHistory) ? saved.visibleHistory.slice(-30) : []) {
+        if (!['user', 'model'].includes(entry?.role) || typeof entry.text !== 'string') continue;
+        const links = Array.isArray(entry.links) ? entry.links.filter(link => typeof link?.path === 'string' && typeof link?.label === 'string').slice(0, 4) : [];
+        visibleHistory.push({ role: entry.role, text: entry.text.slice(0, 4000), links });
+        addMessage(entry.role, entry.text.slice(0, 4000), links);
+      }
+      if (saved.open === true) queueMicrotask(() => { dialog.showModal(); void checkAvailability(); scrollToLatest(); });
+    }
+  } catch {}
 
   function scrollToLatest() {
     body.scrollTop = body.scrollHeight;
@@ -120,6 +144,9 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       if (history.length === 0) document.dispatchEvent(new Event('luzion:marta-conversation'));
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
       if (history.length > 6) history.splice(0, history.length - 6);
+      visibleHistory.push({ role: 'user', text }, { role: 'model', text: answer.reply, links: Array.isArray(answer.links) ? answer.links : [] });
+      if (visibleHistory.length > 30) visibleHistory.splice(0, visibleHistory.length - 30);
+      saveState();
       if (followLatest) scrollToLatest();
     } catch (error) {
       const followLatest = isNearLatest();
@@ -139,10 +166,11 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
 
   launcher.addEventListener('click', () => {
     dialog.showModal();
+    saveState();
     void checkAvailability();
   });
   close.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => launcher.focus({ preventScroll: true }));
+  dialog.addEventListener('close', () => { saveState(); launcher.focus({ preventScroll: true }); });
   form.addEventListener('submit', event => {
     event.preventDefault();
     void ask();
