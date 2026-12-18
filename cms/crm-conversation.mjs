@@ -22,11 +22,17 @@ export async function crmConversation({req,res,id,identity,service,transport,jso
         author:turn.role==='user'?'customer':'marta',body:turn.text
       })).filter(turn=>typeof turn.body==='string')});
     }
+    // Older WhatsApp imports stored the same phone with different punctuation
+    // (e.g. "+351 912 345 678" vs "351912345678"). Query both forms so the
+    // preview and the contact detail always receive the complete history.
+    const phone=String(conversation.phone || '');
+    const phoneDigits=phone.replace(/\D/g,'');
+    const phoneVariants=[...new Set([phone,phoneDigits].filter(Boolean))];
     const [chat,staff]=await Promise.all([
       service.from('luzion_whatsapp_messages').select('direction,body,received_at,media_path,media_type')
-        .eq('phone_number',conversation.phone).order('received_at',{ascending:false}).limit(100),
+        .in('phone_number',phoneVariants).order('received_at',{ascending:false}).limit(100),
       service.from('cms_operator_replies').select('body,sent_at,media_path,media_type')
-        .eq('enquiry_id',id).eq('phone',conversation.phone).not('sent_at','is',null).order('sent_at',{ascending:false}).limit(100)
+        .eq('enquiry_id',id).in('phone',phoneVariants).not('sent_at','is',null).order('sent_at',{ascending:false}).limit(100)
     ]);
     const messages=[
       ...read(chat).map(row=>({author:row.direction==='inbound'?'customer':'marta',body:row.body,at:row.received_at,mediaPath:row.media_path,mediaType:row.media_type})),
