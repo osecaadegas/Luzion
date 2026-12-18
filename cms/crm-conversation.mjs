@@ -27,12 +27,13 @@ export async function crmConversation({req,res,id,identity,service,transport,jso
     // preview and the contact detail always receive the complete history.
     const phone=String(conversation.phone || '');
     const phoneDigits=phone.replace(/\D/g,'');
-    const phoneVariants=[...new Set([phone,phoneDigits].filter(Boolean))];
+    const localDigits=phoneDigits.replace(/^351(?=9\d{8}$)/,'');
+    const phoneVariants=[...new Set([phone,phoneDigits,localDigits].filter(Boolean))];
     const [chat,staff]=await Promise.all([
       service.from('luzion_whatsapp_messages').select('direction,body,received_at,media_path,media_type')
-        .in('phone_number',phoneVariants).order('received_at',{ascending:false}).limit(100),
+        .or(phoneVariants.map(value=>`phone_number.eq.${value}`).join(',')).order('received_at',{ascending:false}).limit(100),
       service.from('cms_operator_replies').select('body,sent_at,media_path,media_type')
-        .eq('enquiry_id',id).in('phone',phoneVariants).not('sent_at','is',null).order('sent_at',{ascending:false}).limit(100)
+        .eq('enquiry_id',id).or(phoneVariants.map(value=>`phone.eq.${value}`).join(',')).not('sent_at','is',null).order('sent_at',{ascending:false}).limit(100)
     ]);
     const messages=[
       ...read(chat).map(row=>({author:row.direction==='inbound'?'customer':'marta',body:row.body,at:row.received_at,mediaPath:row.media_path,mediaType:row.media_type})),
