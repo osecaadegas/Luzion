@@ -343,6 +343,17 @@ body{background:var(--paper)}
 .premium-section.will-reveal.is-revealed{opacity:1;transform:none}
 @media(prefers-reduced-motion:reduce){.premium-section.will-reveal{opacity:1;transform:none}}
 @media(max-width:600px){.premium-home .support-chat__launcher{inset-block-end:calc(72px + env(safe-area-inset-bottom))}}
+
+/* Homepage catalogue carousel: compact, clean and touch-friendly. */
+.premium-home .premium-range{padding-top:3rem;padding-bottom:4rem}
+.premium-home .premium-section-heading{margin-bottom:1.15rem}
+.premium-home .premium-carousel-controls{justify-content:space-between;margin:-.15rem 0 .45rem;pointer-events:none}
+.premium-home .premium-carousel-controls button{pointer-events:auto;width:34px;height:34px;font-size:1rem;box-shadow:0 8px 20px rgba(0,0,0,.28)}
+.premium-home .premium-product-track{scrollbar-width:none;-ms-overflow-style:none;overflow-x:auto;padding-bottom:.25rem;scroll-behavior:smooth}
+.premium-home .premium-product-track::-webkit-scrollbar{display:none}
+.premium-home .premium-card-category{display:none}
+.premium-home .premium-product-image{background:linear-gradient(145deg,#f3f7fa,#dce7ee);height:205px}
+.premium-home .premium-product-image img{object-fit:contain;padding:1rem}
 /* Shared 2026 customer experience across the generated public routes. */
 body.premium-home{--ink:#fff;--navy:#0b1624;--navy-deep:#050c16;--blue:#00b8f5;--blue-bright:#007bff;--paper:#050c16;--line:rgba(255,255,255,.12);--muted:#a0aec0;--soft:#101e2e;--font-body:Inter,Arial,sans-serif;--font-heading:Inter,Arial,sans-serif;background:#050c16;color:#fff}
 .premium-home .page-hero{position:relative;overflow:hidden;padding:clamp(3rem,7vw,7rem) 0;background:radial-gradient(circle at 90% 30%,#103255 0,transparent 42%),linear-gradient(130deg,#050c16,#0b1624 75%)}

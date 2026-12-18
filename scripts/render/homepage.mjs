@@ -6,10 +6,24 @@ export function renderHomepage({ publishedProducts, categories, getCategory, bus
   const price = product => product.price?.amount != null
     ? `${product.price.mode === 'from' ? 'Desde ' : ''}${money(product.price.amount)}`
     : 'Preço sob consulta';
+  const catalogueImages = {
+    'luzion-tres-rodas': '/assets/site/catalogue-images/leisure-oposto_sem_fundo.png',
+    'xiangyuan-sx-sq4': '/assets/site/catalogue-images/sx-sq4-oposto_sem_fundo.png',
+    'xiangyuan-sq3-pickup': '/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',
+    'xiangyuan-sq4-pickup': '/assets/site/catalogue-images/sq4-pickup-frente_sem_fundo.png',
+    'xiangyuan-sq4-cargo-box': '/assets/site/catalogue-images/sq4-cargo-box.png',
+    'xiangyuan-triciclo-lazer': '/assets/site/catalogue-images/leisure-oposto_sem_fundo.png',
+    'raider-s4': '/assets/site/catalogue-images/E-scooter_sem_fundo.png',
+    'vespy': '/assets/site/catalogue-images/vespy.png',
+    'corta-relvas-amd': '/assets/site/catalogue-images/corta_relvas_e_comando_sem_fundo.png',
+    'mini-escavadora': '/assets/site/catalogue-images/mini_excavator_sem_fundo.png',
+    'scooter-mobilidade-ms03': '/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png'
+  };
   const cards = publishedProducts.map(product => {
     const category = getCategory(product.categoryId);
     const characteristics = Object.values(product.specs).filter(Boolean).slice(0, 2);
-    return `<article class="premium-product-card" data-category="${esc(category.id)}"><a class="premium-product-image" href="${productUrl(product)}">${image(product.mainImage, product.images[0]?.alt || product.name)}</a><div class="premium-product-content"><span class="premium-card-category">${esc(category.name)}</span><h3>${esc(product.name)}</h3><p>${esc(product.shortDescription)}</p><ul>${characteristics.map(value => `<li>${esc(value)}</li>`).join('')}</ul><div class="premium-card-bottom"><div><strong>${price(product)}</strong><small>${product.availability ? esc(product.availability) : 'Disponibilidade sob consulta'}</small></div>${a(productUrl(product), 'Conhecer modelo <span aria-hidden="true">↗</span>', 'premium-card-link')}</div></div></article>`;
+    const cardImage = catalogueImages[product.slug] || product.mainImage;
+    return `<article class="premium-product-card" data-category="${esc(category.id)}"><a class="premium-product-image" href="${productUrl(product)}">${image(cardImage, product.images[0]?.alt || product.name)}</a><div class="premium-product-content"><h3>${esc(product.name)}</h3><p>${esc(product.shortDescription)}</p><ul>${characteristics.map(value => `<li>${esc(value)}</li>`).join('')}</ul><div class="premium-card-bottom"><div><strong>${price(product)}</strong><small>${product.availability ? esc(product.availability) : 'Disponibilidade sob consulta'}</small></div>${a(productUrl(product), 'Conhecer modelo <span aria-hidden="true">↗</span>', 'premium-card-link')}</div></div></article>`;
   }).join('');
   const configurable = publishedProducts.filter(product => anglesFor(product.slug));
   const firstModel = configurable[0];
