@@ -249,13 +249,12 @@ function home() {
   const productCards = products => products.map(product => { const category = getCategory(product.categoryId); const href=product.slug==='mini-escavadora'?'/maquinaria/escavadoras/':productUrl(product); return `<article class="premium-product-card"><a class="premium-product-image" href="${href}">${image(catalogueImage(product), product.images[0]?.alt || product.name)}</a><div class="premium-product-content"><span class="premium-card-category">${esc(category?.name || 'Luzion')}</span><h3>${a(href, esc(product.name))}</h3><p>${esc(product.shortDescription)}</p><div class="premium-card-bottom"><div><strong>${esc(publicPrice(product.price))}</strong><small>${esc(product.stockStatus || product.availability || 'Disponibilidade a confirmar')}</small></div>${a(href, 'Conhecer modelo ↗', 'premium-card-link')}</div></div></article>`; }).join('');
   const groupCarousel = (products, label, cls) => `<div class="product-group ${cls}"><h3>${label}</h3><div class="luzion-carousel product-group-carousel"><button class="luzion-carousel-arrow" type="button" data-carousel-prev aria-label="Ver produtos anteriores">‹</button><div class="premium-product-track" tabindex="0" aria-label="${label}">${productCards(products)}</div><button class="luzion-carousel-arrow" type="button" data-carousel-next aria-label="Ver mais produtos">›</button></div></div>`;
   const showroom = mobilityProducts.length ? `<section class="section premium-showroom" id="gama" aria-label="Catálogo Luzion"><div class="container"><div class="premium-section-heading"><div><span class="eyebrow">Catálogo Luzion</span><p>Mobilidade elétrica e soluções Luzion para o dia a dia e para o trabalho.</p></div>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div><div class="product-groups">${groupCarousel(mobilityProducts,'Carros e motas','product-group-mobility')}${otherProducts.length ? groupCarousel(otherProducts,'Outros produtos','product-group-other') : ''}</div></div></section>` : '';
-  const models = publishedProducts.filter(p=>p.categoryId==='urban').map(p=>({
-    slug:p.slug,name:p.name,price:p.price?.mode==='unavailable'?null:p.price?.amount,image:catalogueImage(p),specs:p.specs
+  const models = publishedProducts.filter(p =>
+    p.categoryId === 'urban' && !/JJ2000DBP/i.test([p.model, p.name, p.slug].join(' ')) &&
+    ['fixed', 'from'].includes(p.price?.mode) && Number.isFinite(p.price.amount) && p.price.amount > 0
+  ).map(p=>({
+    slug:p.slug,name:p.name,price:p.price.amount,image:catalogueImage(p),specs:p.specs
   }));
-  const jj = legacyMicrocar || fallback.products.find(p=>p.model==='JJ2000DBP');
-  if(jj && !models.some(p=>p.name.includes('JJ2000DBP'))) models.push({
-    slug:jj.slug,name:'Microcarro Luzion JJ2000DBP',price:7995,image:jj.mainImage,specs:jj.specs
-  });
   const financeSection = `<link rel="stylesheet" href="/assets/site/finance-dist/finance.css">
     <section id="financiamento" data-models="${esc(json(models))}"><a href="/contactos/?tipo=financiamento">Solicitar proposta de financiamento</a></section>
     <script type="module" src="/assets/site/finance-dist/finance.js"></script>`;
