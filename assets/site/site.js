@@ -145,6 +145,18 @@ document.querySelectorAll('[data-finance-simulator]').forEach(form => {
   [model,entry,term].forEach(control=>control.addEventListener('input',update));
   update();
 });
+document.querySelectorAll('[data-fuel-savings]').forEach(form=>{
+  const q=s=>form.querySelector(s), euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+  const controls={km:q('[data-fuel-km]'),gas:q('[data-fuel-consumption]'),gasPrice:q('[data-fuel-price]'),elecPrice:q('[data-electricity-price]'),elec:q('[data-electricity-consumption]')};
+  const update=()=>{
+    const km=Number(controls.km.value), gas=Number(controls.gas.value), gasPrice=Number(controls.gasPrice.value), elecPrice=Number(controls.elecPrice.value), elec=Number(controls.elec.value);
+    const monthlyKm=km*30, gasCost=monthlyKm/100*gas*gasPrice, electricCost=monthlyKm/100*elec*elecPrice, saving=Math.max(0,gasCost-electricCost);
+    q('[data-fuel-km-label]').textContent=`${km} km`;q('[data-fuel-consumption-label]').textContent=`${gas.toFixed(1).replace('.',',')} L/100 km`;q('[data-fuel-price-label]').textContent=`${gasPrice.toFixed(2).replace('.',',')} €/L`;q('[data-electricity-price-label]').textContent=`${elecPrice.toFixed(2).replace('.',',')} €/kWh`;q('[data-electricity-consumption-label]').textContent=`${elec.toFixed(1).replace('.',',')} kWh/100 km`;
+    q('[data-fuel-monthly]').textContent=euro.format(gasCost);q('[data-electric-monthly]').textContent=euro.format(electricCost);q('[data-fuel-saving-monthly]').textContent=euro.format(saving);q('[data-fuel-saving-yearly]').textContent=euro.format(saving*12);q('[data-fuel-saving-five]').textContent=euro.format(saving*60);
+    const finance=form.closest('main')?.querySelector('[data-finance-monthly]')?.textContent?.replace(/[^0-9,.-]/g,'').replace(',','.')||'';const monthlyFinance=Number(finance)||0;q('[data-fuel-real-cost]').textContent=euro.format(monthlyFinance-saving);
+    const link=q('[data-fuel-whatsapp]');link.href=`https://wa.me/351932559621?text=${encodeURIComponent(`Olá Marta, quero uma proposta/test-drive. Poupança estimada: ${euro.format(saving)}/mês, ${km} km/dia. Prestação indicativa: ${monthlyFinance?euro.format(monthlyFinance):'a calcular'}.`)}`;
+  }; Object.values(controls).forEach(control=>control.addEventListener('input',update));document.querySelectorAll('[data-finance-simulator] input,[data-finance-simulator] select').forEach(control=>control.addEventListener('input',update));update();
+});
 function buildTechnicalFilters() {
   if (!technicalPanel) return;
   technicalControls.clear();
