@@ -1,3 +1,4 @@
+import './build-catalogue.mjs';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { build } from 'vite';
 import './build-finance.mjs';

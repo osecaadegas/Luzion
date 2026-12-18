@@ -1,3 +1,4 @@
+import './build-catalogue.mjs';
 import { existsSync } from 'node:fs';
 import './build-finance.mjs';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
