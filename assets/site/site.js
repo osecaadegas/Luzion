@@ -127,22 +127,30 @@ document.querySelectorAll('[data-finance-simulator]').forEach(form => {
   const entryValue=form.querySelector('[data-finance-entry-value]');
   const termValue=form.querySelector('[data-finance-term-value]');
   const monthlyValue=form.querySelector('[data-finance-monthly-value]');
+  const makeControl=(id,label,type,value,min,max,step)=>{const wrap=document.createElement('label');wrap.htmlFor=id;wrap.textContent=label+' ';const out=document.createElement('output');out.dataset.financeOutput=id;wrap.append(out);const input=document.createElement('input');input.id=id;input.type=type;input.value=value;input.min=min;input.max=max;input.step=step;input.dataset.financeExtra=id;wrap.append(input);form.insertBefore(wrap,form.querySelector('.finance-estimate'));return {input,out};};
+  const commission=makeControl('finance-commission','Comissão da financeira (€)','range',350,0,1000,50);
+  const tan=makeControl('finance-tan','TAN (%)','range',8.5,0,20,0.1);
+  const commissionMode=document.createElement('label');commissionMode.textContent='Comissão: ';const mode=document.createElement('select');mode.dataset.financeCommissionMode='';mode.innerHTML='<option value="capital">Somar ao capital financiado</option><option value="upfront">Pagar à cabeça</option>';commissionMode.append(mode);form.insertBefore(commissionMode,form.querySelector('.finance-estimate'));
+  const financeExtra=document.createElement('div');financeExtra.className='finance-extra-results';financeExtra.innerHTML='<p>Imposto de Selo estimado: <strong data-finance-stamp>—</strong></p><p>TAEG estimada: <strong data-finance-apr>—</strong></p><p>MTIC estimado: <strong data-finance-mtic>—</strong></p>';form.insertBefore(financeExtra,form.querySelector('.finance-disclaimer'));
   const euros=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
   const update=()=>{
     const option=model.selectedOptions[0];
     const price=Number(option?.dataset.price||0);
     const deposit=Math.min(Number(entry.value),price||Number(entry.max));
     const months=Number(term.value);
-    const financed=Math.max(0,price-deposit);
+    const fee=Number(commission.input.value), rate=Number(tan.input.value)/100/12, financed=Math.max(0,price-deposit)+(mode.value==='capital'?fee:0);
     const estimate=price?Math.ceil(financed/months):null;
+    const stampRate=months<=60?0.0176:0.0216;const interest=estimate?Math.max(0,estimate*months-financed):0;const stamp=financed*stampRate+0.04*(interest+fee);const mtic=estimate?estimate*months+fee+stamp:null;
+    const payment=rate&&financed?financed*rate/(1-Math.pow(1+rate,-months)):estimate; const apr=payment?Math.pow(1+(payment*months+fee+stamp-financed)/(Math.max(1,financed*months)),1/12)-1:null;
     entry.max=String(Math.min(5000,Math.max(0,price||5000)));
     if(Number(entry.value)>Number(entry.max)){entry.value=entry.max;return update();}
     entryLabel.textContent=euros.format(deposit);termLabel.textContent=months+' meses';
     balance.textContent=price?euros.format(financed):'Sob consulta';
     monthly.textContent=estimate?`~${euros.format(estimate)}/mês`:'Sob consulta';
+    commission.out.textContent=euros.format(fee);tan.out.textContent=tan.input.value.replace('.',',')+'%';form.querySelector('[data-finance-stamp]').textContent=euros.format(stamp);form.querySelector('[data-finance-apr]').textContent=apr!=null?`${(apr*100).toFixed(2).replace('.',',')}%`:'—';form.querySelector('[data-finance-mtic]').textContent=mtic?euros.format(mtic):'Sob consulta';
     entryValue.value=String(deposit);termValue.value=String(months);monthlyValue.value=estimate?String(estimate):'';
   };
-  [model,entry,term].forEach(control=>control.addEventListener('input',update));
+  [model,entry,term,commission.input,tan.input,mode].forEach(control=>control.addEventListener('input',update));
   update();
 });
 document.querySelectorAll('[data-fuel-savings]').forEach(form=>{
