@@ -10,6 +10,7 @@ import { categories, products, publishedProducts, getCategory, specificationLabe
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
+import { xiangyuanSpecSheet } from '../data/catalogue/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
