@@ -273,7 +273,11 @@ function home() {
   const refinedBody = body
     .replace(/<span class="eyebrow">[^<]*<\/span><h1 class="premium-hero-title">[^<]*<\/h1>/, '<span class="eyebrow">MICROCARROS ELÉTRICOS LUZION</span><h1 class="premium-hero-title">Liberdade elétrica desde os 16 anos.</h1>')
     .replace('Mobilidade 100% elétrica, prática e económica para o dia a dia. Condução a partir dos 16 anos com carta AM.', 'Conduz com carta AM, carrega em casa e esquece a chuva e o trânsito.')
-    .replace('<p class="hero-offer"><a href="#home-christmas-title">Natal · 15/12/2026 a 15/01/2027 ↗</a><br>Reserva de 2.000 € · Carta AM até 400 € ou entrega em Portugal Continental, conforme a tua habilitação e o stock.</p>', '<a class="hero-campaign-pill" href="#home-christmas-title">Campanha de Natal: até 400 € na carta AM ou entrega em Portugal Continental →</a>');
+    .replace('<p class="hero-offer"><a href="#home-christmas-title">Natal · 15/12/2026 a 15/01/2027 ↗</a><br>Reserva de 2.000 € · Carta AM até 400 € ou entrega em Portugal Continental, conforme a tua habilitação e o stock.</p>', '<a class="hero-campaign-pill" href="#home-christmas-title">Campanha de Natal: até 400 € na carta AM ou entrega em Portugal Continental →</a>')
+    .replace('<strong>Carta AM</strong><small>Condução a partir dos 16 anos</small>', '<strong>2 lugares</strong><small>Cabine protegida da chuva</small>')
+    .replace('<strong>Até 100 km</strong><small>Autonomia conforme a versão</small>', '<strong>45 km/h</strong><small>Velocidade máxima</small>')
+    .replace('<strong>Garantia</strong><small>Condições confirmadas na proposta</small>', '<strong>Apoio em Braga</strong><small>Showroom e assistência em Ferreiros</small>')
+    .replace('Carregamento em tomada doméstica', 'Tomada normal 230V');
   return layout({ path: '/', bodyClass: 'premium-home', assetsVersion: '?v=luzion-noite-2', imageUrl: heroImage, title: 'Microcarros elétricos Luzion SQ3 e Luzion SQ4 em Braga', description: 'Conheça os microcarros e as scooters elétricas da Luzion em Braga. Explore também os equipamentos para empresas e particulares.', body: refinedBody, structured: [organizationData()] });
 }
 

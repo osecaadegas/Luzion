@@ -740,4 +740,10 @@ body{overflow-x:clip;background:#071321}
 .premium-home .hero-offer{display:none}
 .premium-home .home-hero-actions .stat-group{display:none}
 .premium-home .home-hero-actions .ev-price:after{content:'ou desde ~120 €/mês';display:block;color:#a0aec0;font-size:.78rem;margin-top:.25rem}
+.premium-home .home-hero-actions .ev-icon{display:none}
+.premium-home .home-hero-actions .ev-stats{display:flex;align-items:center;gap:1rem;padding:.7rem 1rem}
+.premium-home .home-hero-actions .ev-price{padding-right:1rem;border-right:1px solid rgba(79,167,255,.3)}
+.premium-home .home-hero-actions .ev-price .price-label{font-size:0}
+.premium-home .home-hero-actions .ev-price .price-label:after{content:'Por apenas';font-size:.7rem;text-transform:none;letter-spacing:0}
+.premium-home .home-hero-actions .ev-price:after{content:'ou desde 120 €/mês'}
 @media(max-width:650px){.premium-home .hero-campaign-pill{font-size:.76rem;line-height:1.35}.premium-home .header-actions{gap:.4rem}.premium-home .header-login{font-size:.75rem;padding:.5rem .65rem}}
