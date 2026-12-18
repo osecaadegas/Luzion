@@ -115,6 +115,36 @@ function filterInput(panel, key, label, options) {
   panel.append(wrapper);
   return input;
 }
+
+document.querySelectorAll('[data-finance-simulator]').forEach(form => {
+  const model=form.querySelector('[data-finance-model]');
+  const entry=form.querySelector('[data-finance-entry]');
+  const term=form.querySelector('[data-finance-term]');
+  const entryLabel=form.querySelector('[data-finance-entry-label]');
+  const termLabel=form.querySelector('[data-finance-term-label]');
+  const monthly=form.querySelector('[data-finance-monthly]');
+  const balance=form.querySelector('[data-finance-balance]');
+  const entryValue=form.querySelector('[data-finance-entry-value]');
+  const termValue=form.querySelector('[data-finance-term-value]');
+  const monthlyValue=form.querySelector('[data-finance-monthly-value]');
+  const euros=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+  const update=()=>{
+    const option=model.selectedOptions[0];
+    const price=Number(option?.dataset.price||0);
+    const deposit=Math.min(Number(entry.value),price||Number(entry.max));
+    const months=Number(term.value);
+    const financed=Math.max(0,price-deposit);
+    const estimate=price?Math.ceil(financed/months):null;
+    entry.max=String(Math.min(5000,Math.max(0,price||5000)));
+    if(Number(entry.value)>Number(entry.max)){entry.value=entry.max;return update();}
+    entryLabel.textContent=euros.format(deposit);termLabel.textContent=months+' meses';
+    balance.textContent=price?euros.format(financed):'Sob consulta';
+    monthly.textContent=estimate?`~${euros.format(estimate)}/mês`:'Sob consulta';
+    entryValue.value=String(deposit);termValue.value=String(months);monthlyValue.value=estimate?String(estimate):'';
+  };
+  [model,entry,term].forEach(control=>control.addEventListener('input',update));
+  update();
+});
 function buildTechnicalFilters() {
   if (!technicalPanel) return;
   technicalControls.clear();
