@@ -801,6 +801,7 @@ body{overflow-x:clip;background:#071321}
 .premium-home .hero-price-pill strong{color:#55aaff;font-size:clamp(2rem,4vw,3rem);line-height:1}
 .premium-home .hero-price-pill i{font-style:normal;color:#6b8eb2;font-size:1.4rem}
 .premium-home .home-mobility{display:none}
+.premium-home .premium-showroom .premium-section-heading .eyebrow{font-size:clamp(1rem,1.35vw,1.25rem);letter-spacing:.13em}
 .premium-home .product-groups{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1.25rem}
 .premium-home .product-group h3{margin:0 0 .7rem;font-size:1rem;color:#c5d3e2}
 .premium-home .product-group-carousel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.45rem}
