@@ -10,6 +10,7 @@
   },
   "routes": [
     { "handle": "filesystem" },
+    { "src": "/favicon.ico", "dest": "/assets/favicon.png" },
     { "src": "/(.*)", "dest": "/api/cms?__cms_path=$1" }
   ]
 }
