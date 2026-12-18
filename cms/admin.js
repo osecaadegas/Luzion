@@ -452,7 +452,6 @@ globalSearch.onclick=()=>{
   const notice=element('p',null,dialogContent);notice.setAttribute('role','status');notice.className='section-note';
   const results=element('div',null,dialogContent);results.className='command-results';
   let version=0,timer;
-  let expandedPreview=null;
   const pick=(label,type,action)=>{
     const item=button(label,results,()=>{dialog.close();return action();});
     element('small',type,item);
@@ -1175,6 +1174,7 @@ async function productsPage() {
   const body=element('div',null,main);
   const selected=new Set();
   let version=0,timer;
+  let expandedPreview=null;
   if(canManage()) {
     const batch=element('details');
     batch.className='product-batch';
