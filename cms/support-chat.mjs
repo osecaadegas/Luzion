@@ -1,7 +1,7 @@
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
-import { internalOnly, informal, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
+import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
-import { documentState } from './marta-triage.mjs';
+import { classify, loadProfile, saveSummary, documentState } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
@@ -313,7 +313,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (!contents) return null;
       const context = validatedContext(payload.context);
       const text = normaliseQuestion(contents.at(-1).parts[0].text);
-      const detectedLanguage = responseLanguage || conversationLanguage(contents, context);
+      const detectedLanguage = conversationLanguage(contents, context) || responseLanguage;
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
@@ -331,12 +331,13 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         if (neutral) result.reply = courteous(result.reply);
         if (inWhatsApp && !result.handoff && !result.salesContact) {
           if (language==='pt') {
-            const photo=vehicleMedia(text,result.reply,subject,previousText,userTurns.at(-2));
+            const photo=vehicleMedia(text,result.reply,subject,previousText,userTurns.at(-2),!neutral);
             const generated=isGeminiReply(result) && photo.reply?.startsWith(result.reply+' ');
             Object.assign(result,photo);
             if(generated) generatedReplies.set(result,result.reply);
           }
         }
+        if (language==='pt' && !result.handoff && !result.salesContact) result.reply=oneQuestion(result.reply);
         return result;
       };
       const withContext = answer => finish({ ...answer, context: answer.context ?? { ...context, language } });
@@ -349,7 +350,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       try {
         answer = await replyWithGemini(providers(req), {
           ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-          instructions: salesInstructions(channel) + (neutral ? '\nNeste turno use apenas tratamento neutro. Exemplo: «Pode indicar a sua localidade?»' : ''), style
+          instructions: salesInstructions(channel, language) + (neutral && language==='pt' ? '\nNeste turno use apenas tratamento neutro. Exemplo: «Pode indicar a sua localidade?»' : language==='pt' ? '\nNeste turno acompanha o tom próximo do cliente e trata-o por tu.' : ''), style
         }, contents, fetchImpl);
         generatedReplies.set(answer,answer.reply);
       } catch (error) {
@@ -388,7 +389,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
         if (direct && !reservation) return withContext(direct);
         if (inWhatsApp && language==='pt' && !reservation && !blocked) {
-          const photo=vehicleMedia(text,'',subject,previousText,userTurns.at(-2));
+          const photo=vehicleMedia(text,'',subject,previousText,userTurns.at(-2),!neutral);
           if(photo.reply && !/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas/.test(text))
             return {links:[],context:{...context,language},...photo};
         }
@@ -511,12 +512,16 @@ export function supportChatHandler({ origins, allow, send, assistant, ...options
             .select('revision,history,crm_enquiry_id,operator_taken_over_at').eq('session_key',key)
             .gt('expires_at',new Date().toISOString()).maybeSingle();
           if (error) throw error;
-          if (!session?.crm_enquiry_id && !session?.operator_taken_over_at) {
+          if (!session?.operator_taken_over_at) {
             const history = [...(session?.history || []), {role:'user',text:redact(payload.message)}, {role:'model',text:answer.reply}].slice(-12);
             const saved = await options.service.rpc('luzion_save_web_chat_turn',{
               p_key:key,p_revision:session?.revision || 0,p_turn:randomUUID(),p_history:history,p_answer:answer
             });
             if (saved.error || !saved.data) throw saved.error || new Error('conflict');
+            if(session?.crm_enquiry_id){
+              const stored=await loadProfile(options.service,session.crm_enquiry_id);
+              await saveSummary(options.service,session.crm_enquiry_id,classify(history,false,stored));
+            }
           }
         } catch(error) { console.warn('Marta session save failed',error.code || 'storage'); }
       }

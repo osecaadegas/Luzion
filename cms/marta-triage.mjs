@@ -1,5 +1,6 @@
 import { normaliseQuestion } from './support-chat-policy.mjs';
-import { statedLicence, statedPayment, statedLocality, explicitHumanRequest, wantsTestDrive } from './support-chat-commercial.mjs';
+import { recordProfile, profileFields } from './marta-profile.mjs';
+import { statedPayment, explicitHumanRequest, wantsTestDrive } from './support-chat-commercial.mjs';
 
 export function documentState(text, prior = '') {
   const papers = /recibos?|vencimento|comprovativos?|documentos?|pensao|vinculo laboral|faturas? de renda/;
@@ -18,21 +19,21 @@ export function profileOf(text) {
 }
 
 // Only customer statements supply evidence. The summary never enters the model prompt.
-export function classify(messages, requested = false) {
-  let profile, zone, licence, payment, need, model, step, prior = '';
-  for (const raw of messages) {
-    const t = normaliseQuestion(raw.trim());
-    profile = profileOf(t) || profile;
-    zone = statedLocality(raw) || zone;
-    licence = ({none:'sem carta',am:'carta AM',other:'outra carta',held:'tem carta'})[statedLicence(t)] || licence;
-    if (/\btenho (?:a )?carta b\b/.test(t)) licence='carta B';
-    payment = ({cash:'pronto pagamento',finance:'financiamento'})[statedPayment(t)] || payment;
-    if (/chuva|frio/.test(t)) need='proteção do tempo';
-    else if (/poupar|gasolina|combustivel/.test(t)) need='reduzir custos';
-    else if (/independencia|dependo|boleia/.test(t)) need='independência';
-    if (/\bsq ?[34]\b/.test(t)) model=t.match(/\bsq ?[34]\b/)[0].replace(' ','').toUpperCase();
+export function classify(messages, requested = false, saved = {}) {
+  const profile={...saved};
+  let step=profile.step, prior='', prompt='';
+  for(const entry of messages) {
+    const raw=typeof entry==='string'?entry:entry?.text;
+    if(typeof raw!=='string'||!raw.trim()) continue;
+    const t=normaliseQuestion(raw.trim());
+    if(typeof entry!=='string' && entry.role!=='user'){
+      prompt=t.split('?').slice(-2).join('?').split(/[.!\n]/).at(-1) || t;
+      continue;
+    }
+    recordProfile(profile,raw,prompt);
+    prompt='';
     const docs = documentState(t,prior);
-    if (/so curiosidade|so por curiosidade|nao quero (?:avancar|comprar|reservar)|desisti|nao tenho interesse/.test(t)) step='sem avanço';
+    if (/so curiosidade|so por curiosidade|apenas por curiosidade|estou so a (?:ver|sondar)|nao quero (?:avancar|comprar|reservar)|desisti|nao tenho interesse/.test(t)) step='sem avanço';
     else if (docs==='blocked' && statedPayment(t)!=='cash') step='sem viabilidade de crédito por falta de comprovativos';
     else if (explicitHumanRequest(t) || /liguem-me|contactem-me/.test(t)) step='contacto comercial solicitado';
     else if (wantsTestDrive(t) || /(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita/.test(t)) step='combinar visita';
@@ -41,20 +42,49 @@ export function classify(messages, requested = false) {
     else if (/\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(t)) step='preparar simulação';
     else if (/\b(?:quero|pretendo|preciso de) (?:uma )?(?:proposta|orcamento|encomendar)\b/.test(t)) step='preparar proposta';
     else if (statedPayment(t)==='cash') step='confirmar configuração para pronto pagamento';
-    else if (!step && (profile || model || /valor|preco|autonomia|entrega|carta|carro|prestac|credito|financia|campanha|visita|recibos/.test(t))) step='esclarecer condições e utilização';
+    else if (!step && (profileOf(t) || profile.need || profile.model || /valor|preco|autonomia|entrega|carta|carro|prestac|credito|financia|campanha|visita|recibos/.test(t))) step='esclarecer condições e utilização';
     prior=t;
   }
   const cold = step?.startsWith('sem ');
   if (requested && !cold) step='contacto comercial solicitado';
   const rating = !step || cold ? 'FRIA' : /^(?:esclarecer|confirmar configuração)/.test(step) ? 'MORNA' : 'QUENTE';
-  const detail = [profile,need,model,zone,licence,payment].filter(Boolean).join(', ') || 'por apurar';
-  return { rating, summary: 'Classificação: '+rating+'\nPerfil e dor: '+detail+'\nPróximo passo: '+(step || 'aguardar interesse') };
+  profile.step=step;
+  profile.rating=rating;
+  const fields=profileFields(profile,rating,step);
+  if(step==='esclarecer condições e utilização'){
+    fields['Próximo passo']=profile.licence==='none'?'Explicar como obter a carta AM':
+      profile.payment==='finance'?'Propor uma simulação de financiamento':
+      profile.model?'Mostrar fotografias do '+profile.model:'Comparar opções para a utilização indicada';
+  }
+  profile.nextStep=fields['Próximo passo'];
+  return {rating,profile,fields,summary:Object.entries(fields).map(([label,value])=>label+': '+value).join('\n')};
+}
+
+export async function loadProfile(service,id){
+  if(!service || !id)return {};
+  try {
+    const {data,error}=await service.from('cms_enquiries').select('marta_profile').eq('id',id).maybeSingle();
+    if(error)throw error;
+    return data?.marta_profile || {};
+  }catch(error){
+    if(!['42703','PGRST204'].includes(error.code))console.warn('Marta CRM profile unavailable',error.code || 'storage');
+    return {};
+  }
 }
 
 export async function saveSummary(service,id,lead) {
   if (!service || !id) return;
   try {
-    const { error } = await service.from('cms_enquiries').update({qualification_summary:lead.summary}).eq('id',id);
+    const p=lead.profile;
+    const fields={qualification_summary:lead.summary};
+    if(p.zone)fields.location_zone=p.zone;
+    if(p.speakerAge)fields.age_info=p.speakerAge;
+    if(p.licence)fields.license_status=p.licence;
+    if(['cash','finance'].includes(p.payment))fields.payment_preference=p.payment;
+    if(p.payment==='unsure')fields.payment_preference=null;
+    const update=values=>service.from('cms_enquiries').update(values).eq('id',id);
+    let {error}=await update({...fields,marta_profile:p});
+    if(['42703','PGRST204'].includes(error?.code))({error}=await update(fields));
     if (error) throw error;
   } catch (error) { console.warn('Marta CRM summary unavailable',error.code || 'storage'); }
 }

@@ -1,6 +1,7 @@
 import { publicVehicle } from '../assets/site/luzion-colours.mjs';
 // Public catalogue source. A draft never appears in generated customer pages.
 // Add specifications only when supported by a product sheet or the supplier.
+import { passengerOffer } from './xiangyuan-spec-sheets.mjs';
 import {studioFile,withStudioCover} from '../assets/site/product-studio.mjs';
 import { anglesFor, vehiclePhotos } from '../assets/site/vehicle-configurations.mjs';
 
@@ -287,7 +288,7 @@ export const products = [
     safety: 'A versão, a homologação e os requisitos de condução devem ser confirmados. As opções da ficha do fabricante não descrevem uma unidade Luzion já definida.',
     seoDescription: 'Veja o triciclo elétrico AERA Leisure de três rodas, com vistas Luzion e opções técnicas. Preço Luzion sob consulta.'
   })
-].map(product=>withStudioCover(publicVehicle(product),studioFile));
+].map(product=>withStudioCover(publicVehicle(passengerOffer(product)),studioFile));
 
 export const publishedProducts = products.filter(product => product.status === 'published');
 

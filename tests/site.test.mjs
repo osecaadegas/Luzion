@@ -262,7 +262,7 @@ test('urban photos show the red microcar and the separate three-wheel model', ()
 test('categories without published products are excluded from index', () => {
   for (const slug of ['maquinaria', 'mobilidade-assistida/cadeiras-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));
-    assert.ok(!sitemap.includes(`<loc>https://luzion.pt/${slug}/</loc>`));
+    assert.ok(!sitemap.includes(`<loc>https://www.luzion.pt/${slug}/</loc>`));
   }
   for (const slug of ['jardinagem', 'mobilidade-assistida', 'mobilidade-urbana/scooters-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="index,follow"'));
@@ -295,7 +295,7 @@ test('microcar listing shows the documented four-wheel and separate three-wheel 
   assert.deepEqual([...microcars.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['luzion-tres-rodas', 'xiangyuan-sx-sq4']);
   assert.ok(microcars.includes('4 rodas'));
   assert.ok(microcars.includes('3 rodas'));
-  assert.ok(threeWheels.includes('Sob consulta'));
+  assert.ok(threeWheels.includes('Desde 7.995 € · IVA incluído'));
   assert.ok(threeWheels.includes('Pedir informações'));
   assert.ok(!threeWheels.includes('Agendar test drive'));
   assert.ok(threeWheels.includes('Taizhou Xiangyuan New Energy Technology Co., Ltd.'));
@@ -312,7 +312,9 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
   const slugs = ['luzion-tres-rodas', 'xiangyuan-sx-sq4', 'xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box', 'xiangyuan-triciclo-lazer'];
   for (const slug of slugs) {
     const page = read(`produtos/${slug}/index.html`);
-    assert.ok(page.includes('Sob consulta'), slug);
+    const passenger = ['luzion-tres-rodas','xiangyuan-sx-sq4'].includes(slug);
+    assert.ok(page.includes(passenger ? 'Desde 7.995 € · IVA incluído' : 'Sob consulta'), slug);
+    assert.equal(page.includes('Pedir reserva de Natal'),passenger);
     assert.ok(page.includes('Pedir informações'), slug);
     assert.ok(page.includes(anglesFor(slug)[0].src), slug);
     assert.doesNotMatch(page, /assets\/manufacturer\/xiangyuan|amostras-fabricante|xiangyuan\.top/, slug);
@@ -321,7 +323,7 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
   assert.ok(miniCar.includes('Até 100 km'));
-  assert.ok(!miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
+  assert.ok(miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
   const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
@@ -382,7 +384,7 @@ test('opening hours agree across pages, appointment choices and store metadata',
     assert.ok(read(file).includes('<option value="08:00">08:00</option>'), file);
   }
   const storeData = [...read('index.html').matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)]
-    .map(([, value]) => JSON.parse(value)).find(item => item['@type'] === 'Store');
+    .map(([, value]) => JSON.parse(value)).find(item => item['@type'].includes('Store'));
   assert.deepEqual(storeData.openingHoursSpecification[0], { '@type': 'OpeningHoursSpecification', ...business.openingHours });
 });
 
@@ -423,6 +425,19 @@ test('enquiry succeeds only after an accepted backend response', async () => {
   assert.equal(calls[0][1].body, body);
   await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: false, json: async () => ({ success: true }) })));
   await assert.rejects(() => submitEnquiry('/submit', body, async () => ({ ok: true, json: async () => ({ success: false }) })));
+});
+
+test('public URLs, historical hero and advertised VAT in CMS and static catalogue', async () => {
+  const renderer = createRenderer({ dynamic:true, publishedProducts:publishedProducts.map(product=>
+    product.slug==='xiangyuan-sx-sq4' ? {...product,price:{amount:7995,mode:'from',vatIncluded:null}} : product) });
+  const pages = await renderer.getPages();
+  assert.match(pages.get('/'),/class="home-hero-image" src="\/assets\/site\/hero-1920.jpg"/);
+  assert.match(pages.get('/produtos/xiangyuan-sx-sq4/'),/Desde 7.995 € · IVA incluído/);
+  assert.match(pages.get('/produtos/xiangyuan-sx-sq4/'),/"lowPrice":7995/);
+  for (const path of renderer.sitemapFor(pages).indexed) {
+    assert.ok(pages.get(path).includes('rel="canonical" href="https://www.luzion.pt'+path+'"'));
+    assert.ok(sitemap.includes('<loc>https://www.luzion.pt'+path+'</loc>'));
+  }
 });
 
 test('enquiry attribution validates options without leaking URLs or unrelated campaign data',()=>{

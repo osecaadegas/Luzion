@@ -1,5 +1,5 @@
 import { sendVehicleMedia, internalOnly } from './marta-dialogue.mjs';
-import { classify, saveSummary } from './marta-triage.mjs';
+import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
 import { extractCustomerText, isRecentCustomerMessage, isValidMetaPhone, verifyMetaSignature } from '../supabase/functions/luzion-whatsapp/logic.mjs';
@@ -73,12 +73,13 @@ export function whatsappReplyDelay(reply, elapsedMs) {
 export function classifyCommercialConsent(value) {
   const text = String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
     .replace(/[.!?]+$/g, '').replace(/\s+/g, ' ');
-  if (/^(?:nao|nao[, ]+(?:obrigad[oa]|quero|autorizo|aceito|e necessario)|nao obrigado|nao obrigada|prefiro nao|nao autorizo|nao quero|nao e necessario|deixa estar|melhor nao|sem necessidade)$/.test(text)) return 'no';
+  if (/^(?:nao|ainda nao|depois|mais tarde)[., ]+.+/.test(text)) return 'topic';
+  if (/^(?:ainda nao|agora nao|depois|mais tarde|nao|nao[, ]+(?:obrigad[oa]|quero|autorizo|aceito|e necessario)|nao obrigado|nao obrigada|prefiro nao|nao autorizo|nao quero|nao e necessario|deixa estar|melhor nao|sem necessidade)$/.test(text)) return 'no';
   if (/^(?:sim|claro|autorizo|aceito|de acordo|estou de acordo|pode|pode pedir|pode enviar|pode contactar|pode passar|sim por favor|sim pode|sim pode pedir|sim pode enviar)$/.test(text)
     || /^sim(?:[, ]|$)/.test(text)
     || /^(?:sim|claro)[, ]+(?:por favor|pode|pode pedir|pode enviar|pode contactar|autorizo)\b/.test(text)
     || /\b(?:autorizo|aceito que|pode pedir|pode enviar|pode contactar|pode passar o meu contacto)\b/.test(text)) return 'yes';
-  if (/\b(?:quanto|qual|quais|onde|como|autonomia|preco|cor|carta|modelo|entrega|estoque|stock|bateria|financiamento)\b/.test(text)
+  if (/\b(?:quanto|qual|quais|onde|como|autonomia|preco|cor|carta|modelo|entrega|estoque|stock|bateria|financiamento|carro|vendes|vende|perguntar|produto)\b/.test(text)
     || text.length > 55 || /\?/.test(value || '')) return 'topic';
   return 'ambiguous';
 }
@@ -278,7 +279,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           console.warn('Marta history read failed', { channel: 'whatsapp', ...chatErrorDetails(error) });
         }
         const { history, pending: previousQuestions } = recentConversation(rows);
-        customerMessages = [...(rows || [])].reverse().filter(row=>row.direction==='inbound' && typeof row.body==='string').map(row=>row.body);
+        customerMessages = [...(rows || [])].reverse().filter(row=>typeof row.body==='string')
+          .map(row=>({role:row.direction==='inbound'?'user':'model',text:row.body}));
         customerMessages.push(question);
         previousReply = history.at(-1)?.role === 'model' ? history.at(-1).text : '';
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
@@ -293,7 +295,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           answer = { reply: 'Registei a sua autorização. Um colega da Luzion poderá escrever-lhe por WhatsApp a partir de outro número.',
             salesContact: {} };
           pendingReferral = null;
-        } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria)\b/i.test(question)) {
+        } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria|carro|vendes|vende|perguntar)\b/i.test(question)) {
           pendingReferral = null;
           answer = { reply: 'Está bem, não vou partilhar o seu contacto. Se tiver alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
         } else if (pending && consent === 'ambiguous') {
@@ -313,10 +315,24 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       }
 
       if (internalOnly(answer.reply)) answer = { reply: "Podemos continuar por aqui. Que informação pretende sobre a compra?" };
-      const triage = classify(customerMessages,Boolean(answer.salesContact || submission));
+      const savedProfile=sync?.status==='ambiguous'?{}:await loadProfile(service,contactId);
+      const triage = classify(customerMessages,Boolean(answer.salesContact || submission),savedProfile);
+      const unrelatedProduct = /\b(?:bicicleta|bike|bicycle)\b/i.test(question);
+      if (unrelatedProduct && answer.handoff && !/\b(?:humano|pessoa|colaborador|liguem|contactem)\b/i.test(question)) {
+        answer = { reply: 'De momento não temos bicicletas no catálogo. Se procura mobilidade elétrica, posso mostrar os microcarros SQ3 e SQ4. Que utilização tem em mente?' };
+      }
       const sendFlow = Boolean(testDriveFlowId && wantsTestDriveForm(answer) && !submission);
       const salesIntent = ['proposta','financiamento'].includes(answer.handoff?.type);
-      const flagFollowUp = Boolean(!testMode && answer.handoff && (!salesIntent || triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
+      const explicitlyRequested = /\b(?:humano|pessoa|colaborador|liguem|contactem|agendar chamada)\b/i.test(question);
+      const qualified = Boolean(triage.profile?.zone && triage.profile?.licence && triage.profile?.payment && triage.profile?.model);
+      if (answer.handoff && salesIntent && !qualified && !explicitlyRequested && !unrelatedProduct) {
+        const missing = !triage.profile?.zone ? 'Em que zona se encontra?'
+          : !triage.profile?.licence ? 'Quem vai conduzir já tem carta AM ou outra habilitação válida?'
+          : !triage.profile?.payment ? 'Pretende pronto pagamento ou financiamento?'
+          : 'Prefere o SQ3 ou o SQ4?';
+        answer = { reply: answer.reply.replace(/[^.!?\n]*\?\s*$/u,'').trim() + ' ' + missing };
+      }
+      const flagFollowUp = Boolean(!testMode && answer.handoff && (explicitlyRequested || qualified || !salesIntent && triage.rating === 'QUENTE') && !sendFlow && (!lead.handoff_at || submission));
       if (!testMode && flagFollowUp && sync?.status !== 'ambiguous' && ['proposta', 'financiamento'].includes(answer.handoff.type)
         && !pendingReferral && !answer.salesContact) {
         const model = /\b(?:sq ?4|4 rodas|quatro rodas)\b/i.test(question) ? 'Luzion SQ4' : /\b(?:sq ?3|3 rodas|três rodas)\b/i.test(question) ? 'Luzion SQ3' : null;
@@ -342,7 +358,6 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         if (!saved) throw new Error('WhatsApp enquiry was not saved');
         contactId = saved;
       }
-      if (sync?.status !== 'ambiguous') await saveSummary(service,contactId,triage);
       const memory = validatedContext(answer.context ?? context);
       if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
       let salesRequested = false;
@@ -380,6 +395,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           handoff: flagFollowUp, chat_context: memory,
           commercial_contact_pending: pendingReferral }
       }));
+      // Complete the chat first: its qualification trigger can rebuild the legacy summary.
+      if (sync?.status !== 'ambiguous') await saveSummary(service,contactId,triage);
       if (testMode) console.info('Marta WhatsApp test completed', {
         generatedByGemini: isGeminiReply(answer) && reply.startsWith(answer.reply),
         handoff: flagFollowUp, salesRequested

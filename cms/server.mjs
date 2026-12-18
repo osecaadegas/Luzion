@@ -5,7 +5,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { cookiePolicyPath, createRenderer } from '../scripts/render-site.mjs';
+import { cookiePolicyPath, publicRobots, createRenderer } from '../scripts/render-site.mjs';
 import { dbClient, loadSite, productFromRow } from './data.mjs';
 import { business as publicBusiness, supportAssistantName } from '../data/site.mjs';
 import { campaignCode, extendedTrafficEvent, trafficEvent, visitId } from './traffic.mjs';
@@ -104,7 +104,7 @@ const supportChatRate = new Map();
 const supportChatOrigins = new Set([...requestOrigins, publicBusiness.domain, 'https://www.' + new URL(publicBusiness.domain).hostname,
   ...(formConfig.supportChatEndpoint ? [new URL(formConfig.supportChatEndpoint).origin] : [])]);
 const assistant = createSupportAssistant({
-  responseLanguage: 'pt',
+  responseLanguage: undefined,
   service,
   apiKey: process.env.GEMINI_API_KEY,
   model: process.env.GEMINI_CHAT_MODEL || undefined,
@@ -236,7 +236,7 @@ async function submit(req,res) {
         const session=await service.from('luzion_web_chat_sessions').select('history')
           .eq('session_key',chatKey).eq('crm_enquiry_id',id).maybeSingle();
         if (session.error) throw session.error;
-        history=(session.data?.history || []).filter(t=>t.role==='user').map(t=>t.text);
+        history=session.data?.history || [];
       } catch(error) { console.warn('Marta enquiry history unavailable',error.code || 'storage'); }
     }
     const lead=classify([...history,message],true);
@@ -526,7 +526,7 @@ export async function handleRequest(req,res,rewrittenPath) {
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));
     }
-    if (path === '/robots.txt') return send(res,200,preview ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nDisallow: /admin\nSitemap: ' + PUBLIC_ORIGIN + '/sitemap.xml\n','text/plain; charset=utf-8');
+    if (path === '/robots.txt') return send(res,200,preview ? 'User-agent: *\nDisallow: /\n' : publicRobots,'text/plain; charset=utf-8');
     const config = await publicSite();
     const categoryAlias=/^\/categorias\/([a-z0-9-]+)\/?$/.exec(path);
     if(categoryAlias) {

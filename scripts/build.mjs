@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { categories, products, publishedProducts, getCategory, specificationLabels } from '../data/catalogue.mjs';
 import { business } from '../data/site.mjs';
-import { createRenderer } from './render-site.mjs';
+import { createRenderer, publicRobots } from './render-site.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const config = JSON.parse(await readFile(join(root, 'data/site-config.json'), 'utf8'));
@@ -33,5 +33,5 @@ for (const [path, content] of pages) {
 }
 const { indexed, sitemap } = renderer.sitemapFor(pages);
 await writeFile(join(root, 'sitemap.xml'), sitemap, 'utf8');
-await writeFile(join(root, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${business.domain}/sitemap.xml\n`, 'utf8');
+await writeFile(join(root, 'robots.txt'), publicRobots, 'utf8');
 console.log(`Built ${pages.size} static pages (${indexed.length} indexed).`);

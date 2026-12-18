@@ -162,8 +162,10 @@ if (panel && settings) {
     if(vendors.metaConversions && savedChoice(advertisingKey)==='accepted') event.formData.set('advertising_consent','sim');
     if(choice!=='accepted') return;
     const data=read('sessionStorage',sessionKey);
-    if(data?.attribution?.utm_campaign && data.last>=Date.now()-inactivity) {
-      event.formData.set('utm_campaign',data.attribution.utm_campaign);
+    if(data?.attribution && data.last>=Date.now()-inactivity) {
+      for (const key of ['utm_source','utm_medium','utm_campaign','utm_content','utm_term']) {
+        if (data.attribution[key]) event.formData.set(key,data.attribution[key]);
+      }
     }
   });
   document.addEventListener('luzion:marta-conversation',()=>vendorModule?.sendVendorMartaConversation());

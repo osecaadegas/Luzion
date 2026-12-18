@@ -2,8 +2,25 @@ import { luzionColours, luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
 import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
-export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
-export const informal = turns => !turns.some(t=>/nao (?:me )?trates por tu|prefiro tratamento formal/.test(t)) && turns.some(t => /\b(?:tu|podes|consegues|tens|achas|ajuda-me|diz-me|mostra-me|explica-me|trata-me por tu)\b/.test(t));
+export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
+export function oneQuestion(reply) {
+  if(!/\?[^?]*\?/.test(reply))return reply;
+  let asked=false;
+  return reply.replace(/[^.!?\n]*\?/g,question=>{
+    if(asked)return '';
+    asked=true;
+    return question;
+  }).trim();
+}
+export function informal(turns) {
+  let casual=false;
+  for(const raw of turns){
+    const t=normaliseQuestion(raw);
+    if(/nao (?:me )?trates por tu|prefiro tratamento formal|\b(?:voce|senhor[a]?|poderia|agradecia|pode indicar|pode enviar)\b/.test(t)) casual=false;
+    else if(/\b(?:tu|podes|consegues|tens|achas|ajuda-me|diz-me|mostra-me|explica-me|trata-me por tu|fixe|porreiro|bacano|curto bu[e]?|boas malta)\b/.test(t)) casual=true;
+  }
+  return casual;
+}
 
 const formal = new Map(Object.entries({
   podes:'pode', consegues:'consegue', tens:'tem', queres:'quer', preferes:'prefere', pensas:'pensa',
@@ -56,10 +73,10 @@ function selectedColour(text) {
   return exact || luzionColours.find(c=>c.file===file);
 }
 
-export function vehicleMedia(question,reply,subject='',previous='',priorTurn='') {
+export function vehicleMedia(question,reply,subject='',previous='',priorTurn='',casual=false) {
   const text=normaliseQuestion(question);
   const last=normaliseQuestion(previous);
-  const pending=last.match(/em que cor (?:gostaria de ver|prefere ver) (.+?)\?/) || last.match(/escolhi .+? para o (.+?)\. gostaria de ver outra cor/);
+  const pending=last.match(/em que cor (?:gostaria de ver|prefere ver|queres ver) (.+?)\?/) || last.match(/escolhi .+? para o (.+?)\. (?:gostaria de|queres) ver outra cor/);
   const named=modelIds(text);
   const prior=modelIds(pending?.[1] || (modelIds(priorTurn).length ? priorTurn : subject));
   const explicitColour=selectedColour(text);
@@ -87,7 +104,7 @@ export function vehicleMedia(question,reply,subject='',previous='',priorTurn='')
   if(!ids.length && /\b(?:microcarro|carro|viatura|fotos?|imagens)\b/.test(text))ids=['sq3','sx-sq4'];
   if(!ids.length)return {};
   const names=ids.map(id=>vehicles[id].caption).join(' e o ');
-  const ask=(pending?'Por exemplo, preto, branco ou azul. ':'')+'Em que cor gostaria de ver o '+names+'?';
+  const ask=(pending?'Por exemplo, preto, branco ou azul. ':'')+(casual?'Em que cor queres ver o ':'Em que cor gostaria de ver o ')+names+'?';
   if(!colour&&!any){
     const info=/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas|modelos/.test(text)
       ? reply.replace(/[^.!?\n]*\?/g,'').trim() : '';
@@ -97,7 +114,7 @@ export function vehicleMedia(question,reply,subject='',previous='',priorTurn='')
   const media=ids.map(id=>({id,colour:shade.id}));
   const links=ids.map(id=>({label:vehicles[id].caption,path:'/produtos/'+vehicles[id].slug+'/'}));
   if(/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas/.test(text))return {media,links};
-  return {media,links,reply:'Escolhi '+shade.label+' para o '+names+'. Gostaria de ver outra cor?'};
+  return {media,links,reply:'Escolhi '+shade.label+' para o '+names+(casual?'. Queres ver outra cor?':'. Gostaria de ver outra cor?')};
 }
 
 export function vehiclePayloads(ids,origin) {

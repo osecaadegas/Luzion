@@ -37,6 +37,18 @@ const orderedPowertrain = {
   batteryCapacity: 'Chumbo-ácido, 60 V / 100 Ah'
 };
 
+export function passengerOffer(product) {
+  if (product.categoryId !== 'urban' || !orderedVehicleSlugs.has(product.slug)) return product;
+  const basePrice = { amount:7995, mode:'from', vatIncluded:true, currency:'EUR' };
+  const price = product.price == null ? basePrice
+    : Number(product.price.amount) === basePrice.amount && product.price.vatIncluded == null
+      ? { ...product.price, vatIncluded:true } : product.price;
+  return { ...product, price,
+    seoDescription: product.seoDescription?.replace('Preço e configuração Luzion sob consulta.', 'Carta AM a partir dos 16 anos. Consulte o financiamento.'),
+    shortDescription: product.shortDescription?.replace('Versão e preço sob consulta.', 'Carta AM a partir dos 16 anos.'),
+    commercialNote: product.commercialNote?.replace('Preço, disponibilidade e versão proposta pela Luzion sob consulta.', 'Confirma a disponibilidade da versão pretendida.') };
+}
+
 export function withLuzionVehicleSpecs(product) {
   if (product.categoryId !== 'urban' || !productSheets.has(product.slug)) return product;
   const { motorPower, batteryCapacity, ...specs } = product.specs || {};

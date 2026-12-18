@@ -13,8 +13,15 @@ const pay = 'Pensas pagar a pronto ou financiar?';
 export function directSalesReply(text, campaign, followUp, previous = '', priorProduct = '', history = '') {
   if (/\b(?:quero falar|liguem|liga-me|contactem|contacta-me|marcar test[ -]?drive|agendar test[ -]?drive)\b/.test(text)) return null;
   const docs = documentState(text, history+' '+previous.toLowerCase());
-  if (/^(?:so |apenas )?(?:por )?curiosidade[.!]*$|nao (?:tenho interesse|quero avancar)/.test(text))
+  if (/nao (?:tenho interesse|quero avancar)/.test(text))
     return {reply:'Sem problema. Quando quiseres retomar, podemos comparar as opções com calma.',links:[]};
+  if (!docs && /^(?:(?:estou )?(?:so |apenas )?(?:por )?curiosidade|estou so a (?:ver|sondar)|(?:tenho |estou com )?(?:o )?orcamento apertado)[.!]*$/.test(text)
+      && !/pick[ -]?up|cargo|scooter|jardinagem|relvas/.test(priorProduct+' '+history)) {
+    const reply=/orcamento/.test(text)
+      ? 'Faz sentido perceber primeiro os custos. Com o microcarro elétrico podes carregar em casa. Queres comparar o custo do teu percurso habitual?'
+      : 'Claro, podemos explorar com calma. O SQ3 é ágil em espaços pequenos e o SQ4 tem uma condução mais próxima de um carro tradicional. Queres ver as diferenças em fotografias?';
+    return {reply,links:[]};
+  }
   const proof = 'A financeira pede os 3 últimos recibos de vencimento ou um comprovativo de pensão, além do comprovativo de vínculo laboral.';
   if (docs && docs !== 'ready' && !/pronto pagamento/.test(text)) {
     const close = 'O crédito só pode avançar com essa documentação. Podemos retomar quando tiver os comprovativos ou se preferir pagar a pronto.';

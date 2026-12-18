@@ -556,8 +556,9 @@ test('Marta keeps triage private and distinguishes questions from concrete reque
   const turns = ['Sou de Braga, tenho carta B. O meu filho apanha chuva. Qual o valor do carro?'];
   const warm=classify(turns);
   assert.equal(warm.rating,'MORNA');
-  assert.match(warm.summary,/família.*proteção.*Braga.*carta B/);
-  assert.equal(warm.summary.split('\n').length,3);
+  assert.match(warm.summary,/Pai\/Mãe.*carta B[\s\S]*Braga[\s\S]*proteção/);
+  assert.equal(warm.fields['Carta AM'],'N/D');
+  assert.equal(warm.summary.split('\n').length,8);
   assert.equal(classify([...turns,'Quero reservar o SQ4']).rating,'QUENTE');
   assert.equal(classify(['Só por curiosidade']).rating,'FRIA');
   assert.equal(classify(['Quero uma simulação','Não consigo obter os recibos de vencimento']).rating,'FRIA');
@@ -681,7 +682,7 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
     const hot=await ask(message);
     assert.match(hot.reply,/2\.000 €.*12 SQ4 e 2 SQ3.*entrega.*Portugal Continental.*ficha de reserva/);
     assert.doesNotMatch(hot.reply,/teste concluído|classificação|QUENTE/i);
-    assert.match(classify([message]).summary,/^Classificação: QUENTE\nPerfil e dor: .*Santarém.*carta AM\nPróximo passo: /);
+    assert.match(classify([message]).summary,/^Temperatura: QUENTE[\s\S]*Região: Santarém\nCarta AM: Tem \(carta AM\)[\s\S]*Próximo passo: /);
     if(channel==='whatsapp') assert.equal(hot.handoff.type,'proposta');
     else assert.match(hot.links[0].path,/proposta/);
     const price=await ask('Qual o valor do carro?');
@@ -769,4 +770,58 @@ test('WhatsApp matches the requested body, colour and subsequent shade without c
       assert.equal(vehicleMedia(q,'','',first.reply).media,undefined);
   }
   assert.deepEqual(vehicleMedia('Fotos da SQ4 Pickup vermelha','').media,[{id:'sq4-pickup',colour:'25'}]);
+});
+
+test('CRM: separates family roles, ages, licences and retains the profile across history windows',async()=>{
+  const {classify}=await import('../cms/marta-triage.mjs');
+  const lead=classify(['Sou a mãe, tenho 43 anos e tenho carta B. É para a minha filha de 16 anos.',
+    'Ela ainda não tem carta AM. Apanha chuva na ida para a escola.',
+    {role:'model',text:'Em que zona vive?'},'Vila Verde','Prefiro financiamento']);
+  assert.equal(lead.profile.role,'Mãe');
+  assert.equal(lead.profile.speakerAge,43);
+  assert.equal(lead.profile.driverAge,16);
+  assert.equal(lead.profile.speakerLicence,'other');
+  assert.equal(lead.profile.licence,'none');
+  assert.equal(lead.fields['Região'],'Vila Verde');
+  assert.equal(lead.fields['Pagamento'],'Financiamento');
+  assert.match(lead.fields['Dor e solução do catálogo'],/Chuva/);
+  const updated=classify(['Ela já tem carta AM.','Quero reservar o SQ4'],false,lead.profile);
+  assert.equal(updated.rating,'QUENTE');
+  assert.equal(updated.profile.licence,'am');
+  assert.equal(updated.profile.driverAge,16);
+  assert.match(updated.summary,/Vila Verde/);
+  assert.equal(classify(['Tenho 17 anos e já tenho carta AM']).profile.driverAge,17);
+  assert.equal(classify(['Preciso de tirar a carta AM']).profile.licence,'none');
+  assert.equal(classify(['Somos uma empresa de transporte de carga']).profile.role,'Empresa');
+  assert.equal(classify(['É para o meu filho.',{role:'model',text:'Que idade tem o seu filho?'},'16']).profile.driverAge,16);
+  assert.equal(classify(['É para o meu filho.',{role:'model',text:'O seu filho já tem carta AM?'},'Não']).profile.licence,'none');
+  assert.equal(classify(['Quanto custa?',{role:'model',text:'O SQ4 pode ser conduzido aos 16 anos com carta AM.'}]).profile.driverAge,undefined);
+});
+
+test('Marta adjusts tone, avoids repeated questions and blocks CRM output',async()=>{
+  const {informal,oneQuestion,internalOnly}=await import('../cms/marta-dialogue.mjs');
+  assert.equal(informal(['Bom dia']),false);
+  assert.equal(informal(['Bom dia','Fixe, mostra-me o SQ3']),true);
+  assert.equal(informal(['Podes ajudar-me?', 'Prefiro tratamento formal']),false);
+  assert.equal(oneQuestion('Pode carregar em casa. É para si? Onde vive?'),'Pode carregar em casa. É para si?');
+  for(const field of ['Temperatura: MORNA','Interlocutor: Adulto','Condutor / Utilizador final: Menor','Dor e solução do catálogo: proteção'])assert.ok(internalOnly(field));
+});
+
+test('language changes follow the latest customer message and handoff refusal ends consent',async()=>{
+  const {conversationLanguage}=await import('../cms/support-chat-policy.mjs');
+  const {classifyCommercialConsent}=await import('../cms/whatsapp.mjs');
+  const turns=items=>items.map((text,index)=>({role:index%2?'model':'user',parts:[{text}]}));
+  assert.equal(conversationLanguage(turns(['Olá','Bom dia','Usted puede hablar conmigo en spaniol?']),{language:'pt'}),'es');
+  assert.equal(conversationLanguage(turns(['Olá','Hola','Cuanto cueste?']),{language:'pt'}),'es');
+  assert.equal(conversationLanguage(turns(['Olá','Bom dia','May I have documentation about circulation in Portugal?']),{language:'pt'}),'en');
+  assert.equal(conversationLanguage(turns(['Olá','Bom dia','En français, s’il vous plaît']),{language:'pt'}),'fr');
+  assert.equal(classifyCommercialConsent('Ainda não'),'no');
+  assert.equal(classifyCommercialConsent('Que carro vendes?'),'topic');
+});
+
+test('Marta keeps the door open without pushing an unwilling buyer',async()=>{
+  const {directSalesReply}=await import('../cms/support-chat-sales.mjs');
+  assert.match(directSalesReply('estou so a sondar').reply,/SQ3.*SQ4.*fotografias/);
+  assert.match(directSalesReply('tenho o orcamento apertado').reply,/carregar em casa/);
+  assert.doesNotMatch(directSalesReply('nao tenho interesse').reply,/\?/);
 });

@@ -2356,8 +2356,16 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
     if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
       const qualification=panel('Qualificação da Marta');
-      if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
       const fields=element('dl',null,qualification);fields.className='details-list';
+      const profile=item.qualification_summary?.startsWith('Temperatura: ');
+      if(profile){
+        for(const line of item.qualification_summary.split('\n')){
+          const at=line.indexOf(': ');
+          if(at<1)continue;
+          element('dt',line.slice(0,at),fields);
+          element('dd',line.slice(at+2),fields);
+        }
+      }else if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
       const benefit=martaQualification.benefit[item.campaign_choice];
       const conversation=whatsapp.data?.channel==='web'
         ? whatsapp.data.paused?'Chat do site · Equipa em atendimento':'Chat do site · Acompanhamento pedido, Marta ativa'
@@ -2365,11 +2373,11 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
         ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
         : item.source==='sandrine'?'Chat do site · Pedido de contacto recebido':null;
       for(const [label,value] of [
-        ['Localização',item.location_zone],['Carta de condução',martaQualification.licence[item.license_status]],
-        ['Idade indicada',item.age_info && item.age_info+' anos'],
+        ['Localização',!profile && item.location_zone],['Carta de condução',!profile && martaQualification.licence[item.license_status]],
+        ['Idade indicada',!profile && item.age_info && item.age_info+' anos'],
         ['Apoio dos pais ou encarregado de educação',item.age_info && item.age_info<18 && item.parental_support!==null && item.parental_support!==undefined
           ? item.parental_support?'Confirmado':'Sem apoio indicado pelo cliente':null],
-        ['Modalidade de pagamento',martaQualification.payment[item.payment_preference]],
+        ['Modalidade de pagamento',!profile && martaQualification.payment[item.payment_preference]],
         ['Campanha',benefit && (item.campaign_choice_confirmed?'Escolha confirmada · ':'Interesse indicado · ')+benefit],
         ['Intenção',martaQualification.intent[item.qualification_intent]],['Conversa',conversation],
         ['Melhor hora para ligar',item.sales_contact_availability],['Comercial que assumiu a lead',item.assigned_agent_name],
