@@ -213,7 +213,7 @@ function home() {
     return 0;
   };
   const showroomProducts = publishedProducts.filter(product => product.mainImage && (!isSupplierPhoto(product.mainImage) || product.slug === 'mini-escavadora')).sort((a, b) => priority(b) - priority(a));
-  const mobilityOrder = ['xiangyuan-sx-sq4','luzion-tres-rodas','raider-s4','vespy','xiangyuan-sq4-cargo-box','xiangyuan-sq3-pickup','xiangyuan-sq4-pickup'];
+  const mobilityOrder = ['xiangyuan-sx-sq4','luzion-tres-rodas','xiangyuan-sq4-cargo-box','xiangyuan-sq3-pickup','xiangyuan-sq4-pickup','raider-s4','vespy'];
   const otherOrder = ['mini-escavadora','corta-relvas-amd','scooter-mobilidade-ms03'];
   const mobilityProducts = mobilityOrder.map(slug => showroomProducts.find(product => product.slug === slug)).filter(Boolean);
   const otherProducts = otherOrder.map(slug => showroomProducts.find(product => product.slug === slug)).filter(Boolean);
