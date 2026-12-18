@@ -278,7 +278,9 @@ function home() {
     .replace('<strong>Até 100 km</strong><small>Autonomia conforme a versão</small>', '<strong>45 km/h</strong><small>Velocidade máxima</small>')
     .replace('<strong>Garantia</strong><small>Condições confirmadas na proposta</small>', '<strong>Apoio em Braga</strong><small>Showroom e assistência em Ferreiros</small>')
     .replace('Carregamento em tomada doméstica', 'Tomada normal 230V');
-  return layout({ path: '/', bodyClass: 'premium-home', assetsVersion: '?v=luzion-noite-2', imageUrl: heroImage, title: 'Microcarros elétricos Luzion SQ3 e Luzion SQ4 em Braga', description: 'Conheça os microcarros e as scooters elétricas da Luzion em Braga. Explore também os equipamentos para empresas e particulares.', body: refinedBody, structured: [organizationData()] });
+  const pricePill = '<div class="hero-price-pill"><span>POR APENAS</span><strong>7.995€</strong><i aria-hidden="true">•</i><span>ou desde 120 €/mês</span></div>';
+  const finalBody = refinedBody.replace(/<div class="ev-stats-wrapper">.*?<\/div><\/div>/, pricePill);
+  return layout({ path: '/', bodyClass: 'premium-home', assetsVersion: '?v=luzion-noite-3', imageUrl: heroImage, title: 'Microcarros elétricos Luzion SQ3 e Luzion SQ4 em Braga', description: 'Conheça os microcarros e as scooters elétricas da Luzion em Braga. Explore também os equipamentos para empresas e particulares.', body: finalBody, structured: [organizationData()] });
 }
 
 function organizationData() { const [latitude, longitude] = business.mapCoordinates.split(',').map(Number); return { '@context': 'https://schema.org', '@type': ['Store','LocalBusiness','Organization'], name: business.name, url: searchOrigin, telephone: business.phoneHref, email: business.email, address: { '@type': 'PostalAddress', streetAddress: business.streetAddress.replace('1º','1.º') + ', Ferreiros', postalCode:'4700-112', addressLocality: 'Braga', addressCountry: 'PT' }, geo: { '@type': 'GeoCoordinates', latitude, longitude }, openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', ...business.openingHours }] }; }
