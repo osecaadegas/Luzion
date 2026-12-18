@@ -26,9 +26,9 @@ export function webMemory(messages, saved = {}) {
     if (typeof raw !== 'string') continue;
     if (typeof entry !== 'string' && entry.role && entry.role !== 'user') { prompt = normaliseQuestion(raw); continue; }
     const t = normaliseQuestion(raw.trim());
-    const name = raw.match(/(?:o meu nome e|meu nome e|chamo-me|sou)\s+([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+(?:\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+){1,3})/iu)
-      || (/nome/.test(prompt) ? raw.match(/^\s*([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+)\s*[.!]?$/u) : null);
-    if (name && !/^(?:de Braga|de Lisboa|de Porto)$/i.test(name[1])) memory.name = name[1].trim();
+    const name = raw.match(/(?:[Oo] meu nome [ée]|[Mm]eu nome [ée]|[Cc]hamo-me|[Ss]ou(?!\s+de\b))\s+([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+(?:\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+){1,3})/u)
+      || (/(?:nome|chama|com quem)/.test(prompt) && /\b(?:nome|chama|name)\b/.test(prompt) ? raw.match(/^\s*([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+)\s*[.!]?$/u) : null);
+    if (name && !/^de\s+/i.test(name[1])) memory.name = name[1].trim();
     const zone = raw.match(/(?:sou de|moro em|vivo em|zona de|localidade:?)\s+([\p{L}][\p{L} '-]{2,40})/iu);
     if (zone) memory.zone = zone[1].replace(/[,.!?].*$/,'').trim();
     if (/pronto pagamento|pagar a pronto|pago a pronto/.test(t)) memory.payment='Pronto pagamento';
@@ -37,6 +37,10 @@ export function webMemory(messages, saved = {}) {
     const contact = raw.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:\+351\s*)?9\d{2}[\s.-]?\d{3}[\s.-]?\d{3}/);
     if (contact) memory.contact = contact[0];
     if (/consinto|autorizo|aceito.*(?:contact|dados)|consentimento/.test(t)) memory.consent = true;
+    const custom = raw.match(/\b(verde[ -]?á?gua|vermelho vivo|turquesa)\b/i);
+    if (custom) memory.customColor = custom[1].replace(/-/g, ' ');
+    const standard = raw.match(/\b(rosa morandi(?: cristal)?|orqu[ií]dea glaciar|orqu[ií]dea n[eé]voa cristalina)\b/i);
+    if (standard) memory.color = standard[1];
   }
   return memory;
 }

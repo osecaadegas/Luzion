@@ -3,7 +3,7 @@ import { Readable } from 'node:stream';
 import test from 'node:test';
 import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
-import { createSupportAssistant, isGeminiReply, supportChatHandler } from '../cms/support-chat.mjs';
+import { createSupportAssistant, isGeminiReply, supportChatHandler, upsertWebLead } from '../cms/support-chat.mjs';
 import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
 import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
@@ -126,6 +126,43 @@ test('web reservation memory keeps earlier name and qualification fields', () =>
   assert.equal(memory.zone, 'Braga');
   assert.equal(memory.payment, 'Pronto pagamento');
   assert.equal(memory.licence, 'Carta AM');
+});
+
+test('web memory captures consent/contact and custom colour without losing qualification', () => {
+  const memory = webMemory([
+    { role: 'user', text: 'Chamo-me Joana Oliveira.' },
+    { role: 'model', text: 'Qual é a sua zona?' },
+    { role: 'user', text: 'Sou de Braga, prefiro pronto pagamento e já tenho carta AM.' },
+    { role: 'model', text: 'Que cor pretende?' },
+    { role: 'user', text: 'Verde água. Sim, autorizo o contacto. O telefone é 912345678.' }
+  ]);
+  assert.equal(memory.name, 'Joana Oliveira');
+  assert.equal(memory.zone, 'Braga');
+  assert.equal(memory.payment, 'Pronto pagamento');
+  assert.equal(memory.licence, 'Carta AM');
+  assert.equal(memory.customColor, 'Verde água');
+  assert.equal(memory.contact, '912345678');
+  assert.equal(memory.consent, true);
+});
+
+test('web CRM lead upsert updates the same contact and survives CRM failure', async () => {
+  const rows = [];
+  const service = { from(table) {
+    assert.equal(table, 'cms_enquiries');
+    return {
+      select() { return this; }, limit() { return this; }, ilike(_key, value) { this.value = value; return this; }, eq(_key, value) { this.value = value; return this; },
+      async maybeSingle() { const row = rows.find(item => item.email === this.value || item.phone === this.value); return { data: row ? { id: row.id } : null, error: null }; },
+      insert(value) { rows.push({ ...value, id: `lead-${rows.length + 1}` }); return { select() { return this; }, async maybeSingle() { return { data: rows.at(-1), error: null }; } }; },
+      update(value) { this.value = value; return { async eq() { const row = rows.find(item => item.email === value.email || item.phone === value.phone); Object.assign(row, value); return { error: null }; } }; }
+    };
+  } };
+  const first = await upsertWebLead(service, { name: 'Joana Oliveira', contact: '912 345 678', payment: 'Pronto pagamento', sessionKey: 'abc' });
+  const second = await upsertWebLead(service, { name: 'Joana Oliveira', contact: '912345678', payment: 'Financiamento', sessionKey: 'abc' });
+  assert.equal(first.crmSynced, true);
+  assert.equal(second.deduplicated, true);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].details.paymentMethod, 'Financiamento');
+  assert.equal((await upsertWebLead(null, { name: 'Joana', contact: '912345678' })).crmSynced, false);
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {

@@ -47,6 +47,42 @@ const responseSchema = {
 
 const boundedText = (value, limit) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 
+const webContactUpdate = text => /(?:\+351\s*)?9\d{2}[\s.-]?\d{3}[\s.-]?\d{3}|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/i.test(text);
+const webConsentUpdate = text => /\b(?:sim[, ]*)?(?:eu\s+)?(?:autorizo|consinto|aceito)\b|consentimento/i.test(text);
+
+function webReservationReply(context) {
+  const missing = [!context.name && 'nome', !context.contact && 'telefone/WhatsApp ou email', !context.consent && 'consentimento para contacto'].filter(Boolean);
+  const known = [context.product || 'modelo por confirmar', context.color || context.customColor || 'cor por confirmar', context.zone || 'zona por confirmar', context.payment || 'pagamento por confirmar', context.licence || 'carta AM por confirmar', context.name].filter(Boolean);
+  if (missing.length) return { reply: `Já registei: ${known.join(' · ')}. Para fechar a ficha falta apenas ${missing.join(' e ')}. Não é necessário indicar o NIF no chat aberto; essa parte fica para o processo seguro.`, links: [{ path: '/contactos/', label: 'Abrir formulário seguro' }], handoff: { type: 'proposta' } };
+  return { reply: `Ficha registada: ${known.join(' · ')} · contacto: ${context.contact} · consentimento para contacto: confirmado. A equipa Luzion irá validar a configuração e as condições. Não é necessário indicar o NIF neste chat.`, links: [{ path: '/contactos/', label: 'Ver contactos' }], handoff: { type: 'proposta' }, salesContact: { channel: 'web' } };
+}
+
+export async function upsertWebLead(service, lead = {}) {
+  const contact = boundedText(lead.contact, 120);
+  if (!service || !lead.name || !contact) return { crmSynced: false, skipped: true };
+  const email = contact.includes('@') ? contact.toLowerCase() : null;
+  const phone = email ? null : contact.replace(/[^\d+]/g, '');
+  const details = { channel: 'web', sessionKey: lead.sessionKey || null, consent: Boolean(lead.consent), pending_consent: !lead.consent, model: lead.model || null, color: lead.color || null, customColor: lead.customColor || null, zone: lead.zone || null, paymentMethod: lead.payment || null, amLicense: lead.licence || null, handoff: lead.handoff || null };
+  try {
+    let query = service.from('cms_enquiries').select('id').limit(1);
+    query = email ? query.ilike('email', email) : query.eq('phone', phone);
+    const found = await query.maybeSingle();
+    if (found.error) throw found.error;
+    const values = { name: lead.name, email, phone, source: 'web', message: 'Lead capturada pela Marta no chat web.', details, qualification_source: 'web', qualification_summary: Object.entries(details).filter(([,v]) => v).map(([k,v]) => `${k}: ${v}`).join(' · ') };
+    if (found.data?.id) {
+      const updated = await service.from('cms_enquiries').update(values).eq('id', found.data.id);
+      if (updated.error) throw updated.error;
+      return { crmSynced: true, id: found.data.id, deduplicated: true };
+    }
+    const inserted = await service.from('cms_enquiries').insert(values).select('id').maybeSingle();
+    if (inserted.error) throw inserted.error;
+    return { crmSynced: true, id: inserted.data?.id, deduplicated: false };
+  } catch (error) {
+    console.warn('Marta web CRM upsert failed', JSON.stringify({ code: error?.code || 'storage', channel: 'web' }));
+    return { crmSynced: false };
+  }
+}
+
 export function redact(text) {
   return text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email]')
     .replace(/\bPT50(?:[ -]?\d){21}\b/gi, '[IBAN]')
@@ -347,13 +383,19 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
+      const captureUpdate = !inWhatsApp && (webContactUpdate(text) || webConsentUpdate(text));
       const humanContact = /(?:impaciente|numero|n[uú]mero|contacto|contactar|falar|pessoa|humano|equipa).{0,55}(?:equipa|pessoa|humano|telefone|whatsapp|numero|n[uú]mero)|\bhumano\b/.test(text);
-      if (!inWhatsApp && humanContact && language === 'pt') {
+      const identityQuestion = /\b(?:como se chama|com quem estou|es humana|assistente virtual|falar com uma pessoa)\b/.test(text);
+      if (!inWhatsApp && humanContact && !captureUpdate && !reservation && !identityQuestion && language === 'pt') {
         const phone = data.facts.shop?.phone || '+351 932 559 621';
         return withContext({ reply: `Compreendo. Pode contactar diretamente a equipa Luzion pelo ${phone} ou WhatsApp. Não partilhamos números pessoais privados de colaboradores. Também pode usar o formulário em /contactos/.`, links: [{ path: '/contactos/', label: 'Contactar a equipa' }], handoff: { type: 'informacao' }, salesContact: { channel: 'web' } });
       }
       if (!inWhatsApp && /\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text)) {
         return withContext({ reply: 'Essa cor não está listada como standard de catálogo. O Rosa Morandi cristal + branco, Orquídea Glaciar + branco e Orquídea Névoa cristalina + branco são as cores standard. Turquesa, verde água ou vermelho vivo ficam como personalização sob consulta, sujeita à viabilidade e eventual custo confirmado pela equipa.', links: [] });
+      }
+      if (!inWhatsApp && (captureUpdate || reservation) && (context.name || context.contact || context.consent)) {
+        return withContext(webReservationReply(context));
       }
       const style = await learningInstructions(service, text);
       let answer, generationError;
@@ -383,8 +425,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         const close = directSalesReply(text,campaign,false,previousText);
         if (close) return withContext(close);
       }
-      const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
-      if (!inWhatsApp && reservation) {
+      if (!inWhatsApp && reservation && (context.name || context.contact || context.consent || captureUpdate)) {
         const missing = [!context.name && 'nome', !context.contact && 'telefone/WhatsApp ou email', !context.consent && 'consentimento para contacto'].filter(Boolean);
         if (missing.length) {
           const known = [context.name, context.zone, context.payment, context.licence].filter(Boolean).join(' · ');
@@ -521,6 +562,10 @@ export function supportChatHandler({ origins, allow, send, assistant, ...options
     try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
     try {
       const answer = await support.answer(req, payload);
+      if (answer && options.service && answer.context && typeof answer.context.name === 'string' && answer.context.contact) {
+        const sessionKey = typeof payload?.sessionId === 'string' ? createHash('sha256').update(payload.sessionId.toLowerCase()).digest('hex') : undefined;
+        await upsertWebLead(options.service, { ...answer.context, sessionKey, model: answer.context.product, handoff: answer.handoff || answer.salesContact });
+      }
       if (answer && options.service && typeof payload?.sessionId === 'string' &&
           /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(payload.sessionId)) {
         try {
