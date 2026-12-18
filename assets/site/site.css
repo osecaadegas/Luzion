@@ -746,4 +746,12 @@ body{overflow-x:clip;background:#071321}
 .premium-home .home-hero-actions .ev-price .price-label{font-size:0}
 .premium-home .home-hero-actions .ev-price .price-label:after{content:'Por apenas';font-size:.7rem;text-transform:none;letter-spacing:0}
 .premium-home .home-hero-actions .ev-price:after{content:'ou desde 120 €/mês'}
+.premium-home .home-hero-actions .ev-stats-wrapper{width:min(100%,760px)}
+.premium-home .home-hero-actions .ev-stats{width:100%;border-radius:1.35rem;justify-content:center;flex-wrap:nowrap;background:rgba(16,30,46,.86);border:1px solid rgba(151,205,255,.28);box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.premium-home .home-hero-actions .ev-price{display:flex;align-items:baseline;gap:.8rem;padding:0;border:0}
+.premium-home .home-hero-actions .ev-price .price-label{font-size:.82rem;color:#c5d3e2;white-space:nowrap}
+.premium-home .home-hero-actions .ev-price .price-label:after{font-size:.82rem}
+.premium-home .home-hero-actions .ev-price .price-value{font-size:clamp(1.7rem,3vw,2.4rem);white-space:nowrap}
+.premium-home .home-hero-actions .ev-price:after{margin:0;padding-left:1rem;border-left:1px solid rgba(151,205,255,.25);font-size:.95rem;white-space:nowrap}
+@media(max-width:650px){.premium-home .home-hero-actions .ev-stats{justify-content:flex-start;padding:.8rem 1rem}.premium-home .home-hero-actions .ev-price{gap:.5rem}.premium-home .home-hero-actions .ev-price:after{padding-left:.6rem;font-size:.78rem}.premium-home .home-hero-actions .ev-price .price-label{font-size:.68rem}.premium-home .home-hero-actions .ev-price .price-label:after{font-size:.68rem}}
 @media(max-width:650px){.premium-home .hero-campaign-pill{font-size:.76rem;line-height:1.35}.premium-home .header-actions{gap:.4rem}.premium-home .header-login{font-size:.75rem;padding:.5rem .65rem}}
