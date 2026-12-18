@@ -803,11 +803,15 @@ body{overflow-x:clip;background:#071321}
 .premium-home .home-mobility{display:none}
 .premium-home .product-groups{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:1.25rem}
 .premium-home .product-group h3{margin:0 0 .7rem;font-size:1rem;color:#c5d3e2}
-.premium-home .product-group-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
-.premium-home .product-group-other .product-group-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.premium-home .product-group-carousel{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.45rem}
+.premium-home .product-group-carousel .premium-product-track{padding:.1rem .05rem .7rem;scrollbar-width:none}
+.premium-home .product-group-carousel .premium-product-track::-webkit-scrollbar{display:none}
+.premium-home .product-group-carousel .premium-product-card{flex:0 0 calc((100% - 1.6rem)/3)}
+.premium-home .product-group-other .product-group-carousel .premium-product-card{flex-basis:calc((100% - .8rem)/2)}
+.premium-home .product-group-carousel .luzion-carousel-arrow{position:static;width:32px;height:32px}
 .premium-home .product-group .premium-product-card{min-width:0}
-@media(max-width:900px){.premium-home .product-groups{grid-template-columns:1fr}.premium-home .product-group-grid,.premium-home .product-group-other .product-group-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){.premium-home .product-group-grid,.premium-home .product-group-other .product-group-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.premium-home .product-groups{grid-template-columns:1fr}.premium-home .product-group-carousel .premium-product-card,.premium-home .product-group-other .product-group-carousel .premium-product-card{flex-basis:calc((100% - .8rem)/2)}}
+@media(max-width:560px){.premium-home .product-group-carousel .premium-product-card,.premium-home .product-group-other .product-group-carousel .premium-product-card{flex-basis:100%}}
 @media(max-width:650px){.premium-home .hero-price-pill{gap:.55rem;padding:.8rem .75rem;font-size:.72rem;border-radius:1.1rem}.premium-home .hero-price-pill strong{font-size:1.65rem}.premium-home .hero-price-pill i{font-size:1rem}}
 @media(max-width:650px){.premium-home .home-hero-actions .ev-stats{justify-content:flex-start;padding:.8rem 1rem}.premium-home .home-hero-actions .ev-price{gap:.5rem}.premium-home .home-hero-actions .ev-price:after{padding-left:.6rem;font-size:.78rem}.premium-home .home-hero-actions .ev-price .price-label{font-size:.68rem}.premium-home .home-hero-actions .ev-price .price-label:after{font-size:.68rem}}
 @media(max-width:650px){.premium-home .hero-campaign-pill{font-size:.76rem;line-height:1.35}.premium-home .header-actions{gap:.4rem}.premium-home .header-login{font-size:.75rem;padding:.5rem .65rem}}
