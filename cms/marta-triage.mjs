@@ -18,6 +18,29 @@ export function profileOf(text) {
   return '';
 }
 
+export function webMemory(messages, saved = {}) {
+  const memory = { ...saved };
+  let prompt = '';
+  for (const entry of messages) {
+    const raw = typeof entry === 'string' ? entry : entry?.text;
+    if (typeof raw !== 'string') continue;
+    if (typeof entry !== 'string' && entry.role && entry.role !== 'user') { prompt = normaliseQuestion(raw); continue; }
+    const t = normaliseQuestion(raw.trim());
+    const name = raw.match(/(?:o meu nome e|meu nome e|chamo-me|sou)\s+([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+(?:\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+){1,3})/iu)
+      || (/nome/.test(prompt) ? raw.match(/^\s*([A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+\s+[A-ZÁÀÃÂÉÊÍÓÔÕÚÇ][\p{L}'-]+)\s*[.!]?$/u) : null);
+    if (name && !/^(?:de Braga|de Lisboa|de Porto)$/i.test(name[1])) memory.name = name[1].trim();
+    const zone = raw.match(/(?:sou de|moro em|vivo em|zona de|localidade:?)\s+([\p{L}][\p{L} '-]{2,40})/iu);
+    if (zone) memory.zone = zone[1].replace(/[,.!?].*$/,'').trim();
+    if (/pronto pagamento|pagar a pronto|pago a pronto/.test(t)) memory.payment='Pronto pagamento';
+    else if (/financiamento|pagar em prestacoes|credito/.test(t)) memory.payment='Financiamento';
+    if (/carta am|ja tenho am|tenho carta am/.test(t)) memory.licence='Carta AM';
+    const contact = raw.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:\+351\s*)?9\d{2}[\s.-]?\d{3}[\s.-]?\d{3}/);
+    if (contact) memory.contact = contact[0];
+    if (/consinto|autorizo|aceito.*(?:contact|dados)|consentimento/.test(t)) memory.consent = true;
+  }
+  return memory;
+}
+
 // Only customer statements supply evidence. The summary never enters the model prompt.
 export function classify(messages, requested = false, saved = {}) {
   const profile={...saved};

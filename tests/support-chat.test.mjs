@@ -5,6 +5,7 @@ import { remainingReplyDelay } from '../assets/site/support-chat.mjs';
 import { supportEnquiryPath, supportLinkHref } from '../assets/site/support-chat-links.mjs';
 import { createSupportAssistant, isGeminiReply, supportChatHandler } from '../cms/support-chat.mjs';
 import { createOfficialLookup } from '../cms/support-chat-sources.mjs';
+import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
@@ -109,6 +110,22 @@ test('web colour requests outside the catalogue are treated as customisation', a
   const result = await assistant.answer({}, { message: 'Quero o SQ4 em verde água.' }, 'web');
   assert.match(result.reply, /personalização sob consulta/);
   assert.match(result.reply, /Rosa Morandi/);
+});
+
+test('web reservation memory keeps earlier name and qualification fields', () => {
+  const memory = webMemory([
+    { role: 'user', text: 'Quero saber mais sobre o SQ4.' },
+    { role: 'model', text: 'Claro. Como se chama?' },
+    { role: 'user', text: 'Joana Oliveira' },
+    { role: 'model', text: 'Em que zona está?' },
+    { role: 'user', text: 'Ainda estou a comparar.' },
+    { role: 'model', text: 'Quando decidir, diga-me.' },
+    { role: 'user', text: 'Sou de Braga, prefiro pronto pagamento e já tenho carta AM. Quero reservar.' }
+  ]);
+  assert.equal(memory.name, 'Joana Oliveira');
+  assert.equal(memory.zone, 'Braga');
+  assert.equal(memory.payment, 'Pronto pagamento');
+  assert.equal(memory.licence, 'Carta AM');
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {

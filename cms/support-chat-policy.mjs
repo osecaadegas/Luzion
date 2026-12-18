@@ -7,6 +7,7 @@ const memorySchema = {
   client: { type: 'string', enum: ['private', 'business'] },
   purpose: { type: 'string', enum: ['commuting', 'mobility', 'landscaping', 'construction', 'transport', 'other'] },
   budget: { type: 'number' }, units: { type: 'number' }, financing: { type: 'boolean' }
+  ,name: { type: 'string' }, zone: { type: 'string' }, payment: { type: 'string' }, licence: { type: 'string' }, contact: { type: 'string' }, consent: { type: 'boolean' }
 };
 
 export const contextSchema = { type: 'object', properties: memorySchema, additionalProperties: false };
@@ -14,7 +15,7 @@ export const contextSchema = { type: 'object', properties: memorySchema, additio
 export function validatedContext(raw, publishedLinks) {
   const context = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return context;
-  const { language, product, dailyKm, budget, units, financing } = raw;
+  const { language, product, dailyKm, budget, units, financing, name, zone, payment, licence, contact, consent } = raw;
   if (typeof language === 'string' && /^[a-z]{2}(?:-[a-z]{2})?$/i.test(language)) context.language = language.toLowerCase();
   if (product === '' || (publicProductSlug(product) && (!publishedLinks || publishedLinks.has(`/produtos/${product}/`)))) context.product = product;
   for (const key of ['road', 'client', 'purpose']) if (memorySchema[key].enum.includes(raw[key])) context[key] = raw[key];
@@ -22,6 +23,8 @@ export function validatedContext(raw, publishedLinks) {
   if (Number.isFinite(budget) && budget > 0 && budget <= 10_000_000) context.budget = budget;
   if (Number.isInteger(units) && units > 0 && units <= 10_000) context.units = units;
   if (typeof financing === 'boolean') context.financing = financing;
+  for (const [key,value] of [['name',name],['zone',zone],['payment',payment],['licence',licence],['contact',contact]]) if (typeof value === 'string' && value.trim().length <= 120) context[key]=value.trim();
+  if (typeof consent === 'boolean') context.consent=consent;
   return context;
 }
 

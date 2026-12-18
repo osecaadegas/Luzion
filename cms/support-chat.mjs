@@ -1,7 +1,7 @@
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
 import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
-import { classify, loadProfile, saveSummary, documentState } from './marta-triage.mjs';
+import { classify, loadProfile, saveSummary, documentState, webMemory } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
@@ -318,6 +318,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
       const userTurns = contents.filter(turn=>turn.role==='user').map(turn=>normaliseQuestion(turn.parts[0].text));
+      const memory = !inWhatsApp ? webMemory(contents, context) : context;
+      if (!inWhatsApp) Object.assign(context, memory);
       const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
       const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
       const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
@@ -382,6 +384,13 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         if (close) return withContext(close);
       }
       const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
+      if (!inWhatsApp && reservation) {
+        const missing = [!context.name && 'nome', !context.contact && 'telefone/WhatsApp ou email', !context.consent && 'consentimento para contacto'].filter(Boolean);
+        if (missing.length) {
+          const known = [context.name, context.zone, context.payment, context.licence].filter(Boolean).join(' · ');
+          return withContext({ reply: `${known ? `Já registei: ${known}. ` : ''}Para a equipa preparar o pedido de reserva falta apenas ${missing.join(' e ')}. Não é necessário indicar o NIF aqui; essa parte fica para o processo seguro.`, links: [{ path: '/contactos/', label: 'Abrir formulário seguro' }], handoff: { type: 'proposta' } });
+        }
+      }
       const comparison = /diferenc|comparar/.test(text) && /sq ?[34]|rodas|modelos/.test(text+' '+subject) && !/pick[ -]?up|cargo|carga|scooter|relvas|jardinagem/.test(text+' '+subject);
       const invalid = answer && (internalOnly(answer.reply)
         || (comparison && (!/estabilidade|estavel/.test(normaliseQuestion(answer.reply)) || !/agil|estacion|manobr/.test(normaliseQuestion(answer.reply))))
