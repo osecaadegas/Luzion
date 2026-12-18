@@ -5,8 +5,6 @@ const postalArea = `${postalCode} Ferreiros, ${locality}`;
 
 export const supportAssistantName = 'Marta';
 
-export const supportAssistantName = 'Marta';
-
 export const business = {
   name: 'Luzion Import, Lda.',
   brand: 'Luzion',
