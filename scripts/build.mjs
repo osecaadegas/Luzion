@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import './build-finance.mjs';
 import { copyFile, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

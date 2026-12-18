@@ -116,58 +116,27 @@ function filterInput(panel, key, label, options) {
   return input;
 }
 
-document.querySelectorAll('[data-finance-simulator]').forEach(form => {
-  const model=form.querySelector('[data-finance-model]');
-  const entry=form.querySelector('[data-finance-entry]');
-  const term=form.querySelector('[data-finance-term]');
-  const entryLabel=form.querySelector('[data-finance-entry-label]');
-  const termLabel=form.querySelector('[data-finance-term-label]');
-  const monthly=form.querySelector('[data-finance-monthly]');
-  const balance=form.querySelector('[data-finance-balance]');
-  const entryValue=form.querySelector('[data-finance-entry-value]');
-  const termValue=form.querySelector('[data-finance-term-value]');
-  const monthlyValue=form.querySelector('[data-finance-monthly-value]');
-  const makeControl=(id,label,type,value,min,max,step)=>{const wrap=document.createElement('label');wrap.htmlFor=id;wrap.textContent=label+' ';const out=document.createElement('output');out.dataset.financeOutput=id;wrap.append(out);const input=document.createElement('input');input.id=id;input.type=type;input.value=value;input.min=min;input.max=max;input.step=step;input.dataset.financeExtra=id;wrap.append(input);form.insertBefore(wrap,form.querySelector('.finance-estimate'));return {input,out};};
-  const commission=makeControl('finance-commission','Comissão da financeira (€)','range',350,0,1000,50);
-  const tan=makeControl('finance-tan','TAN (%)','range',8.5,0,20,0.1);
-  const commissionMode=document.createElement('label');commissionMode.textContent='Comissão: ';const mode=document.createElement('select');mode.dataset.financeCommissionMode='';mode.innerHTML='<option value="capital">Somar ao capital financiado</option><option value="upfront">Pagar à cabeça</option>';commissionMode.append(mode);form.insertBefore(commissionMode,form.querySelector('.finance-estimate'));
-  const financeExtra=document.createElement('div');financeExtra.className='finance-extra-results';financeExtra.innerHTML='<p>Imposto de Selo estimado: <strong data-finance-stamp>—</strong></p><p>TAEG estimada: <strong data-finance-apr>—</strong></p><p>MTIC estimado: <strong data-finance-mtic>—</strong></p>';form.insertBefore(financeExtra,form.querySelector('.finance-disclaimer'));
-  const euros=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
-  const update=()=>{
-    const option=model.selectedOptions[0];
-    const price=Number(option?.dataset.price||0);
-    const deposit=Math.min(Number(entry.value),price||Number(entry.max));
-    const months=Number(term.value);
-    const fee=Number(commission.input.value), rate=Number(tan.input.value)/100/12, netVehicle=Math.max(0,price-deposit), financed=netVehicle+(mode.value==='capital'?fee:0);
-    const estimate=price?Math.ceil(financed/months):null;
-    const stampRate=months<=60?0.0176:0.0216;const interest=estimate?Math.max(0,estimate*months-financed):0;const stamp=financed*stampRate+0.04*(interest+fee);const mtic=estimate?estimate*months+(mode.value==='upfront'?fee:0)+stamp:null;
-    const payment=rate&&financed?financed*rate/(1-Math.pow(1+rate,-months)):estimate;
-    const netReceived=Math.max(1,financed-(mode.value==='upfront'?fee:0)-stamp);
-    let irr=rate;
-    if(payment && netReceived){for(let i=0;i<20;i++){const pv=payment*(1-Math.pow(1+irr,-months))/Math.max(irr,1e-9);const derivative=payment*((months*Math.pow(1+irr,-months-1))*(1+irr)-(1-Math.pow(1+irr,-months)))/Math.max(irr*irr,1e-9);const delta=(pv-netReceived)/Math.max(Math.abs(derivative),1e-9);irr=Math.max(0,irr-delta);if(Math.abs(delta)<1e-8)break;}}
-    const apr=payment?((Math.pow(1+irr,12)-1)*100):null;
-    entry.max=String(Math.min(5000,Math.max(0,(price||5000)-500)));
-    if(Number(entry.value)>Number(entry.max)){entry.value=entry.max;return update();}
-    entryLabel.textContent=euros.format(deposit);termLabel.textContent=months+' meses';
-    balance.textContent=price?euros.format(financed):'Sob consulta';
-    monthly.textContent=estimate?`~${euros.format(estimate)}/mês`:'Sob consulta';
-    commission.out.textContent=euros.format(fee);tan.out.textContent=tan.input.value.replace('.',',')+'%';form.querySelector('[data-finance-stamp]').textContent=euros.format(stamp);form.querySelector('[data-finance-apr]').textContent=apr!=null?`${(apr*100).toFixed(2).replace('.',',')}%`:'—';form.querySelector('[data-finance-mtic]').textContent=mtic?euros.format(mtic):'Sob consulta';
-    entryValue.value=String(deposit);termValue.value=String(months);monthlyValue.value=estimate?String(estimate):'';
-  };
-  [model,entry,term,commission.input,tan.input,mode].forEach(control=>control.addEventListener('input',update));
-  update();
+document.addEventListener('finance-update',event=>{
+  const form=document.querySelector('[data-fuel-savings]');
+  if(!form)return;
+  form.dataset.payment=event.detail.payment??'';
+  form.dataset.summary=event.detail.summary;
+  form.dispatchEvent(new Event('input'));
 });
 document.querySelectorAll('[data-fuel-savings]').forEach(form=>{
   const q=s=>form.querySelector(s), euro=new Intl.NumberFormat('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
   const controls={km:q('[data-fuel-km]'),gas:q('[data-fuel-consumption]'),gasPrice:q('[data-fuel-price]'),elecPrice:q('[data-electricity-price]'),elec:q('[data-electricity-consumption]')};
   const update=()=>{
     const km=Number(controls.km.value), gas=Number(controls.gas.value), gasPrice=Number(controls.gasPrice.value), elecPrice=Number(controls.elecPrice.value), elec=Number(controls.elec.value);
-    const monthlyKm=km*30, gasCost=monthlyKm/100*gas*gasPrice, electricCost=monthlyKm/100*elec*elecPrice, saving=Math.max(0,gasCost-electricCost);
+    const gasCost=km*.3*gas*gasPrice, electricCost=km*.3*elec*elecPrice, saving=gasCost-electricCost;
+    for(const [key,value] of Object.entries({'fuel-monthly':gasCost,'electric-monthly':electricCost,'fuel-saving-monthly':saving,'fuel-saving-yearly':saving*365/30,'fuel-saving-five':saving*365/6})) q('[data-'+key+']').textContent=euro.format(value);
     q('[data-fuel-km-label]').textContent=`${km} km`;q('[data-fuel-consumption-label]').textContent=`${gas.toFixed(1).replace('.',',')} L/100 km`;q('[data-fuel-price-label]').textContent=`${gasPrice.toFixed(2).replace('.',',')} €/L`;q('[data-electricity-price-label]').textContent=`${elecPrice.toFixed(2).replace('.',',')} €/kWh`;q('[data-electricity-consumption-label]').textContent=`${elec.toFixed(1).replace('.',',')} kWh/100 km`;
-    q('[data-fuel-monthly]').textContent=euro.format(gasCost);q('[data-electric-monthly]').textContent=euro.format(electricCost);q('[data-fuel-saving-monthly]').textContent=euro.format(saving);q('[data-fuel-saving-yearly]').textContent=euro.format(saving*12);q('[data-fuel-saving-five]').textContent=euro.format(saving*60);
-    const finance=form.closest('main')?.querySelector('[data-finance-monthly]')?.textContent?.replace(/[^0-9,.-]/g,'').replace(',','.')||'';const monthlyFinance=Number(finance)||0;q('[data-fuel-real-cost]').textContent=euro.format(monthlyFinance-saving);
-    const link=q('[data-fuel-whatsapp]');link.href=`https://wa.me/351932559621?text=${encodeURIComponent(`Olá Marta, quero uma proposta/test-drive. Poupança estimada: ${euro.format(saving)}/mês, ${km} km/dia. Prestação indicativa: ${monthlyFinance?euro.format(monthlyFinance):'a calcular'}.`)}`;
-  }; Object.values(controls).forEach(control=>control.addEventListener('input',update));document.querySelectorAll('[data-finance-simulator] input,[data-finance-simulator] select').forEach(control=>control.addEventListener('input',update));update();
+    const payment=form.dataset.payment;
+    q('[data-fuel-real-cost]').textContent=payment?euro.format(Number(payment)-saving):'—';
+    q('[data-fuel-whatsapp]').href='https://wa.me/351932559621?text='+encodeURIComponent('Olá Marta, quero uma proposta/test-drive. '+(form.dataset.summary||'')+' Poupança mensal: '+euro.format(saving));
+  };
+  form.addEventListener('input',update);update();
+
 });
 function buildTechnicalFilters() {
   if (!technicalPanel) return;

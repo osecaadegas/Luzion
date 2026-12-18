@@ -1,5 +1,6 @@
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { build } from 'vite';
+import './build-finance.mjs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isSupplierPhoto, supplierPhotoDirectories } from '../assets/site/supplier-photos.mjs';
