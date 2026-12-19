@@ -873,7 +873,7 @@ body{overflow-x:clip;background:#071321}
   border-color: var(--line);
   color: var(--ink);
 }
-.product-detail-page .gallery-main { background: radial-gradient(ellipse at center,#1d293b,#0b1220 75%); overflow: hidden; }
+.product-detail-page main .gallery-main { background: transparent; border: 0; overflow: hidden; }
 .product-detail-page .gallery-main img,
 .product-detail-page .gallery-thumbs img { mix-blend-mode: normal; filter: none; }
 .product-detail-page .product-tech-inline { margin-top: 1.1rem; padding: 1rem; background: #111a2e; border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
@@ -887,6 +887,20 @@ body{overflow-x:clip;background:#071321}
 .product-detail-page main .button-primary { background: #dc2626; color: #fff; }
 .product-detail-page main .button-primary:hover { background: #b91c1c; }
 .product-detail-page main .button-outline { border-color: #8391a9; color: var(--ink); }
+/* Compact related products without changing the catalogue cards. */
+.product-detail-page .section:has(h2 + .products-grid) .products-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),360px)); gap: 1rem; }
+.product-detail-page .products-grid .product-image { height: 170px; }
+.product-detail-page .products-grid .product-card-body { padding: 1rem; gap: .45rem; }
+.product-detail-page .products-grid .product-card h3 { font-size: 1.1rem; margin: 0; }
+.product-detail-page .products-grid .product-card p { margin: 0; font-size: .88rem; line-height: 1.45; }
+.product-detail-page .products-grid .card-specs { margin: .35rem 0 .6rem; padding: 0; }
+.product-detail-page .products-grid .card-specs div { padding: .35rem 0; font-size: .8rem; }
+.product-detail-page .products-grid .card-specs dd { text-align: right; }
+.product-detail-page .products-grid .product-card-bottom { flex-wrap: wrap; gap: .6rem; padding-top: .65rem; }
+.product-detail-page .products-grid .price { font-size: 1.05rem; }
+.product-detail-page .products-grid .button-primary { background: #007bff; min-height: 44px; padding: .55rem .85rem; }
+.product-detail-page .products-grid .button-primary:hover { background: #006cdb; }
+.product-detail-page .products-grid .compare-check { margin-top: .35rem; min-height: 44px; display: flex; align-items: center; gap: .4rem; }
 .product-purchase-actions .button { min-height: 44px; }
 .product-purchase-actions .button:first-child { text-transform: uppercase; }
 .product-detail-page .summary-specs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .55rem; }

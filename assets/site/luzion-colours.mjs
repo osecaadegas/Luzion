@@ -40,6 +40,9 @@ export const luzionColours = [
 export function luzionPhoto(slug,id) {
   const colour = luzionColours.find(item=>item.id===id);
   if (!colour || !series.has(slug)) return null;
+  if (slug === 'xiangyuan-sx-sq4' && id === '3') {
+    return '/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png';
+  }
   return '/assets/configurador-xiangyuan/cores-luzion/'+series.get(slug)+'/'+id.padStart(2,'0')+'-'+colour.file+'.jpg';
 }
 
