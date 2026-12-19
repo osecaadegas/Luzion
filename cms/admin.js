@@ -2096,7 +2096,8 @@ async function businessSectorsPage() {
     for(const product of products) {
       const label=element('label',null,items);label.dataset.search=product.name.toLocaleLowerCase('pt-PT');
       const input=element('input',null,label);input.type='checkbox';input.value=product.slug;input.checked=checked.has(product.slug);
-      if(product.data?.mainImage){const img=element('img',null,label);img.src=product.data.mainImage;img.alt='';img.loading='lazy';}
+      const img=element('img',null,label);img.loading='lazy';
+      productPhoto(img,db,product,{canSign:canEditContent()});
       element('span',product.name,label);
     }
     search.addEventListener('input',()=>{for(const item of items.children)item.hidden=!item.dataset.search.includes(search.value.toLocaleLowerCase('pt-PT'));});

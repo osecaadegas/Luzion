@@ -5,6 +5,34 @@ import { publishedProducts } from '../data/catalogue.mjs';
 import { productCutout } from '../assets/site/product-card.mjs';
 import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
+import { productPhoto } from '../src/components/productPhoto.js';
+
+test('CRM product images prefer alpha artwork over local, public and private Storage photos', () => {
+  for(const product of publishedProducts.filter(item=>item.slug!=='luzion-microcarro-eletrico')) {
+    for(const status of ['published','draft']) {
+      let signingCalls=0;
+      const db={storage:{from(){signingCalls++;throw new Error('Approved cutouts must not access Storage');}}};
+      const image={addEventListener(){},isConnected:true};
+      productPhoto(image,db,{...product,status,data:{images:[{src:'/assets/opaque-original.jpg',storagePath:'private/display.webp'}]}},{canSign:true,decorative:false});
+      assert.equal(image.src,productCutout(product.slug),product.slug);
+      assert.equal(image.alt,product.name);
+      assert.equal(signingCalls,0);
+    }
+  }
+});
+
+test('CRM preserves signed access and failure fallback for products without approved artwork', async () => {
+  const listeners={};
+  const image={isConnected:true,addEventListener(name,fn){listeners[name]=fn;}};
+  const db={storage:{from(bucket){assert.equal(bucket,'luzion-derivatives');return {createSignedUrl:async(path,ttl)=>{
+    assert.equal(path,'private/display.webp');assert.equal(ttl,300);return{data:{signedUrl:'https://example.com/signed-photo'}};
+  }};}}};
+  productPhoto(image,db,{slug:'new-private-product',name:'Novo produto',status:'draft',data:{images:[{storagePath:'private/display.webp'}]}},{canSign:true});
+  await Promise.resolve();
+  assert.equal(image.src,'https://example.com/signed-photo');
+  listeners.error();
+  assert.equal(image.src,'/assets/site/product-fallback.svg');
+});
 
 test('all current public product heroes and zooms use supplied alpha cutouts in static and CMS rendering', () => {
   for (const product of publishedProducts.filter(item => item.slug !== 'luzion-microcarro-eletrico')) {

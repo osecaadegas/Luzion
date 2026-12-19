@@ -1,19 +1,24 @@
 import {studioCover,studioFile} from '../../assets/site/product-studio.mjs';
-import {catalogueCard} from '../../assets/site/product-card.mjs';
+import {catalogueCard,productCutout} from '../../assets/site/product-card.mjs';
 
 const fallback='/assets/site/product-fallback.svg';
 
 export function productPhoto(image,db,product,{decorative=true,canSign=false}={}) {
+  const cutout=productCutout(product.slug);
+  // The same approved alpha artwork is used everywhere in the CRM. Resolve it
+  // before Storage so a late signed URL cannot replace it with an opaque photo.
+  if(cutout) {
+    image.alt=decorative?'':product.name;
+    image.addEventListener('error',()=>{image.src=fallback;},{once:true});
+    image.src=cutout;
+    return;
+  }
   const original=product.data?.images?.[0];
   const photo=studioCover(product,original)||original;
   const path=photo?.thumbnailPath || photo?.storagePath;
   const local=photo?.src?.startsWith('/assets/')?studioFile(photo.src):null;
   const imagePath=local || (path && product.status==='published'?'/media/'+path:null);
-  // Keep the curated landing/catalogue artwork in sync with the admin product cards.
-  // These models have approved local artwork that must take precedence over an older
-  // image stored in the CMS row.
-  const curated=['luzion-tres-rodas','xiangyuan-sx-sq4','xiangyuan-triciclo-lazer'].includes(product.slug);
-  const card=catalogueCard({name:product.name,slug:product.slug,images:[photo]},{imagePath:curated?undefined:imagePath});
+  const card=catalogueCard({name:product.name,slug:product.slug,images:[photo]},{imagePath});
   image.alt=decorative?'':card.alt;
   image.addEventListener('error',()=>{image.src=fallback;},{once:true});
   image.src=card.image;
