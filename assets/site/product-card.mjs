@@ -13,6 +13,11 @@ const catalogueImages={
   'scooter-mobilidade-ms03':'/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png'
 };
 
+// Reuse the supplied transparent product cutouts in both cards and detail galleries.
+export const productCutout = slug => slug === 'xiangyuan-sx-sq4'
+  ? '/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png'
+  : catalogueImages[slug] || null;
+
 export function catalogueCard(product,{imagePath,categoryName}={}) {
   const image=product.images?.[0];
   const price=product.price;
@@ -20,7 +25,7 @@ export function catalogueCard(product,{imagePath,categoryName}={}) {
     name:product.name,
     category:categoryName,
     description:product.shortDescription,
-    image:imagePath || catalogueImages[product.slug] || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
+    image:imagePath || productCutout(product.slug) || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
     alt:image?.alt || product.name,
     scale:image?.scale || 100,
     crop:Boolean(image?.crop),

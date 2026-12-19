@@ -1,7 +1,11 @@
 import { anglesFor, cabins, paletteFor, finishesFor, vehiclePhotos, wheels } from '../assets/site/vehicle-configurations.mjs';
+import { productCutout } from '../assets/site/product-card.mjs';
 
 export function vehicleGalleryImages(product) {
-  return vehiclePhotos(product.slug, product.name) ?? product.images;
+  const views = vehiclePhotos(product.slug, product.name);
+  if (views) return views;
+  const cutout = productCutout(product.slug);
+  return cutout ? [{src: cutout, alt: product.name}, ...product.images.filter(item => item.src !== cutout)] : product.images;
 }
 
 export function renderVehicleConfigurator(product, escape) {

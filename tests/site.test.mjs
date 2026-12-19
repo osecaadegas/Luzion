@@ -465,7 +465,7 @@ test('four independent Luzion palettes with exact paths and backwards compatible
       const file=luzionPhoto(slug,id);
       assert.ok(html.includes('title="'+label+'"'));
       assert.ok(existsSync(join(root,file.slice(1))));
-      assert.match(file,/\/[0-9]{2}-[a-z-]+\.jpg$/);
+      assert.match(file,/\/[0-9]{2}-[a-z-]+\.(?:jpg|png)$/);
       assert.ok(selectionSummary(slug,new URLSearchParams('cor='+id+'&acabamento=luzion')).includes(label));
       seen.add(file);
     }

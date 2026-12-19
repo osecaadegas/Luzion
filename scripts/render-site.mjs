@@ -386,6 +386,7 @@ function productVideo(product) {
 
 function productPage(product) {
   product = withLuzionVehicleSpecs(product);
+  product = { ...product, images: vehicleGalleryImages(product) };
   const category = getCategory(product.categoryId);
   const path = productUrl(product);
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Produtos', url: '/produtos/' }, { name: category.name, url: categoryUrl(category) }, { name: product.name }];
