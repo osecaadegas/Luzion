@@ -844,3 +844,121 @@ body{overflow-x:clip;background:#071321}
 @media(max-width:650px){.premium-home .hero-price-pill{gap:.55rem;padding:.8rem .75rem;font-size:.72rem;border-radius:1.1rem}.premium-home .hero-price-pill strong{font-size:1.65rem}.premium-home .hero-price-pill i{font-size:1rem}}
 @media(max-width:650px){.premium-home .home-hero-actions .ev-stats{justify-content:flex-start;padding:.8rem 1rem}.premium-home .home-hero-actions .ev-price{gap:.5rem}.premium-home .home-hero-actions .ev-price:after{padding-left:.6rem;font-size:.78rem}.premium-home .home-hero-actions .ev-price .price-label{font-size:.68rem}.premium-home .home-hero-actions .ev-price .price-label:after{font-size:.68rem}}
 @media(max-width:650px){.premium-home .hero-campaign-pill{font-size:.76rem;line-height:1.35}.premium-home .header-actions{gap:.4rem}.premium-home .header-login{font-size:.75rem;padding:.5rem .65rem}}
+/* Public product detail theme. */
+.product-detail-page {
+  --ink: #f4f6fb;
+  --muted: #aebbd0;
+  --line: rgba(255,255,255,.12);
+  --product-panel: #111a2e;
+  --product-accent: #ff6578;
+  background: #070b14;
+  color: var(--ink);
+  color-scheme: dark;
+}
+.product-detail-page .site-header { background: #070b14; }
+.product-detail-page main { background: linear-gradient(#0b1220,#070b14 48rem); }
+.product-detail-page main :is(.section,.product-intro) { background: transparent; }
+.product-detail-page .product-hero-grid { align-items: start; gap: clamp(1.25rem,3vw,3rem); }
+.product-detail-page .product-summary > .eyebrow {
+  display: inline-block;
+  padding: .35rem .7rem;
+  border-radius: 2rem;
+  background: #be123c;
+  color: #fff;
+}
+.product-detail-page :is(.detail-price,.manufacturer-sheet-model,.manufacturer-sheet-group th) { color: var(--product-accent); }
+.product-detail-page :is(.product-lead,.price-note,.detail-price-label,.small-note,.summary-help) { color: var(--muted); }
+.product-detail-page main :is(.gallery-main,.gallery-thumbs button,.vehicle-configurator,.detail-aside,.manufacturer-sheet,.variant-grid article,.product-card,.image-dialog,.spec-table,.manufacturer-sheet-group th) {
+  background: var(--product-panel);
+  border-color: var(--line);
+  color: var(--ink);
+}
+.product-detail-page .gallery-main { background: radial-gradient(ellipse at center,#1d293b,#0b1220 75%); }
+.product-detail-page .gallery-thumbs button[aria-pressed="true"],
+.product-detail-page .vehicle-swatch[aria-pressed="true"] { outline: 2px solid var(--product-accent); outline-offset: -2px; }
+.product-detail-page main .button-primary { background: #dc2626; color: #fff; }
+.product-detail-page main .button-primary:hover { background: #b91c1c; }
+.product-detail-page main .button-outline { border-color: #8391a9; color: var(--ink); }
+.product-purchase-actions .button { min-height: 44px; }
+.product-purchase-actions .button:first-child { text-transform: uppercase; }
+.product-detail-page .summary-specs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .55rem; }
+.product-detail-page :is(.summary-specs > div,.product-benefits li) {
+  min-width: 0;
+  padding: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--product-panel);
+  overflow-wrap: anywhere;
+}
+.product-detail-page .summary-specs dt { color: var(--muted); }
+.product-detail-page .summary-specs dd { margin: .25rem 0 0; color: var(--ink); }
+.product-detail-page :is(.product-trust,.product-benefits) {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: .65rem;
+  padding: .9rem 0 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.product-detail-page :is(.product-trust,.product-benefits) li::before { content: "✓ "; color: var(--product-accent); }
+.product-detail-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .25rem clamp(.5rem,3vw,2rem);
+  border-block: 1px solid var(--line);
+  padding-inline: var(--public-gutter,1rem);
+}
+.product-detail-nav a { padding: .7rem .45rem; color: var(--muted); border-bottom: 2px solid transparent; }
+.product-detail-page:not(:has(#caracteristicas:target,#ficha-tecnica:target,#perguntas-frequentes:target)) .product-detail-nav a:first-child,
+.product-detail-page:has(#caracteristicas:target) .product-detail-nav a[href="#caracteristicas"],
+.product-detail-page:has(#ficha-tecnica:target) .product-detail-nav a[href="#ficha-tecnica"],
+.product-detail-page:has(#perguntas-frequentes:target) .product-detail-nav a[href="#perguntas-frequentes"],
+.product-detail-nav a:hover,.product-detail-nav a:focus-visible { color: var(--product-accent); border-color: var(--product-accent); }
+.product-detail-page main [id] { scroll-margin-top: 6rem; }
+.product-detail-page .detail-aside { padding: clamp(.85rem,2vw,1.5rem); border: 1px solid var(--line); border-radius: .8rem; min-width: 0; }
+@media (max-width: 900px) {
+  .product-detail-page .product-hero-grid,.product-detail-page .detail-grid { grid-template-columns: minmax(0,1fr); }
+  .product-detail-page .product-gallery { order: -2; min-width: 0; }
+}
+@media (max-width: 600px) {
+  .product-detail-page .summary-specs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .product-detail-page :is(.product-trust,.product-benefits) { grid-template-columns: minmax(0,1fr); }
+}
+/* Public account and partner sign-in. */
+.account-entry { padding-block: clamp(2.5rem, 8vw, 7rem); background: #0b1220; }
+.account-entry .account-entry-card {
+  width: min(100%, 30rem);
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  background: #111a2e;
+  color: #f4f6fb;
+  border: 1px solid #344057;
+  border-radius: 1.25rem;
+  box-shadow: 0 1rem 3rem #0005;
+}
+.account-entry-card h1 { font-size: clamp(1.65rem, 5vw, 2.4rem); margin: 0 0 .7rem; }
+.account-entry-card p { color: #c4cede; margin: 0 0 1rem; }
+.account-entry-card [role="status"]:empty { display: none; }
+.account-google {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #747775;
+  border-radius: 4px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif;
+  text-align: start;
+  cursor: pointer;
+}
+.account-google img { flex: 0 0 18px; object-fit: contain; }
+.account-google:not(:disabled):hover { background: #f2f6fc; }
+.account-google:disabled { cursor: wait; }
+.account-entry-card :is(button,a):focus-visible { outline: 2px solid #8cc9ff; outline-offset: 4px; }
+.account-entry-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: 1.25rem; }
+.account-entry-links a { color: #a9d5ff; padding-block: .45rem; text-decoration: underline; }

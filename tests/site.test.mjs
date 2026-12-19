@@ -107,7 +107,7 @@ test('manufacturer sheets show the translated specifications of each model besid
       const sheet = page.match(/<section class="manufacturer-sheet"[\s\S]*?<\/section>/)?.[0];
       assert.ok(sheet, `Missing sheet for ${slug}`);
       assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
-      assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
+      assert.ok(page.indexOf(sheet) > page.indexOf('class="section detail-body"'));
       assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
       assert.match(sheet, /Ficha técnica Luzion[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
       assert.doesNotMatch(sheet, /25 ou 45/);
@@ -258,7 +258,7 @@ test('the homepage keeps equipment out of urban mobility and featured vehicles',
 test('urban photos show the red microcar and the separate three-wheel model', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
-  const carIntro = car.split('<section class="section detail-body">')[0];
+  const carIntro = car.split('<section class="section detail-body" id="caracteristicas">')[0];
   assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
@@ -277,7 +277,7 @@ test('categories without published products are excluded from index', () => {
 test('both road scooters have separate pages and source-specific facts', () => {
   const raider = read('produtos/raider-s4/index.html');
   const vespy = read('produtos/vespy/index.html');
-  const vespyIntro = vespy.split('<section class="section detail-body">')[0];
+  const vespyIntro = vespy.split('<section class="section detail-body" id="caracteristicas">')[0];
   const scooters = read('mobilidade-urbana/scooters-eletricas/index.html');
   assert.ok(raider.includes('50 a 90 km'));
   assert.ok(raider.includes('1.400 €'));
@@ -328,7 +328,7 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
   assert.ok(miniCar.includes('Até 100 km'));
-  assert.ok(miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
+  assert.ok(miniCar.split('<section class="section detail-body" id="caracteristicas">')[0].includes('Desde 7.995 €'));
   const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });

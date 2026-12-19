@@ -250,35 +250,82 @@ async function customerDashboard(db,profile,supplier) {
   await documents(db,'enquiries',portal);
 }
 
+function accountEntry(description) {
+  const card = make('div', null);
+  card.className = 'account-entry-card';
+  make('h1', portal.dataset.portal === 'partner' ? 'Parceiros Luzion' : 'A minha conta', card);
+  make('p', description, card);
+  card.append(notice);
+  portal.replaceChildren(card);
+  const links = make('nav', null, card);
+  links.className = 'account-entry-links';
+  links.setAttribute('aria-label', 'Informação e apoio');
+  anchor(links, 'Privacidade', '/politica-privacidade/');
+  anchor(links, 'Termos e cookies', '/termos-utilizacao/');
+  anchor(links, 'Preciso de ajuda', '/assistencia/');
+  return { card, links };
+}
+
 if(portal) void (async()=>{
   try {
     const db=await accountClient();
     const query=new URLSearchParams(location.search);
     const oauthCode=query.has('code');
-    const oauthError=query.get('error');
+    const oauthError=query.has('error');
     const {data,error}=await db.auth.getSession();
-    portal.replaceChildren(notice);
-    if(oauthCode || oauthError) history.replaceState(null,'',location.pathname);
-    const session=data.session;
+    if(oauthCode || oauthError) {
+      for (const key of ['code', 'error', 'error_code', 'error_description']) query.delete(key);
+      history.replaceState(history.state,'',location.pathname+(query.size ? '?' + query : ''));
+    }
+    const session=data?.session;
     if(!session) {
-      show(error || oauthError?'Não foi possível iniciar sessão. Pode tentar novamente.':'Entre com a sua conta Google.');
-      button(portal,'Continuar com Google',async()=>{
-        const next=safeReturn(query.get('next'));
-        if(next) sessionStorage.setItem('luzion-account-next',next);
-        else sessionStorage.removeItem('luzion-account-next');
-        const result=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
-        if(result.error) throw result.error;
+      const description = portal.dataset.portal === 'partner'
+        ? 'Entre com a conta Google associada ao seu acesso de parceiro.'
+        : 'Entre para consultar os seus produtos guardados e pedidos à Luzion.';
+      const {card, links} = accountEntry(description);
+      show(error || oauthError || oauthCode ? 'Não foi possível iniciar sessão. Pode tentar novamente.' : '');
+      const control = make('button', null);
+      control.type = 'button';
+      control.className = 'account-google';
+      const logo = make('img', null, control);
+      logo.src = '/assets/site/google-g.png';
+      logo.alt = '';
+      logo.width = 18;
+      logo.height = 18;
+      make('span', 'Continuar com Google', control);
+      card.insertBefore(control, links);
+      control.addEventListener('click', async () => {
+        if (control.disabled) return;
+        control.disabled = true;
+        show('A abrir o início de sessão da Google…');
+        try {
+          const next = safeReturn(query.get('next'));
+          try {
+            if (next) sessionStorage.setItem('luzion-account-next', next);
+            else sessionStorage.removeItem('luzion-account-next');
+          } catch { /* The return destination is optional. */ }
+          const result = await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});
+          if (result.error) throw result.error;
+        } catch {
+          show('Não foi possível abrir o início de sessão. Tente novamente.');
+          control.disabled = false;
+          control.focus();
+        }
       });
-      anchor(portal,'Política de Privacidade','/politica-privacidade/');
-      anchor(portal,'Termos e cookies','/termos-utilizacao/');
       return;
     }
+    portal.replaceChildren(notice);
+    make('h1', portal.dataset.portal === 'partner' ? 'Parceiros Luzion' : 'A minha conta', portal);
     show('');
     await bindReferral(session.access_token).catch(()=>{});
     const [profile,supplier]=await Promise.all([rpc(db,'cms_customer_portal'),rpc(db,'cms_supplier_portal')]);
     if(oauthCode) {
-      const intended=safeReturn(sessionStorage.getItem('luzion-account-next'));
-      sessionStorage.removeItem('luzion-account-next');
+      let intended;
+      try {
+        intended = safeReturn(sessionStorage.getItem('luzion-account-next'));
+        sessionStorage.removeItem('luzion-account-next');
+      } catch { /* The return destination is optional. */ }
+
       if(intended) {location.replace(intended);return;}
       if((profile.affiliate || supplier.enabled) && portal.dataset.portal==='customer') {location.replace('/parceiros/');return;}
     }
@@ -288,5 +335,10 @@ if(portal) void (async()=>{
       if(supplier.enabled) await supplierDashboard(db,supplier);
       if(profile.affiliate) await partnerDashboard(db,profile);
     }else await customerDashboard(db,profile,supplier);
-  }catch(error){portal.replaceChildren(notice);show(error.message || 'Não foi possível carregar a conta.');}
+  }catch{
+    const {card, links} = accountEntry('Tente carregar a página novamente.');
+    show('Não foi possível carregar a conta.');
+    const retry = button(card, 'Tentar novamente', () => location.reload());
+    card.insertBefore(retry, links);
+  }
 })();
