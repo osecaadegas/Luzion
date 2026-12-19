@@ -874,8 +874,8 @@ body{overflow-x:clip;background:#071321}
   color: var(--ink);
 }
 .product-detail-page .gallery-main { background: radial-gradient(ellipse at center,#1d293b,#0b1220 75%); overflow: hidden; }
-.product-detail-page .gallery-main img { mix-blend-mode: multiply; filter: saturate(1.08) brightness(1.12); }
-.product-detail-page .gallery-thumbs img { mix-blend-mode: multiply; filter: saturate(1.08) brightness(1.12); }
+.product-detail-page .gallery-main img,
+.product-detail-page .gallery-thumbs img { mix-blend-mode: normal; filter: none; }
 .product-detail-page .gallery-thumbs button[aria-pressed="true"],
 .product-detail-page .vehicle-swatch[aria-pressed="true"] { outline: 2px solid var(--product-accent); outline-offset: -2px; }
 .product-detail-page main .button-primary { background: #dc2626; color: #fff; }
