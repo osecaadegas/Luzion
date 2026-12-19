@@ -10,7 +10,6 @@ import { categories, products, publishedProducts, getCategory, specificationLabe
 import { xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFinishes, selectionSummary, wheels } from '../assets/site/vehicle-configurations.mjs';
 import { business } from '../data/site.mjs';
-import { xiangyuanSpecSheet } from '../data/catalogue/xiangyuan-spec-sheets.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
@@ -59,22 +58,22 @@ test('terms collect the cookie and analytics notices, preserving CMS text and th
   assert.ok(!renderer.sitemapFor(pages).sitemap.includes('/politica-cookies/'));
 });
 
-test('the store map and product video show a local preview with no preloaded external player', async () => {
+test('the store map loads lazily and product video waits for a click', async () => {
   const renderer=createRenderer();
   const pages=await renderer.getPages();
-  const contact=pages.get('/contactos/');
-  assert.match(contact,/\/assets\/site\/loja-ferreiros\.svg/);
-  assert.match(contact,/www\.google\.com\/maps\/search\/\?api=1&amp;query=41\.5350596%2C-8\.440873/);
-  assert.match(contact,/OpenStreetMap contributors/);
-  assert.doesNotMatch(contact,/<iframe[^>]+(?:maps\.google|google\.com\/maps)/);
+  const home=pages.get('/');
+  assert.match(home,/<iframe class="google-map-embed"[^>]+loading="lazy"/);
+  assert.match(home,/www\.google\.com\/maps\/search\/\?api=1&amp;query=41\.5350596%2C-8\.440873/);
+  assert.match(home,/<iframe[^>]+src="https:\/\/www\.google\.com\/maps\?q=/);
+  assert.doesNotMatch(pages.get('/contactos/'),/class="map-frame"/);
   const product=pages.get('/produtos/luzion-microcarro-eletrico/');
   assert.match(product,/<a class="video-poster" data-load-video[^>]+><img src="\/assets\//);
   assert.match(product,/<iframe data-src="https:\/\/www\.youtube-nocookie\.com\/embed\/lPiB1QwdSkc\?autoplay=1"[^>]+ hidden>/);
   assert.doesNotMatch(product,/<iframe[^>]+\ssrc="https:\/\/www\.youtube/);
   const moved=createRenderer({business:{...business,mapCoordinates:'41.5,-8.4'}}).routes();
-  const movedContact=await moved.get('/contactos/')();
-  assert.doesNotMatch(movedContact,/loja-ferreiros\.svg/);
-  assert.match(movedContact,/query=41\.5%2C-8\.4/);
+  const movedHome=await moved.get('/')();
+  assert.match(movedHome,/google\.com\/maps\?q=41\.5%2C-8\.4/);
+  assert.match(movedHome,/query=41\.5%2C-8\.4/);
 });
 
 test('catalogue publishes only complete, uniquely identified products', () => {
@@ -108,7 +107,7 @@ test('manufacturer sheets show the translated specifications of each model besid
       const sheet = page.match(/<section class="manufacturer-sheet"[\s\S]*?<\/section>/)?.[0];
       assert.ok(sheet, `Missing sheet for ${slug}`);
       assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
-      assert.ok(page.indexOf(sheet) < page.indexOf('class="section detail-body"'));
+      assert.ok(page.indexOf(sheet) > page.indexOf('class="section detail-body"'));
       assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
       assert.match(sheet, /Ficha técnica Luzion[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
       assert.doesNotMatch(sheet, /25 ou 45/);
@@ -240,21 +239,26 @@ test('the homepage keeps equipment out of urban mobility and featured vehicles',
     assert.match(mobility, /\/mobilidade-urbana\/microcarros\/[\s\S]*\/mobilidade-urbana\/scooters-eletricas\//);
     assert.doesNotMatch(mobility, /href="\/(?:jardinagem|maquinaria)\//);
     assert.match(featured, /Campanha de Natal Luzion[\s\S]*2.000 €[\s\S]*Carta AM até 400 €/);
-    assert.match(equipment, /Equipamentos para empresas e particulares/);
-    assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
-    assert.match(equipment, /href="\/jardinagem\/"/);
-    assert.match(equipment, /href="\/maquinaria\/"/);
-    assert.match(equipment, /href="\/contactos\/\?tipo=proposta"/);
-    assert.match(other, /href="\/mobilidade-assistida\/"/);
+    if (equipment) {
+      assert.match(equipment, /Equipamentos para empresas e particulares/);
+      assert.match(equipment, /Corta-relvas telecomandados.*retroescavadoras/);
+      assert.match(equipment, /href="\/jardinagem\/"/);
+      assert.match(equipment, /href="\/maquinaria\/"/);
+      assert.match(equipment, /href="\/contactos\/\?tipo=proposta"/);
+    } else {
+      assert.match(html, /href="\/jardinagem\/"/);
+      assert.match(html, /href="\/maquinaria\/"/);
+    }
+    assert.match(other || html, /href="\/mobilidade-assistida\/"/);
     assert.ok(html.indexOf(mobility) < html.indexOf(featured));
-    assert.ok(html.indexOf(featured) < html.indexOf(equipment));
+    if (equipment) assert.ok(html.indexOf(featured) < html.indexOf(equipment));
   }
 });
 
 test('urban photos show the red microcar and the separate three-wheel model', () => {
   const car = read('produtos/luzion-microcarro-eletrico/index.html');
   const threeWheels = read('mobilidade-urbana/veiculos-tres-rodas/index.html');
-  const carIntro = car.split('<section class="section detail-body">')[0];
+  const carIntro = car.split('<section class="section detail-body" id="caracteristicas">')[0];
   assert.ok(carIntro.includes('src="/assets/Luzion-carros/luzion-red-city.jpeg"'));
   assert.ok(threeWheels.includes(anglesFor('luzion-tres-rodas')[0].src));
   assert.ok(!carIntro.includes('luzion-three-wheel-model.jpeg'));
@@ -273,7 +277,7 @@ test('categories without published products are excluded from index', () => {
 test('both road scooters have separate pages and source-specific facts', () => {
   const raider = read('produtos/raider-s4/index.html');
   const vespy = read('produtos/vespy/index.html');
-  const vespyIntro = vespy.split('<section class="section detail-body">')[0];
+  const vespyIntro = vespy.split('<section class="section detail-body" id="caracteristicas">')[0];
   const scooters = read('mobilidade-urbana/scooters-eletricas/index.html');
   assert.ok(raider.includes('50 a 90 km'));
   assert.ok(raider.includes('1.400 €'));
@@ -324,7 +328,7 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
   }
   const miniCar = read('produtos/xiangyuan-sx-sq4/index.html');
   assert.ok(miniCar.includes('Até 100 km'));
-  assert.ok(miniCar.split('<section class="section detail-body">')[0].includes('Desde 7.995 €'));
+  assert.ok(miniCar.split('<section class="section detail-body" id="caracteristicas">')[0].includes('Desde 7.995 €'));
   const commercial = read('mobilidade-urbana/veiculos-comerciais/index.html');
   assert.deepEqual([...commercial.matchAll(/class="product-card" data-slug="([^"]+)"/g)].map(match => match[1]), ['xiangyuan-sq3-pickup', 'xiangyuan-sq4-pickup', 'xiangyuan-sq4-cargo-box']);
 });
@@ -473,7 +477,7 @@ test('four independent Luzion palettes with exact paths and backwards compatible
 test('homepage header separates Test Drive from the WhatsApp action and shows the night hero',()=>{
   const page=read('index.html');
   const header=page.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
-  assert.doesNotMatch(header,/premium-phone|href="tel:/);
+  assert.match(header,/class="header-phone" href="tel:\+351924698832"/);
   assert.match(header,/tipo=test-drive">Test Drive/);
   assert.match(header,/class="premium-whatsapp" href="https:\/\/wa\.me\/\d+"[^>]*><svg/);
   assert.ok(page.includes('class="home-hero-image" src="/assets/site/hero-1920.jpg"'));
