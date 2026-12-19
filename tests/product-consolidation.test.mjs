@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {consolidationPlan} from '../cms/product-consolidation.mjs';
 import {publicVehicle} from '../assets/site/luzion-colours.mjs';
+import {publishedProducts} from '../data/catalogue.mjs';
+import {createRenderer} from '../scripts/render-site.mjs';
+
+test('transferred manuals work with both original and escaped filenames',()=>{
+  const product=publishedProducts.find(item=>item.slug==='xiangyuan-sx-sq4');
+  for(const url of ['/assets/manuais/MANUAL DO UTILIZADOR LUZION X.pdf','/assets/manuais/MANUAL%20DO%20UTILIZADOR%20LUZION%20X.pdf']){
+    const html=createRenderer({dynamic:true}).productPage({...product,documentation:[{url,label:'Manual Luzion'}]});
+    assert.ok(html.includes('href="/assets/manuais/MANUAL%20DO%20UTILIZADOR%20LUZION%20X.pdf"'));
+    assert.ok(!html.includes('MANUAL%2520DO'));
+  }
+});
 
 test('public names preserve the consolidated SQ4 identity without renaming other models',()=>{
   assert.deepEqual(publicVehicle({slug:'xiangyuan-sx-sq4',name:'Old name',model:'SX-SQ4'}),{slug:'xiangyuan-sx-sq4',name:'Microcarro Luzion SQ4',model:'SQ4'});

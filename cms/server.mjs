@@ -546,7 +546,11 @@ export async function handleRequest(req,res,rewrittenPath) {
     if(oldProduct && !pages.has(path) && !pages.has(path+'/')) {
       const {data:redirect}=await db.from('cms_product_redirects').select('product_id').eq('slug',oldProduct[1]).maybeSingle();
       const published=config.publishedProducts.find(product=>product.id===redirect?.product_id);
-      if(published) {res.writeHead(308,{Location:'/produtos/'+published.slug+'/'+new URL(req.url,PUBLIC_ORIGIN).search});return res.end();}
+      if(published) {
+        const destination=new URL(req.url,PUBLIC_ORIGIN);
+        destination.searchParams.delete('__cms_path');
+        res.writeHead(308,{Location:'/produtos/'+published.slug+'/'+destination.search});return res.end();
+      }
     }
     if (!path.endsWith('/') && !path.startsWith('//') && pages.has(path+'/')) {
       res.writeHead(308,{Location:path+'/'+new URL(req.url,PUBLIC_ORIGIN).search});return res.end();
