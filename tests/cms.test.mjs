@@ -757,7 +757,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.match(whatsappReplies[1].text.body,/Pode continuar por aqui/);
     const {rows:whatsappLeads}=await db.query(`select e.source,e.status,e.product_id,e.details->>'tipo_pedido' as type,l.chat_context
       from public.cms_enquiries e join public.luzion_whatsapp_leads l on l.crm_enquiry_id=e.id where l.phone_number='351910000004'`);
-    assert.deepEqual(whatsappLeads,[{source:'whatsapp',status:'qualified',product_id:'raider-s4',type:'test-drive',chat_context:{language:'pt',commercialIntent:'test-drive'}}]);
+    assert.deepEqual(whatsappLeads,[{source:'whatsapp',status:'qualified',product_id:'raider-s4',type:'test-drive',chat_context:{language:'pt',commercialIntent:'test-drive',name:'Pessoa de teste'}}]);
     await db.exec("update public.luzion_whatsapp_leads set operator_taken_over_at=now() where phone_number='351910000004'");
     assert.equal((await incoming('wa-marta-paused','Posso passar amanhã?')).status,200);
     assert.equal(whatsappReplies.length,2);

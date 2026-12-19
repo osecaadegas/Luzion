@@ -1,5 +1,5 @@
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
-import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery } from './marta-dialogue.mjs';
+import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { classify, loadProfile, saveSummary, documentState, webMemory } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -362,12 +362,20 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const neutral = language==='pt' && !informal(userTurns);
       const previousText = contents.at(-2)?.parts[0].text || '';
       const finish = result => {
+        const generated = isGeminiReply(result);
+        if (language === 'pt') {
+          guardPrivateFollowUp(result, context, channel);
+          if (/\bsabados?\b/.test(text) && !/por marcacao/.test(normaliseQuestion(result.reply))) {
+            const saturday = directSalesReply(text, null, false, previousText);
+            if (saturday) result.reply = saturday.reply;
+          }
+        }
         if (campaign && language==='pt' && !/pick[ -]?up|cargo|carga|scooter|jardinagem|relvas/.test(subject+' '+text)) {
           result.reply = protectDelivery(result.reply,text);
         }
         result.reply = publicModelText(result.reply);
         if (neutral) result.reply = courteous(result.reply);
-        if (inWhatsApp && !result.handoff && !result.salesContact) {
+        if (inWhatsApp && !result.handoff && !result.salesContact && !/personalizacao sob consulta/.test(normaliseQuestion(result.reply))) {
           if (language==='pt') {
             const photo=vehicleMedia(text,result.reply,subject,previousText,userTurns.at(-2),!neutral);
             const generated=isGeminiReply(result) && photo.reply?.startsWith(result.reply+' ');
@@ -375,7 +383,9 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
             if(generated) generatedReplies.set(result,result.reply);
           }
         }
-        if (language==='pt' && !result.handoff && !result.salesContact) result.reply=oneQuestion(result.reply);
+        if (language==='pt') result.reply=oneQuestion(result.reply);
+        shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: !neutral});
+        if (generated && !simpleGreeting(text)) generatedReplies.set(result,result.reply);
         return result;
       };
       const withContext = answer => finish({ ...answer, context: answer.context ?? { ...context, language } });
@@ -387,11 +397,13 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const captureUpdate = !inWhatsApp && (webContactUpdate(text) || webConsentUpdate(text));
       const humanContact = /(?:impaciente|numero|n[uú]mero|contacto|contactar|falar|pessoa|humano|equipa).{0,55}(?:equipa|pessoa|humano|telefone|whatsapp|numero|n[uú]mero)|\bhumano\b/.test(text);
       const identityQuestion = /\b(?:como se chama|com quem estou|es humana|assistente virtual|falar com uma pessoa)\b/.test(text);
-      if (!inWhatsApp && humanContact && !captureUpdate && !reservation && !identityQuestion && language === 'pt') {
-        const phone = data.facts.shop?.phone || '+351 932 559 621';
-        return withContext({ reply: `Compreendo. Pode contactar diretamente a equipa Luzion pelo ${phone} ou WhatsApp. Não partilhamos números pessoais privados de colaboradores. Também pode usar o formulário em /contactos/.`, links: [{ path: '/contactos/', label: 'Contactar a equipa' }], handoff: { type: 'informacao' }, salesContact: { channel: 'web' } });
+      const publicContact = humanContact || /\bqual (?:e )?(?:o )?(?:vosso )?(?:contacto|telefone)\b|\b(?:contacto|numero|telefone) (?:oficial|da luzion|da equipa)\b/.test(text);
+      const requestHuman = /\b(?:quero|pretendo|gostava de).{0,25}falar com|\b(?:humano|atendimento humano|fale comigo|contactem|liguem)\b/.test(text);
+      if (publicContact && !requestHuman && !captureUpdate && !reservation && !identityQuestion && language === 'pt') {
+        const phone = data.facts.shop?.phone || '+351 924 698 832';
+        return withContext({ reply: `Pode falar diretamente com a equipa Luzion pelo ${phone}, por telefone ou WhatsApp, ou em /contactos/. Os números pessoais dos colaboradores são privados.`, links: [{ path: '/contactos/', label: 'Contactar a equipa' }] });
       }
-      if (!inWhatsApp && /\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text)) {
+      if (/\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text+' '+subject)) {
         return withContext({ reply: 'Essa cor não está listada como standard de catálogo. O Rosa Morandi cristal + branco, Orquídea Glaciar + branco e Orquídea Névoa cristalina + branco são as cores standard. Turquesa, verde água ou vermelho vivo ficam como personalização sob consulta, sujeita à viabilidade e eventual custo confirmado pela equipa.', links: [] });
       }
       if (!inWhatsApp && (captureUpdate || reservation) && (context.name || context.contact || context.consent)) {
@@ -414,6 +426,9 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const special = await motorwayReply(contents, context, language, verifyOfficial)
         ?? await licenceReply(contents, language, verifyOfficial);
       if (special) return withContext(special);
+      const identity = identityReply(text, language);
+      if (identity) return withContext(identity);
+      if (!answer && simpleGreeting(text)) return withContext({reply:'',links:[]});
       if (!answer) {
         const identity = identityReply(text, language);
         if (identity) return withContext(identity);

@@ -1,4 +1,4 @@
-import { sendVehicleMedia, internalOnly } from './marta-dialogue.mjs';
+import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting } from './marta-dialogue.mjs';
 import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
@@ -38,6 +38,15 @@ export function recentConversation(rows) {
   }
   const pending = history.at(-1)?.role === 'user' ? history.pop().text : '';
   return { history: history.slice(-MAX_HISTORY_TURNS), pending };
+}
+
+export function pendingContactName(question) {
+  if (typeof question !== 'string' || /[?\d@]/.test(question)) return null;
+  const explicit = /^(?:o meu nome é|chamo-me|sou (?:o |a )?)\s*/iu;
+  const candidate = question.trim().replace(explicit,'').replace(/[.!]$/,'').trim();
+  if (!candidate || candidate.length > 80 || /^(?:sim|não|nao|obrigad[oa]|ok|pode|quero|tenho|preciso|prefiro|amanhã|amanha|hoje|bom|boa|olá|ola)\b/iu.test(candidate)) return null;
+  const name = /^[\p{Lu}][\p{L}'’-]*(?:\s+(?:(?:da|de|do|dos|das)\s+)?[\p{Lu}][\p{L}'’-]*){0,4}$/u;
+  return name.test(candidate) || explicit.test(question.trim()) && /^[\p{L}'’ -]{2,80}$/u.test(candidate) ? candidate : null;
 }
 
 function outgoingText(answer, publicOrigin) {
@@ -236,7 +245,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
     valueOf(await service.rpc('luzion_mark_assumed_customer_reply', {
       p_phone: phone, p_message_id: id, p_at: occurredAt
     }));
-    const customerName = typeof sync?.contact_name === 'string' ? sync.contact_name : null;
+    let customerName = typeof sync?.contact_name === 'string' ? sync.contact_name : null;
     let contactId = sync?.contact_id;
 
     const claim = valueOf(await service.rpc('luzion_whatsapp_claim_reply', { p_phone: phone, p_message: id }));
@@ -286,25 +295,32 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         const pending = pendingReferral && typeof pendingReferral.requestMessageId === 'string'
           && typeof pendingReferral.interest === 'string' ? pendingReferral : null;
         const consent = pending ? classifyCommercialConsent(question) : null;
+        const nameProvided = pending?.consentGranted ? pendingContactName(question) : null;
+        if (nameProvided) customerName = nameProvided;
         if (testMode && pending && consent === 'yes') {
           pendingReferral = null;
           answer = { reply: 'Obrigado. Podemos continuar por aqui para esclarecer os detalhes da compra.' };
-        } else if (pending && consent === 'yes' && sync?.status === 'ambiguous') {
+        } else if (pending && (consent === 'yes' || pending.consentGranted && nameProvided) && sync?.status === 'ambiguous') {
           answer = { reply: 'Obrigado pela autorização. Ainda estou a confirmar se o pedido chegou à equipa. Podemos continuar por aqui.' };
-        } else if (pending && consent === 'yes') {
+        } else if (pending && consent === 'yes' && !(customerName || lead.customer_name || profileName || context.name)) {
+          pendingReferral = {...pending,consentGranted:true};
+          answer = { reply: 'Obrigada pela autorização. Como se chama?' };
+        } else if (pending && (consent === 'yes' || pending.consentGranted && nameProvided)) {
           answer = { reply: 'Registei a sua autorização. Um colega da Luzion poderá escrever-lhe por WhatsApp a partir de outro número.',
-            salesContact: {} };
+            context: {...context,name:customerName || lead.customer_name || profileName || context.name,consent:true}, salesContact: {} };
           pendingReferral = null;
         } else if (pending && consent === 'no' && !/[?]|\b(?:quanto|qual|onde|como|autonomia|preco|cor|carta|modelo|entrega|stock|bateria|carro|vendes|vende|perguntar)\b/i.test(question)) {
           pendingReferral = null;
-          answer = { reply: 'Está bem, não vou partilhar o seu contacto. Se tiver alguma dúvida sobre os microcarros Luzion, continuo por aqui.' };
-        } else if (pending && consent === 'ambiguous') {
+          answer = { reply: 'Está bem, não vou partilhar o seu contacto. Se tiver alguma dúvida sobre os microcarros Luzion, continuo por aqui.', context:{...context,consent:false} };
+        } else if (pending && consent === 'ambiguous' && !pending.consentGranted) {
           answer = { reply: 'Só para confirmar: autoriza que um colega da equipa comercial da Luzion lhe envie uma mensagem por WhatsApp sobre o interesse que indicou?' };
         } else {
           if (pending && (consent === 'no' || consent === 'topic')) pendingReferral = null;
           try {
             const message = safeConversationText([previousQuestions, question].filter(Boolean).join('\n')).slice(-MAX_QUESTION);
-            const result = await assistant.answer(req, { message, currentMessage: question, history, context }, 'whatsapp');
+            const knownName = customerName || lead.customer_name || profileName || context.name;
+            const customerContext = { ...context, ...(knownName ? {name:knownName} : {}), ...(consent === 'no' ? {consent:false} : pending?.consentGranted ? {consent:true} : {}) };
+            const result = await assistant.answer(req, { message, currentMessage: question, history, context:customerContext }, 'whatsapp');
             if (!result?.reply) throw new Error('Empty assistant answer');
             answer = result;
           } catch (error) {
@@ -314,6 +330,9 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         }
       }
 
+      if (simpleGreeting(question) && !pendingReferral && !answer.handoff && !answer.salesContact && !submission) {
+        shortOpening(answer,{question,previous:customerMessages.filter(turn=>turn?.role==='model').map(turn=>turn.text),language:answer.context?.language || context.language || 'pt'});
+      }
       if (internalOnly(answer.reply)) answer = { reply: "Podemos continuar por aqui. Que informação pretende sobre a compra?" };
       const savedProfile=sync?.status==='ambiguous'?{}:await loadProfile(service,contactId);
       const triage = classify(customerMessages,Boolean(answer.salesContact || submission),savedProfile);

@@ -12,6 +12,7 @@ import { anglesFor, cabins, defaultPaintFor, paintColours, paintPhotoFor, roofFi
 import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
+import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
@@ -104,16 +105,16 @@ test('manufacturer sheets show the translated specifications of each model besid
   for (const [slug, values] of expected) {
     const path = `/produtos/${slug}/`;
     for (const page of [pages.get(path), read(`${path.slice(1)}index.html`)]) {
-      const sheet = page.match(/<section class="manufacturer-sheet"[\s\S]*?<\/section>/)?.[0];
+      const sheet = page.match(/<section class="(?:manufacturer-sheet|product-tech-inline)"[^>]*>[\s\S]*?<\/section>/)?.[0];
       assert.ok(sheet, `Missing sheet for ${slug}`);
       assert.ok(page.indexOf('data-product-gallery') < page.indexOf(sheet));
-      assert.ok(page.indexOf(sheet) > page.indexOf('class="section detail-body"'));
+      assert.ok(page.indexOf(sheet) > page.indexOf('class="product-summary"'));
       assert.equal((page.match(/id="ficha-tecnica"/g) || []).length, 1);
       assert.match(sheet, /Ficha técnica Luzion[\s\S]*Rodas e pneus[\s\S]*câmara de marcha-atrás/);
       assert.doesNotMatch(sheet, /25 ou 45/);
       if (['xiangyuan-sx-sq4', 'luzion-tres-rodas'].includes(slug)) {
-        assert.match(sheet, /Potência do motor<\/th><td>3 000 W/);
-        assert.match(sheet, /Bateria<\/th><td>Chumbo-ácido, 60 V \/ 100 Ah/);
+        assert.match(sheet, /Potência do motor<\/(?:th|dt)><(?:td|dd)>3 000 W/);
+        assert.match(sheet, /Bateria<\/(?:th|dt)><(?:td|dd)>Chumbo-ácido, 60 V \/ 100 Ah/);
       } else {
         assert.doesNotMatch(sheet, /Potência do motor|>Bateria</);
       }
@@ -141,7 +142,7 @@ test('Xiangyuan galleries use Luzion colour chips and each roof finish in two vi
   assert.equal(configurable.length,6);
   for (const product of configurable) {
     const page = read(`produtos/${product.slug}/index.html`);
-    const angles = anglesFor(product.slug);
+    const angles = vehicleGalleryImages(product);
     assert.ok(angles.length>=2);
     assert.equal((page.match(/data-vehicle-paint="\d+"/g) || []).length,30);
     assert.ok(page.includes(`data-vehicle-config="${product.slug}"`));
@@ -277,7 +278,7 @@ test('categories without published products are excluded from index', () => {
 test('both road scooters have separate pages and source-specific facts', () => {
   const raider = read('produtos/raider-s4/index.html');
   const vespy = read('produtos/vespy/index.html');
-  const vespyIntro = vespy.split('<section class="section detail-body" id="caracteristicas">')[0];
+  const vespyIntro = vespy.split('<section class="section detail-body">')[0];
   const scooters = read('mobilidade-urbana/scooters-eletricas/index.html');
   assert.ok(raider.includes('50 a 90 km'));
   assert.ok(raider.includes('1.400 €'));
@@ -321,7 +322,7 @@ test('all six Xiangyuan models have distinct enquiry pages without original supp
     assert.ok(page.includes(passenger ? 'Desde 7.995 € · IVA incluído' : 'Sob consulta'), slug);
     assert.equal(page.includes('Pedir reserva de Natal'),passenger);
     assert.ok(page.includes('Pedir informações'), slug);
-    assert.ok(page.includes(anglesFor(slug)[0].src), slug);
+    assert.ok(page.includes(vehicleGalleryImages(publishedProducts.find(item=>item.slug===slug))[0].src), slug);
     assert.doesNotMatch(page, /assets\/manufacturer\/xiangyuan|amostras-fabricante|xiangyuan\.top/, slug);
     assert.ok(page.includes('Ficha técnica Luzion'), slug);
     assert.ok(sitemap.includes(`/produtos/${slug}/`), slug);

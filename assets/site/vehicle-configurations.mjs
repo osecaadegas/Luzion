@@ -1,5 +1,4 @@
 import { hasLuzionColours, luzionColours, luzionPhoto } from './luzion-colours.mjs';
-import { productCutout } from './product-card.mjs';
 export const directory = '/assets/configurador-xiangyuan/';
 const studio = directory + 'catalogo-z/';
 const front = 'Frente a três quartos';
@@ -56,7 +55,7 @@ export const finishesFor = slug => hasLuzionColours(slug)
 export function anglesFor(slug) {
   const model = modelFor(slug);
   if (!model) return null;
-  return [{src: productCutout(slug) ?? luzionPhoto(slug,model.cover) ?? paintPhotoFor(slug,model.cover), label:front},
+  return [{src: luzionPhoto(slug,model.cover) ?? paintPhotoFor(slug,model.cover), label:front},
     ...model.extra.map(([file,label]) => ({src:studio + file + '.jpg',label}))];
 }
 

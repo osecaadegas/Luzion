@@ -1,9 +1,10 @@
-import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels } from './vehicle-configurations.mjs?v=cores-luzion-2';
+import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels, selectionSummary } from './vehicle-configurations.mjs?v=cores-luzion-2';
+import { productCutout } from './product-card.mjs';
 
 export function mountConfigurator(config) {
   const gallery = config.closest('[data-product-gallery]');
   const slug = config.dataset.vehicleConfig;
-  const angles = anglesFor(slug);
+  const angles = anglesFor(slug)?.map((view,index) => index === 0 && productCutout(slug) ? {...view,src:productCutout(slug)} : view);
   if (!angles || !gallery) return;
 
   const main = gallery.querySelector('.gallery-main img');
@@ -11,6 +12,7 @@ export function mountConfigurator(config) {
   const thumbnails = [...gallery.querySelectorAll('[data-gallery-index]')];
   const position = gallery.querySelector('[data-gallery-position]');
   const status = config.querySelector('[data-finish-status]');
+  const selection = gallery.querySelector('[data-product-selection]');
   const buttons = [...config.querySelectorAll('[data-vehicle-paint]')];
   const roofInput = config.querySelector('[name=acabamento]');
   const cabinInput = config.querySelector('[name=interior]');
@@ -100,6 +102,10 @@ export function mountConfigurator(config) {
     buttons.forEach(button => button.setAttribute('aria-pressed',String(button.dataset.vehiclePaint === paintId)));
     showSample('interior',cabins.find(item => item.id === cabinInput.value));
     showSample('jantes',wheels.find(item => item.id === rimInput.value));
+    if (selection) {
+      const params = new URLSearchParams({cor: paintId, interior: cabinInput.value, jantes: rimInput.value, acabamento: paintId ? roofInput.value : ''});
+      selection.textContent = selectionSummary(slug, params) || 'Vistas do modelo · acabamentos por escolher';
+    }
     for (const [link, base] of enquiry) {
       const url = new URL(base);
       for (const [key, value] of [['cor', paintId], ['interior', cabinInput.value], ['jantes', rimInput.value], ['acabamento', paintId && roofInput.value]]) {

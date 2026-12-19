@@ -3,8 +3,8 @@ import { productCutout } from '../assets/site/product-card.mjs';
 
 export function vehicleGalleryImages(product) {
   const views = vehiclePhotos(product.slug, product.name);
-  if (views) return views;
   const cutout = productCutout(product.slug);
+  if (views) return cutout ? views.map((view,index) => index === 0 ? {...view,src:cutout} : view) : views;
   return cutout ? [{src: cutout, alt: product.name}, ...product.images.filter(item => item.src !== cutout)] : product.images;
 }
 

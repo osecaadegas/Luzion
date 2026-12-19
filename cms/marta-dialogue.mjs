@@ -2,7 +2,46 @@ import { luzionColours, luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
 import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
+export const openingInstructions = `Nos dois primeiros turnos, apresenta-te uma única vez: «Olá! Sou a Marta da Luzion, em Braga.» Se já te apresentaste no histórico, não repitas. Usa duas ou três linhas curtas e naturais. Numa simples saudação pergunta apenas como podes ajudar; se houver uma pergunta concreta, responde-lhe logo antes de uma única pergunta útil. Não despejes listas nem links na abertura. Só inclui fichas ou links quando o cliente pedir modelos, preços, fotos, catálogo ou detalhes, ou o contacto oficial. Evita «Compreendo perfeitamente o seu entusiasmo» e «Entendido. Se surgir alguma dúvida». Se perguntarem se és bot ou IA, explica honestamente que és a assistente virtual da Luzion.`;
+
+export const simpleGreeting = text => typeof text === 'string' && /^(?:ola|boas|bom dia|boa tarde|boa noite|oi|hello|hi)[!.,\s]*$/u.test(normaliseQuestion(text));
+
+export function shortOpening(result, {question, previous = [], language = 'pt', casual = false} = {}) {
+  if (language !== 'pt') return result;
+  const identity = /\b(?:bot|robo|chatbot|ia|inteligencia artificial|humana?|pessoa real|assistente virtual)\b/.test(normaliseQuestion(question || ''));
+  const introduced = previous.some(text => /\b(?:sou|chamo-me|meu nome e) (?:a )?marta\b/.test(normaliseQuestion(text)));
+  const early = previous.length < 2;
+  if (simpleGreeting(question || '')) {
+    result.reply = `${!introduced && early ? 'Olá! Sou a Marta da Luzion, em Braga.\n' : 'Olá!\n'}${casual ? 'Como te posso ajudar?' : 'Como posso ajudar?'}`;
+    result.links = [];
+    delete result.media;
+    delete result.awaitingColour;
+  } else if (early && !introduced && !identity && !/\b(?:sou|chamo-me) (?:a )?marta\b/.test(normaliseQuestion(result.reply))) {
+    result.reply = 'Olá! Sou a Marta da Luzion, em Braga.\n' + result.reply.replace(/^olá[!,.]?\s*/iu,'');
+  }
+  if (early && !result.handoff && !result.salesContact && !/\b(?:modelos?|carros?|sq[ -]?[34]|precos?|valor|quanto|fotos?|image(?:m|ns)|interior|detalhes|caracteristicas|catalogo|ficha|site|links?|contacto|telefone|whatsapp|equipa|pessoa|humano|reclamacao|avaria|assistencia|garantia|devolucao|reserva|financiamento|simulacao|visita|test.drive)\b/.test(normaliseQuestion(question || ''))) {
+    result.links = [];
+    result.reply = result.reply.replace(/https?:\/\/\S+/gi,'').trim();
+  }
+  return result;
+}
+
 export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
+export function guardPrivateFollowUp(result, context, channel) {
+  const text = normaliseQuestion(result.reply);
+  if (/\b(?:envie|indique|diga|partilhe|preciso d[oe]|qual (?:e )?(?:o )?|pode(?:ria)? (?:enviar|indicar|partilhar|dizer)).{0,35}\bnif\b/.test(text)
+      && !/nao (?:precis[ao]|precisamos|e necessario|deve|envie|indique)/.test(text)) {
+    result.reply = 'Não é necessário indicar o NIF no chat aberto. Os dados fiscais ficam para o processo seguro.';
+  }
+  const promise = /\b(?:vou (?:encaminhar|transmitir)|encaminhei|ja pedi)\b|\b(?:a (?:nossa )?equipa (?:vai|ira)|vou pedir|vamos).{0,70}\b(?:contactar|ligar|escrever|contacto|conversa)\b/.test(text);
+  const missing = [!context.name && 'o seu nome', channel !== 'whatsapp' && !context.contact && 'um telefone/WhatsApp ou email', !context.consent && 'a sua autorização para contacto'].filter(Boolean);
+  if (promise && missing.length) {
+    result.reply = `Para pedir o contacto da equipa, falta apenas ${missing.join(' e ')}. ${!context.name ? 'Como se chama?' : !context.consent ? 'Autoriza esse contacto?' : 'Qual é o contacto que prefere usar?'}`;
+    delete result.salesContact;
+  }
+  return result;
+}
+
 export function oneQuestion(reply) {
   if(!/\?[^?]*\?/.test(reply))return reply;
   let asked=false;

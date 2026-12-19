@@ -9,6 +9,7 @@ import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
+const martaOpening = 'Olá! Sou a Marta da Luzion, em Braga.\n';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
 const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
@@ -101,8 +102,8 @@ test('web human-contact requests always return the official Luzion contact', asy
   const result = await assistant.answer({}, { message: 'Estou impaciente, dê-me o número de uma pessoa da equipa.' }, 'web');
   assert.match(result.reply, /924 698 832|932 559 621/);
   assert.match(result.reply, /contactos/);
-  assert.equal(result.handoff.type, 'informacao');
-  assert.equal(result.salesContact.channel, 'web');
+  assert.equal(result.handoff, undefined);
+  assert.equal(result.salesContact, undefined);
 });
 
 test('web colour requests outside the catalogue are treated as customisation', async () => {
@@ -181,13 +182,13 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   assert.deepEqual(await response.json(), {
-    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }]
+    reply: martaOpening + 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }]
   });
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /O teu nome é Marta/);
-  assert.match(system.text, /Responde na primeira pessoa, sem te apresentares por iniciativa própria/);
+  assert.match(system.text, /Responde na primeira pessoa, com uma apresentação breve/);
   assert.match(system.text, /Menciona que és a assistente virtual da Luzion apenas quando o cliente perguntar diretamente/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
@@ -195,7 +196,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.match(system.text, /Se nenhum veículo servir, diz claramente que a Luzion não tem uma opção adequada e deixa paths vazio/);
   assert.match(system.text, /usa apenas factos confirmados em officialFacts/);
   assert.match(system.text, /Nunca assumas que uma pessoa pode conduzir depois de ter ficado sem carta/);
-  assert.match(system.text, /Nunca solicites contactos, documentos, dados bancários/);
+  assert.match(system.text, /Não solicites NIF, documentos, dados bancários/);
   const facts = JSON.parse(catalogue.text);
   assert.equal(facts.products[0].announcedPrice, 'Desde 7.995 €');
   assert.equal(facts.products[0].vatIncluded, true);
@@ -252,7 +253,7 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   }, gatewayHeaders);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    reply: 'A loja abre às 08h.', links: [{ path: supportEnquiryPath('informacao'), label: 'Abrir formulário de contacto' }]
+    reply: martaOpening + 'A loja abre às 08h.', links: []
   });
   assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
@@ -303,7 +304,7 @@ test('Marta discloses her name alone unless asked whether the service is virtual
   assert.equal((await response.json()).reply, 'I’m Marta, Luzion’s virtual assistant.');
 });
 
-test('an unsolicited role introduction is omitted without losing the customer answer', async () => {
+test('a verbose virtual-role introduction becomes a short named opening without losing the answer', async () => {
   const handler = makeHandler({ fetchImpl: async () => Response.json({
     candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
       reply: 'Olá! Sou a Marta, assistente virtual da Luzion. A nossa loja está aberta das 08h às 19h.',
@@ -312,7 +313,7 @@ test('an unsolicited role introduction is omitted without losing the customer an
   }) });
   const response = await post(handler, { message: 'Qual é o horário da loja?' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).reply, 'A nossa loja está aberta das 08h às 19h.');
+  assert.equal((await response.json()).reply, martaOpening + 'A nossa loja está aberta das 08h às 19h.');
 });
 
 test('Marta directs financing and complaints to the secure flow', async () => {
@@ -430,7 +431,7 @@ test('a gateway failure retries through the direct Gemini API with its own crede
   } });
   const response = await post(handler, { message: 'A que horas abre a loja?' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).reply, 'A loja abre às 08h.');
+  assert.equal((await response.json()).reply, martaOpening + 'A loja abre às 08h.');
   assert.equal(calls.length, 2);
   assert.equal(new URL(calls[0].target).hostname, 'ai-gateway.vercel.sh');
   assert.equal(calls[0].headers['x-goog-api-key'], undefined);
@@ -562,7 +563,7 @@ test('a temporary Gemini failure tries one secondary model with the same convers
   } });
   const result = await post(handler, { message: 'A que horas abre a loja?' });
   assert.equal(result.status, 200);
-  assert.equal((await result.json()).reply, 'A loja abre às 08h.');
+  assert.equal((await result.json()).reply, martaOpening + 'A loja abre às 08h.');
   assert.deepEqual(calls.map(call => call.model), ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite']);
   assert.equal(calls[0].body, calls[1].body);
 });
@@ -635,7 +636,7 @@ test('Marta keeps triage private and distinguishes questions from concrete reque
   for (const channel of ['web','whatsapp']) {
     const ask=message=>assistant.answer({}, {message},channel);
     const price=await ask(turns[0]);
-    assert.match(price.reply,/^Percebo.*120 € a 150 €/);
+    assert.match(price.reply,/Sou a Marta[\s\S]*Percebo.*120 € a 150 €/);
     assert.doesNotMatch(JSON.stringify(price),/Classificação|MORNA|Perfil e dor/);
     const invalid=await ask('Para o crédito tenho uma fatura de renda');
     assert.match(invalid.reply,/não substitui.*3 últimos recibos.*pensão.*vínculo/);
@@ -683,7 +684,8 @@ test('both channels generate sales answers with Gemini before any local fallback
       const campaign=JSON.parse(parts[1].text).christmasCampaign;
       assert.match(campaign.benefits,/400 €/);
       assert.match(campaign.territory,/Portugal Continental/);
-      assert.equal(result.reply,expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4?' : ''));
+      if (message.includes('sábado')) assert.match(result.reply,/08h.*19h.*por marcação/);
+      else assert.equal(result.reply,martaOpening+expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4?' : ''));
       assert.equal(isGeminiReply(result),true);
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
       assert.equal(result.handoff,undefined);
@@ -771,7 +773,7 @@ test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
   const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'].map(id=>({id,colour:'3'})),'https://www.luzion.pt');
   assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3 · Azul céu'],['image','Luzion SQ4 · Azul céu']]);
   assert.match(payloads[0].image.link,/\/sq3\/03-sky-blue\.jpg$/);
-  assert.match(payloads[1].image.link,/\/sq4\/03-sky-blue\.jpg$/);
+  assert.match(payloads[1].image.link,/\/sq4\/03-sky-blue-transparent\.png$/);
   assert.match(vehicleMedia('Tem fotos do SQ3?','Sim.').reply,/cor.*SQ3/);
   assert.match(vehicleMedia('Qual o preço da pickup SQ4?','SQ4').reply,/cor.*SQ4 Pickup/);
   assert.match(vehicleMedia('E o valor?','SQ3 e SX-SQ4','sq3 e sx-sq4').reply,/cor.*SQ3.*SQ4/);
@@ -831,7 +833,8 @@ test('WhatsApp matches the requested body, colour and subsequent shade without c
       const choice=vehicleMedia(c.label,'','',first.reply);
       const images=vehiclePayloads(choice.media,'https://www.luzion.pt');
       assert.equal(images.length,1);
-      assert.ok(images[0].image.link.endsWith('/'+folder+'/'+c.id.padStart(2,'0')+'-'+c.file+'.jpg'),c.label);
+      const suffix = folder === 'sq4' && c.id === '3' ? '-transparent.png' : '.jpg';
+      assert.ok(images[0].image.link.endsWith('/'+folder+'/'+c.id.padStart(2,'0')+'-'+c.file+suffix),c.label);
     }
     const black=vehicleMedia('Preto mate','','',first.reply);
     assert.equal(black.media[0].colour,'6');
