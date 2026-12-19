@@ -876,6 +876,12 @@ body{overflow-x:clip;background:#071321}
 .product-detail-page .gallery-main { background: radial-gradient(ellipse at center,#1d293b,#0b1220 75%); overflow: hidden; }
 .product-detail-page .gallery-main img,
 .product-detail-page .gallery-thumbs img { mix-blend-mode: normal; filter: none; }
+.product-detail-page .product-tech-inline { margin-top: 1.1rem; padding: 1rem; background: #111a2e; border: 1px solid rgba(255,255,255,.08); border-radius: .8rem; }
+.product-detail-page .product-tech-inline h2 { margin: 0 0 .7rem; font-size: 1.05rem; }
+.product-detail-page .product-tech-inline dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; margin: 0; }
+.product-detail-page .product-tech-inline dl > div { display: flex; justify-content: space-between; gap: .75rem; padding: .55rem .65rem; background: #16233c; border: 1px solid rgba(255,255,255,.08); border-radius: .45rem; }
+.product-detail-page .product-tech-inline dt { color: var(--muted); font-size: .78rem; }
+.product-detail-page .product-tech-inline dd { margin: 0; text-align: right; font-size: .8rem; font-weight: 600; }
 .product-detail-page .gallery-thumbs button[aria-pressed="true"],
 .product-detail-page .vehicle-swatch[aria-pressed="true"] { outline: 2px solid var(--product-accent); outline-offset: -2px; }
 .product-detail-page main .button-primary { background: #dc2626; color: #fff; }
