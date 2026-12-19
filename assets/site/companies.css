@@ -99,6 +99,16 @@
   .companies-cta-copy { max-width: 70%; }
 }
 @media (max-width: 600px) {
+  /* The production header also includes account actions; keep every action reachable. */
+  .companies-landing .header-inner { grid-template-columns: minmax(0, 1fr) auto 44px; gap: 10px; }
+  .companies-landing .site-header .brand { min-width: 0; width: 100%; max-width: 120px; }
+  .companies-landing .site-header .brand-logo { width: 100%; }
+  .companies-landing .site-header .brand-copy { display: none; }
+  .companies-landing .header-actions { gap: 8px; min-width: 0; }
+  .companies-landing .header-actions .premium-whatsapp { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-width: 44px; min-height: 44px; padding: 10px; }
+  .companies-landing .header-actions .premium-whatsapp span { display: none; }
+  .companies-landing .header-actions .header-login { padding-inline: 10px; font-size: .75rem; min-height: 44px; }
+  .companies-landing .menu-toggle { width: 44px; height: 44px; }
   .companies-hero-content { min-height: 720px; padding-bottom: 290px; }
   .companies-hero .breadcrumbs { margin-bottom: 28px; }
   .companies-hero-copy, .companies-cta-copy { max-width: none; }
