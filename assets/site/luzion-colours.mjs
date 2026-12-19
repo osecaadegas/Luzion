@@ -53,8 +53,8 @@ export function publicModelText(value) {
 export function publicVehicle(product) {
   const model = series.get(product.slug);
   if (!model && product.slug!=='xiangyuan-sq4-cargo-box') return product;
-  const name = model ? 'Luzion '+model.slice(0,3).toUpperCase()+(model.endsWith('pickup')?' Pickup':'') : 'Luzion SQ4 Cargo Box';
-  const result = {...product,name,model:name.replace('Luzion ','')};
+  const name = product.slug === 'xiangyuan-sx-sq4' ? 'Microcarro Luzion SQ4' : model ? 'Luzion '+model.slice(0,3).toUpperCase()+(model.endsWith('pickup')?' Pickup':'') : 'Luzion SQ4 Cargo Box';
+  const result = {...product,name,model:product.slug === 'xiangyuan-sx-sq4' ? 'SQ4' : name.replace('Luzion ','')};
   for (const key of ['description','shortDescription','commercialNote','seoTitle','seoDescription','safety']) {
     if (key in result) result[key]=publicModelText(result[key]);
   }

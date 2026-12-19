@@ -1271,21 +1271,25 @@ async function productsPage() {
       if(request!==version || !body.isConnected) return;
       const suppliersByProduct=groupRows(relations.data || [],item=>item.product_id);
       const supplierName=id=>[...new Set((suppliersByProduct.get(id) || []).map(item=>item.cms_partners?.name).filter(Boolean))].join(', ');
-      notice.textContent=total===1?'1 produto encontrado':total+' produtos encontrados';
+      // Consolidated records remain available explicitly in the archive, never as
+      // a second active product. The server total still includes their history.
+      const visibleItems=items.filter(product=>publication.value==='archived' || !product.data?.mergedInto);
+      notice.textContent=total===1?'1 produto encontrado':total+' registos encontrados';
+      if(visibleItems.length!==items.length) notice.textContent+=' · Fichas consolidadas disponíveis no filtro Arquivado.';
       body.replaceChildren();
       if(view==='cards') {
         const grid=element('div',null,body);grid.className='stock-grid';
-        for(const product of items) card(product,grid);
+        for(const product of visibleItems) card(product,grid);
       } else {
         const table=makeTable(['Produto','Categoria',...(canManage()?['Fornecedor']:[]),'Preço','Publicação','Stock','Ações'],body,
           canManage()?'products-staff':'products-read');
-        for(const product of items) {
+        for(const product of visibleItems) {
           const tr=row(table,[product.name,categoryNames[product.category_id],...(canManage()?[supplierName(product.id) || '—']:[]),
             priceLabel(product),status[product.status],product.stock_quantity ?? 'Por confirmar']);
           pick(product,tr.cells[0]);itemActions(product,element('td',null,tr));
         }
       }
-      if(!items.length) element('p','Sem produtos neste filtro.',body);
+      if(!visibleItems.length) element('p','Sem produtos neste filtro.',body);
       const pager=toolbar(body);
       if(productFilters.page>0) button('Anterior',pager,()=>{productFilters.page--;return paint();});
       if((productFilters.page+1)*20<total) button('Seguinte',pager,()=>{productFilters.page++;return paint();});
