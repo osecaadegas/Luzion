@@ -520,7 +520,8 @@ const sectorImage = sector => {
 
 function companiesPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Empresas' }];
-  const hero = safeSectorImage(content.companies?.heroImage) ? content.companies.heroImage : '/assets/Luzion-carros/luzion-red-city.jpeg';
+  const hero = safeSectorImage(content.companies?.heroImage) ? content.companies.heroImage : '/assets/site/empresas-hero-pickup.png';
+  const ctaImage = '/assets/Luzion-carros/luzion-red-city.jpeg';
   const leadProduct = publishedProducts.find(product=>product.subcategory==='microcarros');
   const equipment = [...new Map([leadProduct,...businessSectors.flatMap(sectorProducts)].filter(Boolean).map(product=>[product.slug,product])).values()];
   const landingSectorImage = sector => {
@@ -535,7 +536,7 @@ function companiesPage() {
     ['<path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12H2v6h4v-6H4Zm16 0h2v6h-4v-6h2Zm0 6c0 3-3 4-6 4h-2"/>','Acompanhamento dedicado']
   ];
   const body = `<section class="companies-hero" aria-labelledby="companies-title">
-    <div class="companies-hero-visual">${image(hero,'Microcarro Luzion vermelho em Braga','',true)}</div>
+    <div class="companies-hero-visual">${image(hero,'Pickup elétrico verde em apoio a trabalhos de jardinagem numa rua','',true)}</div>
     <div class="container companies-hero-content">${breadcrumbs(crumbs)}
       <div class="companies-hero-copy"><span class="eyebrow">Luzion para empresas</span>
       <h1 id="companies-title">Mobilidade elétrica para o <span>seu negócio.</span></h1>
@@ -552,7 +553,7 @@ function companiesPage() {
     ${equipment.length ? `<div class="b2b-products-grid">${equipment.map(product=>businessProductCard(product,true)).join('')}</div><div id="b2b-comparison" class="b2b-comparison" hidden></div><script id="b2b-products-data" type="application/json">${json(equipment.map(product=>({slug:product.slug,name:product.name,specs:product.cardSpecs||product.specs,specLabels:product.specLabels})))}</script>` : '<p>Descreva a sua operação. A equipa Luzion ajuda a identificar os equipamentos e a disponibilidade.</p>'}
   </div></section>
   <section class="companies-final-cta" aria-labelledby="companies-cta-title">
-    <div class="companies-cta-visual">${image(hero,'Microcarro Luzion vermelho para conhecer com a equipa comercial')}</div>
+    <div class="companies-cta-visual">${image(ctaImage,'Microcarro Luzion vermelho para conhecer com a equipa comercial')}</div>
     <div class="container"><div class="companies-cta-copy" data-companies-reveal><span class="eyebrow">Da escolha ao acompanhamento</span><h2 id="companies-cta-title">Vamos encontrar a solução certa para o <span>seu negócio?</span></h2><p>Conte-nos o que precisa, a utilização e a quantidade pretendida. Confirmamos consigo a configuração, a disponibilidade e as condições.</p><button class="button button-primary" type="button" data-b2b-proposal>Falar com a equipa Luzion <span aria-hidden="true">→</span></button></div></div>
   </section>${businessProposal(null,true)}<script type="module" src="/assets/site/companies.mjs"></script>`;
   return layout({ path: '/empresas/', title: 'Soluções para empresas', description: 'Veículos elétricos e equipamentos Luzion para empresas e instituições. Explore soluções por setor e peça uma proposta comercial.', body, structured: [breadcrumbData(crumbs)], bodyClass:'b2b-page companies-landing' }).replace('</head>','<link rel="stylesheet" href="/assets/site/companies.css"></head>');

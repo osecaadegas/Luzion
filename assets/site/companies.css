@@ -20,7 +20,7 @@
 .companies-landing main :is(a, button, input, select, textarea):focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 .companies-hero { position: relative; isolation: isolate; overflow: hidden; background: #0a1420; }
 .companies-hero-visual { position: absolute; inset: 0 0 0 38%; z-index: -2; }
-.companies-hero-visual img { width: 100%; height: 100%; object-fit: cover; object-position: 45% 100%; }
+.companies-hero-visual img { width: 100%; height: 100%; object-fit: cover; object-position: 66% center; }
 .companies-hero::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, #070d15 0%, #070d15f2 32%, #070d158c 50%, #070d1514 74%), linear-gradient(0deg, #070d158c, transparent 40%); }
 .companies-hero-content { min-height: clamp(540px, 42vw, 760px); display: flex; flex-direction: column; padding-block: 24px clamp(48px, 6vw, 100px); }
 .companies-hero .breadcrumbs { margin: 0 0 clamp(32px, 4vw, 64px); }
@@ -115,7 +115,7 @@
   .companies-hero h1 { font-size: clamp(2.35rem, 9.5vw, 3.4rem); }
   .companies-hero-copy > p { font-size: 1rem; }
   .companies-hero-visual { inset: auto 0 0; height: 340px; }
-  .companies-hero-visual img { object-position: 35% 65%; }
+  .companies-hero-visual img { object-position: 72% center; }
   .companies-hero::after { background: linear-gradient(180deg, #070d15 0%, #070d15 46%, #070d1500 76%); }
   .companies-hero .actions { margin-top: 20px; }
   .companies-hero .actions .button { flex: 1 1 100%; }
