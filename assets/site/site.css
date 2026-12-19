@@ -948,16 +948,17 @@ body{overflow-x:clip;background:#071321}
   min-height: 44px;
   max-width: 100%;
   padding: 8px 12px;
-  border: 1px solid #747775;
-  border-radius: 4px;
-  background: #fff;
-  color: #1f1f1f;
+  border: 1px solid rgba(169, 213, 255, .48);
+  border-radius: 8px;
+  background: #17243a;
+  color: #f7fbff;
   font: 500 14px/20px "Google Sans", Roboto, Arial, sans-serif;
   text-align: start;
   cursor: pointer;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .18);
 }
 .account-google img { flex: 0 0 18px; object-fit: contain; }
-.account-google:not(:disabled):hover { background: #f2f6fc; }
+.account-google:not(:disabled):hover { background: #213452; border-color: #8cc9ff; }
 .account-google:disabled { cursor: wait; }
 .account-entry-card :is(button,a):focus-visible { outline: 2px solid #8cc9ff; outline-offset: 4px; }
 .account-entry-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: 1.25rem; }
