@@ -48,6 +48,29 @@ test('company sectors have photographed cards and pages with published solutions
   assert.doesNotMatch(limited.get('/empresas/transporte-interno/'), /href="\/produtos\/xiangyuan-sq4-cargo-box\/"/);
 });
 
+test('companies landing preserves the shared enquiry contract and uses the published catalogue', async () => {
+  const pages = await createRenderer({enquiryEndpoint:'/api/enquiries'}).getPages();
+  const page = pages.get('/empresas/');
+  assert.match(page, /companies-landing/);
+  assert.match(page, /href="\/assets\/site\/companies.css"/);
+  assert.equal((page.match(/id="enquiry-form"/g) || []).length, 1);
+  assert.match(page, /action="\/api\/enquiries"/);
+  for (const id of ['form-name','form-email','form-phone','form-company','form-quantity','form-location','form-application','form-privacy','form-business-sector','form-business-simulation']) {
+    assert.ok(page.includes(`id="${id}"`), id);
+  }
+  assert.match(page, /data-b2b-form="true"/);
+  assert.match(page, /id="b2b-products-data"/);
+  const product = publishedProducts.find(item => item.subcategory === 'microcarros' && item.slug !== 'luzion-microcarro-eletrico');
+  assert.ok(page.includes(`data-product="${product.slug}"`));
+  const filtered = await createRenderer({publishedProducts:publishedProducts.filter(item => item.slug !== product.slug)}).getPages();
+  assert.ok(!filtered.get('/empresas/').includes(`data-product="${product.slug}"`));
+  for (const [path, html] of pages) {
+    if (path === '/empresas/') continue;
+    assert.ok(!html.includes('/assets/site/companies.css'), path);
+    assert.ok(!html.includes('/assets/site/companies.mjs'), path);
+  }
+});
+
 test('terms collect the cookie and analytics notices, preserving CMS text and the former URL', async () => {
   const renderer=createRenderer({trafficEnabled:true,content:{cookies:{heading:'Preferências atualizadas pela Luzion'},terms:{heading:'Condições publicadas'}}});
   const pages=await renderer.getPages();

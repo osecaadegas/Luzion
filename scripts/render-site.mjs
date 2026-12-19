@@ -517,19 +517,54 @@ const sectorImage = sector => {
 
 function companiesPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Empresas' }];
-  const hero=sectorImage(businessSectors.find(sector=>sector.slug==='transporte-interno') || businessSectors[0]);
-  const body = `<section class="b2b-landing-hero"><div class="container">${breadcrumbs(crumbs)}<div class="b2b-hero-grid"><div><span class="eyebrow">Luzion para empresas</span><h1>Equipamentos e mobilidade elétrica para a sua empresa.</h1><p>Encontre veículos e equipamentos adaptados às necessidades do seu negócio, com acompanhamento comercial personalizado.</p><div class="actions"><button class="button button-primary" type="button" data-b2b-proposal>Pedir proposta comercial</button>${a('#setores','Explorar soluções por setor','button button-outline')}</div></div><div class="b2b-hero-image">${hero?image(hero,'Veículo e equipamento da gama Luzion em contexto profissional','',true):''}</div></div></div></section><section class="b2b-advantages"><div class="container"><ul><li>Soluções para empresas</li><li>Aquisição de várias unidades</li><li>Acompanhamento comercial</li><li>Apoio pós-venda</li></ul></div></section><section class="section b2b-sectors" id="setores"><div class="container"><div class="section-heading"><span class="eyebrow">Soluções por setor</span><h2>Encontre produtos para a sua atividade.</h2></div><div class="sector-grid">${businessSectors.map(sector => `<a class="sector-card" href="${esc(sectorUrl(sector))}" data-b2b-sector-link="${esc(sector.slug)}"><span class="sector-card-media">${sectorImage(sector)?image(sectorImage(sector),sector.title):''}</span><span class="sector-card-body"><strong>${esc(sector.title)}</strong><span class="sector-card-description">${esc(sector.description)}</span><span class="sector-card-link">Explorar soluções <span aria-hidden="true">↗</span></span></span></a>`).join('')}</div></div></section>${businessProposal()}`;
-  return layout({ path: '/empresas/', title: 'Soluções para empresas', description: 'Veículos elétricos e equipamentos Luzion para empresas e instituições. Explore soluções por setor e peça uma proposta comercial.', body, structured: [breadcrumbData(crumbs)], bodyClass:'b2b-page' });
+  const hero = safeSectorImage(content.companies?.heroImage) ? content.companies.heroImage : '/assets/Luzion-carros/luzion-red-city.jpeg';
+  const leadProduct = publishedProducts.find(product=>product.subcategory==='microcarros');
+  const equipment = [...new Map([leadProduct,...businessSectors.flatMap(sectorProducts)].filter(Boolean).map(product=>[product.slug,product])).values()];
+  const landingSectorImage = sector => {
+    const product = sectorProducts(sector)[0];
+    return safeSectorImage(sector.coverImage) ? sector.coverImage : product ? catalogueCard(product).image : sectorImage(sector);
+  };
+  const icon = paths => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  const advantages = [
+    ['<path d="M3 6h12M3 6v12h18"/><path d="m6 9 5 5 4-4 5 5m0-4v4h-4"/>','Reduza custos operacionais'],
+    ['<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>','Mobilidade elétrica'],
+    ['<path d="m12 2 5 3-5 3-5-3 5-3Zm-5 3v6l5 3 5-3V5M2 14l5-3 5 3-5 3-5-3Zm0 0v5l5 3 5-3m0-5 5-3 5 3-5 3-5-3Zm5 3v5l5-3v-5M7 17v5"/>','Soluções para várias unidades'],
+    ['<path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12H2v6h4v-6H4Zm16 0h2v6h-4v-6h2Zm0 6c0 3-3 4-6 4h-2"/>','Acompanhamento dedicado']
+  ];
+  const body = `<section class="companies-hero" aria-labelledby="companies-title">
+    <div class="companies-hero-visual">${image(hero,'Microcarro Luzion vermelho em Braga','',true)}</div>
+    <div class="container companies-hero-content">${breadcrumbs(crumbs)}
+      <div class="companies-hero-copy"><span class="eyebrow">Luzion para empresas</span>
+      <h1 id="companies-title">Mobilidade elétrica para o <span>seu negócio.</span></h1>
+      <p>Veículos e soluções adaptadas à sua operação, com acompanhamento comercial personalizado.</p>
+      <div class="actions"><button class="button button-primary" type="button" data-b2b-proposal>Pedir proposta comercial <span aria-hidden="true">→</span></button>${a('#setores','Explorar soluções <span aria-hidden="true">↓</span>','button button-outline')}</div></div>
+    </div>
+  </section>
+  <section class="companies-advantages" aria-label="Vantagens para a sua empresa"><div class="container"><ul>${advantages.map(([paths,title])=>`<li>${icon(paths)}<span>${esc(title)}</span></li>`).join('')}</ul></div></section>
+  <section class="section companies-sectors" id="setores"><div class="container"><div class="section-heading" data-companies-reveal><span class="eyebrow">Uma resposta para cada operação</span><h2>Soluções para cada <span>setor</span></h2></div>
+    <div class="sector-grid">${businessSectors.map(sector=>`<a class="sector-card" href="${esc(sectorUrl(sector))}" data-b2b-sector-link="${esc(sector.slug)}" data-companies-reveal><span class="sector-card-media${sector.coverImage?' sector-card-editorial':''}">${landingSectorImage(sector)?image(landingSectorImage(sector),sector.title):''}</span><span class="sector-card-body"><strong>${esc(sector.title)}</strong><span class="sector-card-description">${esc(sector.description)}</span><span class="sector-card-link">Explorar soluções <span aria-hidden="true">→</span></span></span></a>`).join('')}</div>
+  </div></section>
+  <section class="section companies-equipment" id="equipamentos"><div class="container">
+    <div class="companies-section-heading" data-companies-reveal><div><span class="eyebrow">Para o trabalho de todos os dias</span><h2>Equipamentos <span>Luzion</span></h2></div>${a('/produtos/','Ver catálogo completo <span aria-hidden="true">↗</span>','text-link')}</div>
+    ${equipment.length ? `<div class="b2b-products-grid">${equipment.map(product=>businessProductCard(product,true)).join('')}</div><div id="b2b-comparison" class="b2b-comparison" hidden></div><script id="b2b-products-data" type="application/json">${json(equipment.map(product=>({slug:product.slug,name:product.name,specs:product.cardSpecs||product.specs,specLabels:product.specLabels})))}</script>` : '<p>Descreva a sua operação. A equipa Luzion ajuda a identificar os equipamentos e a disponibilidade.</p>'}
+  </div></section>
+  <section class="companies-final-cta" aria-labelledby="companies-cta-title">
+    <div class="companies-cta-visual">${image(hero,'Microcarro Luzion vermelho para conhecer com a equipa comercial')}</div>
+    <div class="container"><div class="companies-cta-copy" data-companies-reveal><span class="eyebrow">Da escolha ao acompanhamento</span><h2 id="companies-cta-title">Vamos encontrar a solução certa para o <span>seu negócio?</span></h2><p>Conte-nos o que precisa, a utilização e a quantidade pretendida. Confirmamos consigo a configuração, a disponibilidade e as condições.</p><button class="button button-primary" type="button" data-b2b-proposal>Falar com a equipa Luzion <span aria-hidden="true">→</span></button></div></div>
+  </section>${businessProposal(null,true)}<script type="module" src="/assets/site/companies.mjs"></script>`;
+  return layout({ path: '/empresas/', title: 'Soluções para empresas', description: 'Veículos elétricos e equipamentos Luzion para empresas e instituições. Explore soluções por setor e peça uma proposta comercial.', body, structured: [breadcrumbData(crumbs)], bodyClass:'b2b-page companies-landing' }).replace('</head>','<link rel="stylesheet" href="/assets/site/companies.css"></head>');
 }
 
-function businessProposal(sector = null) {
-  return `<dialog class="b2b-proposal-dialog" id="b2b-proposal" aria-labelledby="b2b-proposal-title"><div class="b2b-proposal-head"><div><span class="eyebrow">Luzion para empresas</span><h2 id="b2b-proposal-title">Pedir proposta comercial</h2><p>Indique o que procura. A equipa confirma modelos, disponibilidade e condições.</p></div><button type="button" class="b2b-close" data-b2b-close aria-label="Fechar formulário">×</button></div>${renderForm({businessForm:true})}</dialog><script type="module" src="/assets/site/business.mjs"></script>`;
+function businessProposal(sector = null, landing = false) {
+  const form = renderForm({businessForm:true});
+  const proposalForm = landing ? form.replace('id="enquiry-form"', 'id="enquiry-form" data-b2b-form="true"').replace('</form>','<input type="hidden" name="business_sector" id="form-business-sector"><input type="hidden" name="business_simulation" id="form-business-simulation"></form>') : form;
+  return `<dialog class="b2b-proposal-dialog" id="b2b-proposal" aria-labelledby="b2b-proposal-title"><div class="b2b-proposal-head"><div><span class="eyebrow">Luzion para empresas</span><h2 id="b2b-proposal-title">Pedir proposta comercial</h2><p>Indique o que procura. A equipa confirma modelos, disponibilidade e condições.</p></div><button type="button" class="b2b-close" data-b2b-close aria-label="Fechar formulário">×</button></div>${proposalForm}</dialog><script type="module" src="/assets/site/business.mjs"></script>`;
 }
 
-function businessProductCard(product) {
+function businessProductCard(product, compact = false) {
   const card=catalogueCard(product,{categoryName:getCategory(product.categoryId)?.name || ''});
   const specs=Object.entries(product.cardSpecs || product.specs || {}).filter(([,value])=>value).slice(0,3);
-  return `<article class="b2b-product"><a href="${esc(productUrl(product))}" class="b2b-product-image">${image(card.image,card.alt)}</a><div class="b2b-product-copy"><h3>${a(productUrl(product),esc(product.name))}</h3><p>${esc(product.shortDescription || '')}</p>${specs.length?`<dl>${specs.map(([key,value])=>`<div><dt>${esc(product.specLabels?.[key] || specificationLabels[product.categoryId]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}<p class="b2b-product-price">${esc(card.price)}</p><div class="b2b-product-actions">${a(productUrl(product),'Ver produto','button button-outline')}<button type="button" class="button button-primary" data-b2b-proposal data-product="${esc(product.slug)}">Pedir proposta</button><label><input type="checkbox" data-b2b-compare value="${esc(product.slug)}"> Comparar</label></div></div></article>`;
+  return `<article class="b2b-product"><a href="${esc(productUrl(product))}" class="b2b-product-image">${image(card.image,card.alt)}</a><div class="b2b-product-copy"><h3>${a(productUrl(product),esc(product.name))}</h3><p>${esc(product.shortDescription || '')}</p>${compact !== true && specs.length?`<dl>${specs.map(([key,value])=>`<div><dt>${esc(product.specLabels?.[key] || specificationLabels[product.categoryId]?.[key] || key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl>`:''}<p class="b2b-product-price">${esc(card.price)}</p><div class="b2b-product-actions">${a(productUrl(product),'Ver produto','button button-outline')}<button type="button" class="button button-primary" data-b2b-proposal data-product="${esc(product.slug)}">Pedir proposta</button><label><input type="checkbox" data-b2b-compare value="${esc(product.slug)}"> Comparar</label></div></div></article>`;
 }
 
 function rentalCalculator() {
