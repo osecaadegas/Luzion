@@ -67,9 +67,9 @@
 .companies-landing .b2b-product-actions label { flex-basis: 100%; display: flex; gap: 8px; align-items: center; min-height: 44px; color: var(--companies-muted); }
 .companies-landing input[type=checkbox] { accent-color: var(--blue); width: 18px; height: 18px; flex-shrink: 0; }
 .companies-landing .b2b-comparison { background: var(--companies-panel); border-color: var(--companies-border); }
-.companies-final-cta { position: relative; isolation: isolate; overflow: hidden; padding-block: clamp(48px, 6vw, 100px); border-block: 1px solid var(--companies-border); background: #0a1420; }
+.companies-final-cta { position: relative; isolation: isolate; overflow: hidden; min-height: clamp(400px, 24vw, 680px); padding-block: clamp(48px, 6vw, 100px); border-block: 1px solid var(--companies-border); background: #0a1420; }
 .companies-cta-visual { position: absolute; inset: 0 0 0 45%; z-index: -2; }
-.companies-cta-visual img { width: 100%; height: 100%; object-fit: cover; object-position: 40% 100%; }
+.companies-cta-visual img { width: 100%; height: 100%; object-fit: cover; object-position: 40% bottom; }
 .companies-final-cta::after { position: absolute; content: ''; inset: 0; z-index: -1; background: linear-gradient(90deg, #070d15 15%, #070d15f0 40%, #070d1544 80%); }
 .companies-cta-copy { max-width: 54%; }
 .companies-cta-copy p { color: var(--companies-muted); max-width: 54ch; line-height: 1.7; margin-bottom: 24px; }

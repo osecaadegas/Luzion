@@ -627,7 +627,7 @@ body.premium-home{--ink:#fff;--navy:#0b1624;--navy-deep:#050c16;--blue:#00b8f5;-
 .buyer-paths a:hover,.buyer-paths a:focus-visible{background:#163957}
 .hero-offer{line-height:1.5;margin:1rem 0;color:#e1efff}
 #home-christmas-title{scroll-margin-top:120px}
-.premium-home .home-hero-image{object-fit:cover;background:#061729}
+.premium-home .home-hero-image{object-fit:cover;object-position:center;background:#061729}
 .premium-home .home-hero-content{gap:1.25rem}
 .premium-home .premium-hero-title{font-size:clamp(2.25rem,4vw,4.2rem);margin-bottom:1rem}
 .premium-home .ev-price .price-label{white-space:normal}
@@ -729,9 +729,9 @@ body{overflow-x:clip;background:#071321}
 @media(max-width:650px){.premium-home .header-inner{grid-template-columns:auto 1fr auto}.premium-home .home-hero-content{padding-top:clamp(225px,58vw,310px)}.premium-home .premium-hero-title{font-size:clamp(2.35rem,9vw,3.8rem)}.premium-home .premium-showroom .premium-section-heading{align-items:flex-start;gap:.5rem}.premium-home .premium-showroom .premium-section-heading p{font-size:.9rem}.premium-home .premium-product-content{padding:1rem}.premium-home .premium-product-content p{min-height:0}}
 @media(min-width:1024px){
   .premium-home .site-header{min-height:62px}
-  .premium-home .home-hero{height:500px;min-height:0}
+  .premium-home .home-hero{height:clamp(500px,25vw,680px);min-height:0}
   .premium-home .home-hero-content{height:100%;min-height:0;padding-block:1.25rem;align-items:center}
-  .premium-home .home-hero-image{object-fit:cover;object-position:right center}
+  .premium-home .home-hero-image{object-fit:cover;object-position:center}
   .premium-home .premium-hero-title{font-size:clamp(2.1rem,3.4vw,3.1rem);line-height:1.05;max-width:12ch;margin-bottom:.75rem}
   .premium-home .premium-hero-lead{font-size:1rem;margin-bottom:.65rem}
   .premium-home .luzion-hero-benefits{margin:.5rem 0;gap:1rem}
