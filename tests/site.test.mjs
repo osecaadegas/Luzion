@@ -16,10 +16,24 @@ import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs
 import {yc20Product,yc20Specs} from '../data/yc20.mjs';
 import {productVideos} from '../assets/site/product-videos.mjs';
 import {compareCatalogueProducts} from '../assets/site/catalogue-order.mjs';
+import {yc20Update,yc20PublicationMatches} from '../scripts/publish-yc20.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
 const sitemap = read('sitemap.xml');
+
+test('YC20 publication is idempotent after JSONB key reordering and preserves commercial fields',()=>{
+  const before={id:'retroescavadora',slug:'retroescavadora',name:'Anterior',status:'draft',price:13407,category_id:'machinery-retroescavadoras',data:{specs:{},documentation:[]}};
+  const original=structuredClone(before);
+  const update=yc20Update(before);
+  const reorder=value=>Array.isArray(value)?value.map(reorder):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).reverse().map(([key,item])=>[key,reorder(item)])):value;
+  const stored=reorder({...before,...update});
+  assert.ok(yc20PublicationMatches(stored,update));
+  assert.deepEqual(before,original);
+  assert.deepEqual(Object.keys(update).sort(),['data','model','name','status']);
+  stored.data.videos[0].src='/assets/changed.mp4';
+  assert.ok(!yc20PublicationMatches(stored,update));
+});
 
 test('YC20 uses the supplied twenty specifications, honest packaging labels and both local videos',()=>{
   assert.equal(Object.keys(yc20Specs).length,20);
