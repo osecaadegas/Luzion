@@ -7,6 +7,7 @@ import { vendorConfig } from '../assets/site/vendor-config.mjs';
 import { withStudioCover } from '../assets/site/product-studio.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { vehiclePhotos } from '../assets/site/vehicle-configurations.mjs';
+import {productVideos} from '../assets/site/product-videos.mjs';
 
 export const safePath = value => typeof value === 'string' && /^\/(?!\/)[^\\<>\u0000-\u0020]+$/u.test(value);
 export const safeLink = value => safePath(value) || (typeof value === 'string' && /^https:\/\/[^\s\\<>]+$/u.test(value));
@@ -81,6 +82,7 @@ export function productFromRow(row, root, leaf, definitions) {
     variants: Array.isArray(data.variants) ? data.variants.filter(variant => variant?.specs) : [],
     documentation: Array.isArray(data.documentation) ? data.documentation.filter(item => safeLink(item?.url) && !isSupplierPhoto(item.url)) : [],
     videoUrl: /^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/[\w-]+$/.test(data.videoUrl) ? data.videoUrl : null,
+    videos:productVideos(data.videos),
     sourceUrl: safeLink(data.sourceUrl) ? data.sourceUrl : null
   });
   const publicImages = product.images.filter(image => !isSupplierPhoto(image.src));

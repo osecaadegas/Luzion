@@ -13,10 +13,36 @@ import { business } from '../data/site.mjs';
 import { estimateSavings, estimateMicrocarDelivery, submitEnquiry } from '../assets/site/logic.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs';
+import {yc20Product,yc20Specs} from '../data/yc20.mjs';
+import {productVideos} from '../assets/site/product-videos.mjs';
+import {compareCatalogueProducts} from '../assets/site/catalogue-order.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(join(root, path), 'utf8');
 const sitemap = read('sitemap.xml');
+
+test('YC20 uses the supplied twenty specifications, honest packaging labels and both local videos',()=>{
+  assert.equal(Object.keys(yc20Specs).length,20);
+  for(const dynamic of [false,true]){
+    const page=createRenderer({dynamic}).productPage(yc20Product);
+    for(const value of ['Kubota D722','14 HP','1 400 kg','3 060 × 1 230 × 1 600 mm','0,03 m³','2 000 mm','360°'])assert.ok(page.includes(value),value);
+    assert.match(page,/>Peso embalado</);
+    assert.doesNotMatch(page,/>Peso operacional</);
+    assert.equal((page.match(/class="product-local-video"/g)||[]).length,2);
+    assert.equal((page.match(/controls playsinline preload="none"/g)||[]).length,2);
+    for(const clip of yc20Product.videos){
+      assert.ok(page.includes(clip.src));assert.ok(existsSync(join(root,clip.src.slice(1))));assert.ok(existsSync(join(root,clip.poster.slice(1))));
+    }
+    assert.ok(page.includes('/contactos/?tipo=orcamento'));
+  }
+});
+
+test('local product videos reject unsafe paths and keep approved titles and posters',()=>{
+  assert.equal(productVideos([{src:'javascript:alert(1)'},{src:'/assets/../secret.mp4'},{src:'https://elsewhere.test/clip.mp4'}]).length,0);
+  assert.deepEqual(productVideos(yc20Product.videos),yc20Product.videos);
+  const sorted=[{slug:'vespy'},{slug:'sx-sq3'},{slug:'raider-s4'},{slug:'xiangyuan-sx-sq4'}].sort(compareCatalogueProducts);
+  assert.deepEqual(sorted.map(item=>item.slug),['xiangyuan-sx-sq4','sx-sq3','raider-s4','vespy']);
+});
 
 test('received stock is visible on the public product and catalogue pages',async()=>{
   const product=products.find(item=>item.slug==='xiangyuan-sx-sq4');
@@ -229,16 +255,18 @@ test('every internal page link and local media reference resolves', () => {
   }
 });
 
-test('microcars lead the category grid and scooters keep their own entrance', () => {
-  for (const file of ['index.html', 'produtos/index.html']) {
-    const html = read(file);
-    assert.ok(html.indexOf('category-card-featured') > 0);
-    assert.ok(html.indexOf('category-card-featured') < html.indexOf('category-card-scooter'));
-    assert.match(html, /<a href="\/mobilidade-urbana\/microcarros\/">Microcarros elétricos<\/a>/);
-    assert.match(html, /<a href="\/produtos\/xiangyuan-sx-sq4\/" class="text-link">Conhecer o microcarro/);
-    assert.match(html, /category-card-scooter/);
-    assert.match(html, /<a href="\/mobilidade-urbana\/scooters-eletricas\/">Scooters elétricas<\/a>/);
-    assert.match(html, /src="\/assets\/site\/category-scooter\.jpg"/);
+test('microcars lead the current homepage and catalogue while scooters stay discoverable', async () => {
+  for(const dynamic of [false,true]){
+    const pages=await createRenderer({dynamic}).getPages();
+    const home=pages.get('/');
+    const showroom=home.match(/<section class="section premium-showroom"[\s\S]*?<\/section>/)[0];
+    for(const slug of ['xiangyuan-sx-sq4','luzion-tres-rodas','raider-s4','vespy'])assert.ok(showroom.includes('/produtos/'+slug+'/'));
+    assert.ok(showroom.indexOf('/produtos/xiangyuan-sx-sq4/')<showroom.indexOf('/produtos/raider-s4/'));
+    assert.ok(showroom.indexOf('/produtos/luzion-tres-rodas/')<showroom.indexOf('/produtos/vespy/'));
+    assert.match(home,/href="\/mobilidade-urbana\/scooters-eletricas\/"/);
+    const catalogue=pages.get('/produtos/');
+    assert.ok(catalogue.indexOf('href="/produtos/xiangyuan-sx-sq4/')<catalogue.indexOf('href="/produtos/raider-s4/'));
+    assert.ok(catalogue.includes('href="/produtos/vespy/'));
   }
 });
 
@@ -289,11 +317,11 @@ test('urban photos show the red microcar and the separate three-wheel model', ()
 });
 
 test('categories without published products are excluded from index', () => {
-  for (const slug of ['maquinaria', 'mobilidade-assistida/cadeiras-eletricas']) {
+  for (const slug of ['mobilidade-assistida/cadeiras-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="noindex,follow"'));
     assert.ok(!sitemap.includes(`<loc>https://www.luzion.pt/${slug}/</loc>`));
   }
-  for (const slug of ['jardinagem', 'mobilidade-assistida', 'mobilidade-urbana/scooters-eletricas']) {
+  for (const slug of ['maquinaria','maquinaria/escavadoras','maquinaria/retroescavadoras','jardinagem', 'mobilidade-assistida', 'mobilidade-urbana/scooters-eletricas']) {
     assert.ok(read(`${slug}/index.html`).includes('content="index,follow"'));
   }
 });
@@ -377,8 +405,8 @@ test('new manuals are assigned only to their documented product families', () =>
   const assisted = read('produtos/scooter-mobilidade-ms03/index.html');
   assert.ok(car.includes('JJ2000DBP') && car.includes(encodeURI('MANUAL DO UTILIZADOR LUZION X.pdf')));
   const hero = read('index.html').match(/<section class="home-hero"[\s\S]*?<\/section>/)?.[0];
-  assert.match(hero, /Até 100 km[^<]*<\/span><span class="label">autonomia conforme a versão/);
-  assert.match(hero, /45 km\/h<\/span><span class="label">velocidade máxima/);
+  assert.match(hero, /Até 100 km, conforme a versão/);
+  assert.match(hero, /45 km\/h de velocidade máxima/);
   assert.doesNotMatch(hero, /25 ou 45|potência do motor|Consultar condições|Ver microcarro/);
   assert.ok(car.includes('Mais de 45 km'));
   assert.ok(mower.includes('AMD-R80') && mower.includes('AMD-R120'));
@@ -498,11 +526,11 @@ test('four independent Luzion palettes with exact paths and backwards compatible
   assert.equal(luzionPhoto('xiangyuan-sq4-cargo-box','3'),null);
 });
 
-test('homepage header separates Test Drive from the WhatsApp action and shows the night hero',()=>{
+test('homepage separates the Test Drive CTA from WhatsApp and keeps the night hero',()=>{
   const page=read('index.html');
   const header=page.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
   assert.match(header,/class="header-phone" href="tel:\+351924698832"/);
-  assert.match(header,/tipo=test-drive">Test Drive/);
+  assert.match(page,/href="\/contactos\/\?tipo=test-drive(?:&amp;categoria=urban)?"[^>]*>Marcar Test Drive/);
   assert.match(header,/class="premium-whatsapp" href="https:\/\/wa\.me\/\d+"[^>]*><svg/);
   assert.ok(page.includes('class="home-hero-image" src="/assets/site/hero-1920.jpg"'));
 });

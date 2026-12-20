@@ -1,6 +1,7 @@
 import {productIdentity} from './product-identity.mjs';
 const euros=new Intl.NumberFormat('de-DE',{maximumFractionDigits:2});
 const catalogueImages={
+  'retroescavadora':'/assets/products/yc20/yc20-sem-fundo.png',
   'luzion-tres-rodas':'/assets/configurador-xiangyuan/cores-luzion/sq3/03-sky-blue-transparent.png',
   'xiangyuan-sx-sq4':'/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png',
   'xiangyuan-sq3-pickup':'/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',

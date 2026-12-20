@@ -7,6 +7,8 @@ import { business as defaultBusiness, mainRoutes as defaultRoutes } from '../dat
 import { passengerOffer, withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSpecSheet } from '../data/xiangyuan-spec-sheets.mjs';
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import {productMaskStyle} from '../assets/site/product-image-mask.mjs';
+import {compareCatalogueProducts} from '../assets/site/catalogue-order.mjs';
+import {productVideos} from '../assets/site/product-videos.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
 import {productIdentity} from '../assets/site/product-identity.mjs';
@@ -215,6 +217,7 @@ function storeBlock() {
     'raider-s4':'/assets/site/catalogue-images/E-scooter_sem_fundo.png',
     'vespy':'/assets/site/catalogue-images/vespy.png',
     'corta-relvas-amd':'/assets/site/catalogue-images/corta_relvas_e_comando_sem_fundo.png',
+    'retroescavadora':'/assets/products/yc20/yc20-sem-fundo.png',
     'mini-escavadora':'/assets/site/catalogue-images/mini_excavator_sem_fundo.png',
     'scooter-mobilidade-ms03':'/assets/site/catalogue-images/cadeira_mobilidade_sem_fundo.png',
     'xiangyuan-triciclo-lazer':'/assets/site/catalogue-images/leisure-oposto_sem_fundo.png'
@@ -228,6 +231,8 @@ function home() {
   const other = entries.filter(([category]) => category.id !== 'urban' && !equipmentCategories.has(category.id));
   const hero = content.home || {};
   const heroProduct = publishedProducts.find(product => product.slug === 'xiangyuan-sx-sq4');
+  const urbanCategory=getCategory('urban');
+  const mobilityShortcuts=(urbanCategory?.subcategories||[]).filter(item=>['microcarros','scooters-eletricas'].includes(item.slug)).map(item=>a(item.path||`${categoryUrl(urbanCategory)}${item.slug}/`,esc(item.name),'text-link')).join('');
   const heroImage = '/assets/site/hero-1920.jpg';
   const shortHeroSpec = value => String(value || "Sob consulta").split(",")[0].replace(/\s*\([^)]*\)\s*$/, "");
   const exploreMobility = mobility.length ? a('#categorias', 'Explorar mobilidade urbana', 'button button-outline') : '';
@@ -244,22 +249,22 @@ function home() {
   // Keep the excavator discoverable even when its CMS product record is still
   // being prepared. The category and photography are real catalogue assets;
   // pricing/configuration remain explicitly under consultation.
-  if (!showroomProducts.some(product => product.slug === 'mini-escavadora')) showroomProducts.push({
+  if (!showroomProducts.some(product => product.slug === 'mini-escavadora' || product.id === 'retroescavadora')) showroomProducts.push({
     id:'mini-escavadora',slug:'mini-escavadora',name:'Mini escavadora',categoryId:'machinery',
     mainImage:'/assets/mini escavadora/Teal Mini Excavator Product Cutout.png',
     images:[{alt:'Mini escavadora compacta Luzion'}],shortDescription:'Maquinaria compacta para obras e manutenção.',
     price:{mode:'quote'},availability:'Configuração a confirmar',stockStatus:'Sob consulta'
   });
   const mobilityOrder = ['xiangyuan-sx-sq4','luzion-tres-rodas','xiangyuan-sq4-cargo-box','xiangyuan-sq3-pickup','xiangyuan-sq4-pickup','raider-s4','vespy'];
-  const otherOrder = ['mini-escavadora','corta-relvas-amd','scooter-mobilidade-ms03'];
+  const otherOrder = ['retroescavadora','mini-escavadora','corta-relvas-amd','scooter-mobilidade-ms03'];
   const mobilityProducts = mobilityOrder.map(slug => showroomProducts.find(product => productIdentity(product) === slug)).filter(Boolean);
   const otherProducts = otherOrder.map(slug => showroomProducts.find(product => product.slug === slug)).filter(Boolean);
-  const heroBenefits = `<ul class="luzion-hero-benefits"><li>Estacionamento fácil</li><li>Cabine fechada</li></ul>`;
+  const heroBenefits = `<ul class="luzion-hero-benefits"><li>Estacionamento fácil</li><li>Cabine fechada</li><li>Até 100 km, conforme a versão</li><li>45 km/h de velocidade máxima</li></ul>`;
   const featureIcon = paths => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
   const informationBar = `<section class="luzion-info-bar" aria-label="Vantagens dos microcarros Luzion"><div class="container luzion-info-grid"><div><span>${featureIcon('<path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>')}</span><strong>100% elétrico</strong><small>Carregamento em tomada doméstica</small></div><div><span>${featureIcon('<rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="10" r="2"/><path d="M5 16c.5-2 5.5-2 6 0M14 9h5m-5 4h5m-5 4h3"/>')}</span><strong>Carta AM</strong><small>Condução a partir dos 16 anos</small></div><div><span>${featureIcon('<rect x="2" y="6" width="18" height="12" rx="2"/><path d="M22 10v4M7 10l-1 4h4l-1 3 6-7h-4"/>')}</span><strong>Até 100 km</strong><small>Autonomia conforme a versão</small></div><div><span>${featureIcon('<path d="M12 2 4 5v6c0 5 3.5 9 8 11 4.5-2 8-6 8-11V5l-8-3Z"/><path d="m9 12 2 2 4-4"/>')}</span><strong>Garantia</strong><small>Condições confirmadas na proposta</small></div></div></section>`;
   const productCards = products => products.map(product => { const category = getCategory(product.categoryId); const href=product.slug==='mini-escavadora'?'/maquinaria/escavadoras/':productUrl(product); return `<article class="premium-product-card"><a class="premium-product-image" href="${href}">${productImage(catalogueImage(product), product.images[0]?.alt || product.name)}</a><div class="premium-product-content"><span class="premium-card-category">${esc(category?.name || 'Luzion')}</span><h3>${a(href, esc(product.name))}</h3><p>${esc(product.shortDescription)}</p><div class="premium-card-bottom"><div><strong>${esc(publicPrice(product.price))}</strong><small>${esc(product.stockStatus || product.availability || 'Disponibilidade a confirmar')}</small></div>${a(href, 'Conhecer modelo ↗', 'premium-card-link')}</div></div></article>`; }).join('');
   const groupCarousel = (products, label, cls) => `<div class="product-group ${cls}"><h3>${label}</h3><div class="luzion-carousel product-group-carousel"><button class="luzion-carousel-arrow" type="button" data-carousel-prev aria-label="Ver produtos anteriores">‹</button><div class="premium-product-track" tabindex="0" aria-label="${label}">${productCards(products)}</div><button class="luzion-carousel-arrow" type="button" data-carousel-next aria-label="Ver mais produtos">›</button></div></div>`;
-  const showroom = mobilityProducts.length ? `<section class="section premium-showroom" id="gama" aria-label="Catálogo Luzion"><div class="container"><div class="premium-section-heading"><div><span class="eyebrow">Catálogo Luzion</span><p>Mobilidade elétrica e soluções Luzion para o dia a dia e para o trabalho.</p></div>${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</div><div class="product-groups">${groupCarousel(mobilityProducts,'Carros e motas','product-group-mobility')}${otherProducts.length ? groupCarousel(otherProducts,'Outros produtos','product-group-other') : ''}</div></div></section>` : '';
+  const showroom = mobilityProducts.length ? `<section class="section premium-showroom" id="gama" aria-label="Catálogo Luzion"><div class="container"><div class="premium-section-heading"><div><span class="eyebrow">Catálogo Luzion</span><p>Mobilidade elétrica e soluções Luzion para o dia a dia e para o trabalho.</p></div><nav class="catalogue-shortcuts" aria-label="Explorar veículos">${mobilityShortcuts}${a('/produtos/', 'Ver catálogo completo ↗', 'text-link')}</nav></div><div class="product-groups">${groupCarousel(mobilityProducts,'Carros e motas','product-group-mobility')}${otherProducts.length ? groupCarousel(otherProducts,'Outros produtos','product-group-other') : ''}</div></div></section>` : '';
   const models = publishedProducts.filter(p =>
     p.categoryId === 'urban' && !/JJ2000DBP/i.test([p.model, p.name, p.slug].join(' ')) &&
     ['fixed', 'from'].includes(p.price?.mode) && Number.isFinite(p.price.amount) && p.price.amount > 0
@@ -314,13 +319,13 @@ function organizationData() { const [latitude, longitude] = business.mapCoordina
 
 function cataloguePage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Produtos' }];
-  const items = publishedProducts.map(p => ({
+  const items = [...publishedProducts].sort(compareCatalogueProducts).map(p => ({
     slug:p.slug,name:p.name,categoryId:p.categoryId,category:getCategory(p.categoryId)?.name || 'Outros',
     url:productUrl(p), image:catalogueImage(p), stock:p.stockStatus==='Em stock',
     amount:p.price?.mode==='unavailable'?null:p.price?.amount??null,
     price:publicPrice(p.price), specs:p.specs || {}, labels:p.specLabels || {}
   }));
-  if(!items.some(p=>p.slug==='mini-escavadora')) items.push({
+  if(!items.some(p=>['mini-escavadora','retroescavadora'].includes(p.slug))) items.push({
     slug:'mini-escavadora',name:'Mini escavadora',category:getCategory('machinery')?.name || 'Máquinas e Equipamentos',
     url:'/maquinaria/escavadoras/',image:catalogueImage({slug:'mini-escavadora'}),
     amount:null, price:'Sob consulta',stock:false,specs:{},labels:{}
@@ -400,10 +405,12 @@ function renderSq4TechnicalPanel(product) {
 }
 
 function productVideo(product) {
+  const clips=productVideos(product.videos);
+  const local=clips.map(clip=>`<figure class="product-video-card"><video class="product-local-video" controls playsinline preload="none"${clip.poster?` poster="${esc(clip.poster)}"`:''} aria-label="${esc(clip.title)}"><source src="${esc(clip.src)}" type="video/mp4">${a(clip.src,'Abrir vídeo MP4')}</video><figcaption><h3>${esc(clip.title)}</h3>${clip.description?`<p>${esc(clip.description)}</p>`:''}${a(clip.src,'Abrir vídeo numa nova página ↗','text-link')}</figcaption></figure>`).join('');
   const videoId=/^https:\/\/www\.youtube(?:-nocookie)?\.com\/embed\/([\w-]+)$/.exec(product.videoUrl)?.[1];
-  if (!videoId) return '';
+  if (!videoId) return local?`<section class="section video-section" id="video"><div class="container"><h2>Veja o equipamento em ação.</h2><p>Vídeos de apresentação. Utilize os controlos para reproduzir, ampliar ou ajustar o som.</p><div class="product-video-grid">${local}</div></div></section>`:'';
   const poster=product.images[0];
-  return `<section class="section video-section" id="video"><div class="container"><h2>Veja o produto em detalhe.</h2><div class="video-wrap"><a class="video-poster" data-load-video href="https://www.youtube.com/watch?v=${videoId}" aria-label="Reproduzir vídeo de ${esc(product.name)} no YouTube" aria-describedby="video-provider">${image(poster.src, '')}<span class="video-play" aria-hidden="true">▶</span></a><iframe data-src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1" title="Vídeo de ${esc(product.name)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe></div><p id="video-provider" class="small-note">Ao reproduzir o vídeo, liga-se ao YouTube. ${a(`https://www.youtube.com/watch?v=${videoId}`, 'Ver no YouTube ↗')}</p></div></section>`;
+  return `<section class="section video-section" id="video"><div class="container"><h2>Veja o produto em detalhe.</h2>${local?`<div class="product-video-grid">${local}</div>`:''}<div class="video-wrap"><a class="video-poster" data-load-video href="https://www.youtube.com/watch?v=${videoId}" aria-label="Reproduzir vídeo de ${esc(product.name)} no YouTube" aria-describedby="video-provider">${image(poster.src, '')}<span class="video-play" aria-hidden="true">▶</span></a><iframe data-src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1" title="Vídeo de ${esc(product.name)}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen hidden></iframe></div><p id="video-provider" class="small-note">Ao reproduzir o vídeo, liga-se ao YouTube. ${a(`https://www.youtube.com/watch?v=${videoId}`, 'Ver no YouTube ↗')}</p></div></section>`;
 }
 
 function productPage(product) {
@@ -417,6 +424,7 @@ function productPage(product) {
   const cta = product.enquiryLabel || (category.id === 'urban' ? 'Agendar test drive' : category.id === 'garden' ? 'Pedir demonstração' : category.id === 'assisted' ? 'Pedir aconselhamento' : 'Solicitar orçamento');
   const type = product.enquiryType || (category.id === 'urban' ? 'test-drive' : category.id === 'garden' ? 'demonstracao' : category.id === 'assisted' ? 'aconselhamento' : 'orcamento');
   const specs = [...(product.manufacturer ? [['manufacturer', product.manufacturer]] : []), ...Object.entries(product.specs).filter(([, value]) => value != null && value !== '')];
+  const summaryEntries=Array.isArray(product.summarySpecKeys)?product.summarySpecKeys.map(key=>specs.find(([name])=>name===key)).filter(Boolean):specs;
   const manufacturerSheet = xiangyuanSpecSheet(product);
   const manufacturerKeys = new Set(manufacturerSheet?.groups.flatMap(([, entries]) => entries.map(([key]) => key)));
   const detailSpecs = specs.filter(([key, value]) => !manufacturerKeys.has(key) || !/\((?:catálogo do )?fabricante\)$/iu.test(value));
@@ -445,9 +453,9 @@ function productPage(product) {
   const overviewSpecs = passenger ? highlights : Object.entries(product.cardSpecs || product.specs).slice(0,4);
   const compactOverview = renderProductOverview(product, specDisplay(overviewSpecs), passenger);
   const body = `<section class="product-intro" id="visao-geral"${finishes ? ' data-product-gallery' : ''}><div class="container">${breadcrumbs(crumbs)}<div class="product-hero-grid${manufacturerSheet ? ' product-hero-grid--with-sheet' : ''}">${finishes ? productGallery(product, true).replace(' data-product-gallery','') : productGallery(product)}<div class="product-summary"><span class="eyebrow">${passenger ? 'Microcarro elétrico' : esc(category.name)}</span><h1>${esc(product.name)}</h1><p class="product-lead">${esc(product.shortDescription)}</p><p class="detail-price"><span class="detail-price-label">${product.price?.amount != null ? 'Preço anunciado · IVA incluído' : 'Preço'}</span>${price}</p>${stockNote}${product.commercialNote ? `<p class="price-note">${esc(product.commercialNote)}</p>` : ''}
-    ${passenger ? specDisplay(highlights).replace('spec-table', 'summary-specs') : !manufacturerSheet && specs.length ? `<dl class="summary-specs">${specs.slice(0, 4).map(specRow).join('')}</dl>` : ''}
+    ${passenger ? specDisplay(highlights).replace('spec-table', 'summary-specs') : !manufacturerSheet && summaryEntries.length ? `<dl class="summary-specs">${summaryEntries.slice(0, 4).map(specRow).join('')}</dl>` : ''}
     ${!manufacturerSheet && product.keyFeatures.length ? `<ul class="product-feature-list">${product.keyFeatures.slice(0, 4).map(item => `<li>${esc(item)}</li>`).join('')}</ul>` : ''}
-    <div class="actions product-purchase-actions">${enquiry(type, product, passenger ? "Marcar test drive" : cta)}${passenger ? a("/contactos/?tipo=produto&campanha=natal-2026&produto="+product.slug+"#enquiry-form","Pedir reserva de Natal","button button-outline") : ""}${type !== 'produto' ? enquiry('produto', product, 'Pedir proposta', 'button button-outline') : ''}${category.id === 'urban' ? enquiry('financiamento', product, 'Solicitar financiamento', 'button button-outline') : ''}<a class="button button-outline" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}?text=${encodeURIComponent(`Olá, gostaria de informações sobre ${product.name}.`)}">Falar no WhatsApp</a>${dynamic && manufacturerSheet ? `<button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button>` : ''}</div>
+    <div class="actions product-purchase-actions">${enquiry(type, product, passenger ? "Marcar test drive" : cta)}${passenger ? a("/contactos/?tipo=produto&campanha=natal-2026&produto="+product.slug+"#enquiry-form","Pedir reserva de Natal","button button-outline") : ""}${!['produto','orcamento'].includes(type) ? enquiry('produto', product, 'Pedir proposta', 'button button-outline') : ''}${category.id === 'urban' ? enquiry('financiamento', product, 'Solicitar financiamento', 'button button-outline') : ''}<a class="button button-outline" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}?text=${encodeURIComponent(`Olá, gostaria de informações sobre ${product.name}.`)}">Falar no WhatsApp</a>${dynamic && manufacturerSheet ? `<button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button>` : ''}</div>
     ${passenger ? '<ul class="product-trust"><li>Condições de garantia na proposta</li><li>Carregamento em tomada doméstica</li><li>Acompanhamento Luzion</li></ul>' : ""}${offer}${renderSq4TechnicalPanel(product)}${product.slug === 'xiangyuan-sx-sq4' && detailSpecs.length ? `<details class="product-overview-note"><summary>Mais características do modelo</summary>${specTables}</details>` : ''}${manufacturerSheet ? "" : `${dynamic ? `<p><button class="button button-outline" type="button" data-favourite-product="${esc(product.id)}" aria-pressed="false">Guardar produto</button></p>` : ''}<a class="text-link product-spec-link" href="#ficha-tecnica">Consultar ficha técnica ↓</a><p class="summary-help">Disponibilidade, configuração e condições comerciais confirmadas mediante contacto.</p>`}</div></div>${finishes ? `<div class="product-finish-layout">${finishes}${compactOverview}</div>` : ''}</div></section>
   <nav class="product-detail-nav" aria-label="Secções do produto"><a href="#visao-geral">Visão geral</a><a href="#caracteristicas">Características</a><a href="#ficha-tecnica">Ficha técnica</a><a href="#perguntas-frequentes">Perguntas frequentes</a></nav>
   ${finishes ? '' : `<section class="section detail-body"><div class="container product-finish-layout"><section class="product-tech-inline" id="ficha-tecnica"><h2>Ficha técnica</h2>${specTables}${product.sourceUrl ? `<p class="small-note">${a(product.sourceUrl, 'Catálogo do fabricante ↗')}</p>` : ''}</section>${compactOverview}</div></section>`}

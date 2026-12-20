@@ -1,4 +1,5 @@
 import { publicVehicle } from '../assets/site/luzion-colours.mjs';
+import {yc20Product,yc20Labels} from './yc20.mjs';
 // Public catalogue source. A draft never appears in generated customer pages.
 // Add specifications only when supported by a product sheet or the supplier.
 import { passengerOffer } from './xiangyuan-spec-sheets.mjs';
@@ -95,6 +96,7 @@ const xiangyuanVehicle = ({ slug, model, name, subcategory, additionalSubcategor
 });
 
 export const products = [
+  yc20Product,
   {
     id: 'luzion-microcarro-eletrico', slug: 'luzion-microcarro-eletrico',
     status: 'published', featured: true, brand: 'Luzion', model: 'JJ2000DBP',
@@ -295,7 +297,7 @@ export const publishedProducts = products.filter(product => product.status === '
 export const specificationLabels = {
   urban: { manufacturer: 'Fabricante', propulsion: 'Propulsão', motorPower: 'Potência do motor', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', chargingTime: 'Tempo de carregamento', dimensions: 'Dimensões', cargoBoxDimensions: 'Dimensões da caixa de carga', seating: 'Lugares', wheelCount: 'Número de rodas', wheelbase: 'Distância entre eixos', curbWeight: 'Peso em vazio', weightWithoutBatteries: 'Peso sem baterias', weightWithBatteries: 'Peso com baterias', wheelSize: 'Pneus', charger: 'Carregador', brakes: 'Travagem', homologation: 'Homologação', licence: 'Carta de condução', colours: 'Cores' },
   garden: { motorType: 'Motor', power: 'Potência', cuttingWidth: 'Largura de corte', cuttingHeight: 'Altura de corte', travelSpeed: 'Velocidade de deslocação', bladeType: 'Tipo de lâmina', slope: 'Inclinação de trabalho', remoteRange: 'Alcance do comando', productivity: 'Área de corte por hora', driveSystem: 'Tração', weight: 'Peso', dimensions: 'Dimensões', fuelOrBattery: 'Alimentação', emergencyStop: 'Paragem de emergência' },
-  machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível' },
+  machinery: { operatingWeight: 'Peso operacional', enginePower: 'Potência do motor', bucketCapacity: 'Capacidade do balde', diggingDepth: 'Profundidade de escavação', reach: 'Alcance', hydraulics: 'Sistema hidráulico', dimensions: 'Dimensões de transporte', attachments: 'Acessórios', fuelType: 'Combustível',...yc20Labels },
   assisted: { userWeight: 'Peso máximo do utilizador', dimensions: 'Dimensões', foldedDimensions: 'Dimensões dobrada', seatDimensions: 'Dimensões do assento', motorPower: 'Potência do motor', controllerCurrent: 'Corrente do controlador', batteryCapacity: 'Bateria', range: 'Autonomia', maxSpeed: 'Velocidade máxima', wheelSize: 'Rodas', turningRadius: 'Raio de viragem', productWeight: 'Peso do produto', folding: 'Dobrável', transport: 'Transporte', safetyFeatures: 'Segurança', conformity: 'Conformidade' }
 };
 

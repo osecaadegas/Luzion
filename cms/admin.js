@@ -10,6 +10,7 @@ import {createRegistry} from '../src/core/registry.js';
 import {areaRoute,routeURL,crmId,productId,slugify,navigate} from '../src/core/router.js';
 import {normalize,euro,todayInLisbon,formatDay,lisbonDateTime,VAT_RATE,vatAmount,withVat,withoutVat,productNetPrice,productGrossPrice} from '../src/core/formatters.js';
 import {element,field,skeleton} from '../src/components/controls.js';
+import {productVideos} from '../assets/site/product-videos.mjs';
 import {mountLearningCapture} from '../src/modules/clientes-vendas/learning.js';
 import {mountLearningReview} from '../src/modules/definicoes/learning.js';
 import {renderDay} from '../src/modules/inicio/index.js';
@@ -1532,6 +1533,8 @@ async function productEditor(source,categories,definitions,duplicate) {
   const media=group(form,'Fotografias e vídeo');
   const images=await imageEditor(media,data.images || []);
   const video=field(media,'Vídeo incorporado do YouTube',data.videoUrl,'url');
+  const savedClips=productVideos(data.videos);
+  const clips=field(media,'Vídeos MP4 (um endereço /assets/ por linha)',savedClips.map(item=>item.src).join('\n'),'textarea');
   const tech=group(form,'Especificações técnicas');
   const specFields=element('div',null,tech);
   let collectSpecs, activeDefinitions;
@@ -1570,6 +1573,9 @@ async function productEditor(source,categories,definitions,duplicate) {
   function collect(validatePublication=false) {
     const currentSlug=validatedSlug(text(slug) || slugify(text(name)));
     const specs=collectSpecs();
+    const clipSources=text(clips).split(/\r?\n/).map(src=>src.trim()).filter(Boolean);
+    const clipValues=productVideos(clipSources.map(src=>savedClips.find(item=>item.src===src)||{src}));
+    if(clipValues.length!==clipSources.length)throw new Error('Indique um endereço MP4 válido em /assets/ por linha.');
     if(validatePublication && publication.value==='published') {
       if(!text(summary)) {
         showSection(general); summary.focus();
@@ -1585,7 +1591,7 @@ async function productEditor(source,categories,definitions,duplicate) {
       sku:text(sku)||null,status:publication.value,price_mode:mode.value,...priceFields.values(),
       stock_quantity:duplicate?null:(initial.stock_quantity ?? null),availability:text(availability)||null,
       featured:featured.checked,display_order:number(order)||0,data:{...data,brand:text(brand),manufacturer:text(manufacturer),
-        shortDescription:text(summary),description:text(description),specs,variants:variants(),colours:text(colours).split(',').map(colour=>colour.trim()).filter(Boolean),images:images(),videoUrl:text(video),warranty:text(warranty),
+        shortDescription:text(summary),description:text(description),specs,variants:variants(),colours:text(colours).split(',').map(colour=>colour.trim()).filter(Boolean),images:images(),videoUrl:text(video),videos:clipValues,warranty:text(warranty),
         financing:text(finance),deliveryInfo:text(deliveryInfo),keyFeatures:text(benefits).split('\n').map(line=>line.trim()).filter(Boolean),
         documentation:text(doc).split('\n').map(line=>line.trim()).filter(Boolean).map(url=>data.documentation?.find(item=>item.url===url)||{url,label:'Consultar documento'}),
         seoTitle:text(seoTitle),seoDescription:text(seoDescription)}};

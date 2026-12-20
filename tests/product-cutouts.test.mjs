@@ -170,7 +170,7 @@ test('every product has a compact overview with its own facts and a single chara
       assert.match(html,/class="[^"]*\bproduct-finish-layout\b[^"]*"/);
       const overview = html.match(/<section class="product-overview-card"[\s\S]*?<\/section>/)[0];
       assert.ok(overview.includes(product.applications[0] || 'Especificações principais'));
-      if (['raider-s4','vespy','corta-relvas-amd','scooter-mobilidade-ms03'].includes(product.slug)) {
+      if (!anglesFor(product.slug)) {
         assert.ok(!overview.includes('Carta AM a partir dos 16 anos'));
         assert.ok(!overview.includes('data-product-selection'));
       } else assert.ok(overview.includes('data-product-selection'));

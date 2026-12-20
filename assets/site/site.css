@@ -1034,3 +1034,11 @@ body{overflow-x:clip;background:#071321}
 .account-entry-card :is(button,a):focus-visible { outline: 2px solid #8cc9ff; outline-offset: 4px; }
 .account-entry-links { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: 1.25rem; }
 .account-entry-links a { color: #a9d5ff; padding-block: .45rem; text-decoration: underline; }
+.product-video-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1rem,3vw,2rem);align-items:start}
+.product-video-card{min-width:0;margin:0;padding:clamp(.75rem,2vw,1.25rem);background:#111a2e;border:1px solid rgba(255,255,255,.1);border-radius:12px}
+.product-local-video{display:block;width:100%;aspect-ratio:9/16;max-height:70vh;object-fit:contain;background:#070b14;border-radius:8px}
+.product-video-card figcaption{padding-top:1rem}.product-video-card h3{font-size:1.15rem}.product-video-card p{color:var(--muted);font-size:.9rem}
+@media(max-width:767px){.product-video-grid{grid-template-columns:1fr}}
+.catalogue-shortcuts{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;align-items:center;justify-content:flex-end}
+.catalogue-shortcuts a{padding-block:.55rem}
+@media(max-width:650px){.catalogue-shortcuts{justify-content:flex-start}}

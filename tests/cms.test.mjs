@@ -376,7 +376,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     const seed=execFileSync(process.execPath,['scripts/seed-cms.mjs'],{encoding:'utf8'});
     await db.exec(seed);await db.exec(seed);
     const count=(await db.query('select count(*)::int from public.cms_products')).rows[0].count;
-    assert.equal(count,12);
+    assert.equal(count,(await import('../data/catalogue.mjs')).products.length);
     const admin='00000000-0000-0000-0000-000000000001';
     const outsider='00000000-0000-0000-0000-000000000002';
     const analyst='00000000-0000-0000-0000-000000000003';
@@ -696,12 +696,14 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     await db.exec("delete from public.cms_categories where id='escavadoras-guardada'");
     await db.exec(cleanup);
     const cleaned=(await db.query("select id,status from public.cms_categories where id like 'machinery%' order by id")).rows;
-    assert.deepEqual(cleaned,[{id:'machinery',status:'archived'}]);
+    assert.deepEqual(cleaned,[{id:'machinery',status:'published'},{id:'machinery-escavadoras',status:'published'},{id:'machinery-retroescavadoras',status:'published'}]);
+    assert.equal((await db.query("select id from public.cms_products where id='retroescavadora' and status='published'")).rows.length,1);
     assert.ok((await db.query("select category_id from public.cms_specifications where category_id='machinery'")).rows.length>0);
     assert.ok((await db.query("select previous from public.cms_audit where entity='cms_products' and operation='DELETE' and previous->>'id'='luzion-jiaji-l6e' and previous->>'status'='archived'")).rows.length>0);
     await db.exec('set role anon');
     const cleanedPages=await createRenderer({...await loadSite(adapter),dynamic:true}).getPages();
-    assert.ok(!cleanedPages.has('/maquinaria/'));
+    assert.ok(cleanedPages.has('/maquinaria/'));
+    assert.ok(cleanedPages.has('/produtos/retroescavadora/'));
     assert.ok(!cleanedPages.has('/jardinagem/maquinas-de-rastos/'));
     await assert.rejects(db.exec('select public.luzion_whatsapp_knowledge()'),{code:'42501'});
     await assert.rejects(db.exec('select chat_context from public.luzion_whatsapp_leads'),{code:'42501'});

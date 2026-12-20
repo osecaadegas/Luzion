@@ -4,12 +4,11 @@ import {motion,MotionConfig} from 'framer-motion';
 import {Search,LayoutGrid,List,MessageCircle,SlidersHorizontal,X,ArrowUpRight,Zap,Users,Gauge,Settings2} from 'lucide-react';
 import './catalogue.css';
 import {productImageMask} from '../assets/site/product-image-mask.mjs';
+import {compareCatalogueProducts} from '../assets/site/catalogue-order.mjs';
 
 const root=document.querySelector('[data-catalogue]');
 const {items,labels,phone}=JSON.parse(root.dataset.catalogue);
-const order=['raider-s4','vespy','xiangyuan-sx-sq4','luzion-tres-rodas','corta-relvas-amd','scooter-mobilidade-ms03'];
-const priority=p=>order.includes(p.slug)?order.indexOf(p.slug):99;
-items.sort((a,b)=>priority(a)-priority(b));
+items.sort(compareCatalogueProducts);
 const categories=[...new Set(items.map(p=>p.category))];
 const count=c=>items.filter(p=>p.category===c).length;
 const money=n=>n.toLocaleString('de-DE')+' €';
