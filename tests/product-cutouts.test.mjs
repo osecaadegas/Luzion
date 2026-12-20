@@ -8,6 +8,28 @@ import { createRenderer } from '../scripts/render-site.mjs';
 import { productPhoto } from '../src/components/productPhoto.js';
 import {anglesFor,paintPhotoFor} from '../assets/site/vehicle-configurations.mjs';
 import {luzionColours} from '../assets/site/luzion-colours.mjs';
+import {repairSq3EditorGallery} from '../scripts/repair-sq3-editor-images.mjs';
+
+test('SQ3 editor repair replaces the stored broken references without losing photographs or framing',()=>{
+  const names=['blue-front','blue-side','green-front','green-rear'];
+  const source={description:'Preservar',specs:{motorPower:'3000 W'},images:names.map((name,index)=>({
+    src:'/assets/manufacturer/xiangyuan/aera-sq3-'+name+'.png',alt:'Original '+index,x:40,y:60,fit:'contain',scale:90
+  }))};
+  source.mainImage=source.images[2].src;
+  const original=structuredClone(source);
+  const repaired=repairSq3EditorGallery(source,'now');
+  assert.equal(repaired.images.length,4);
+  assert.equal(repaired.mainImage,repaired.images[2].src);
+  for(const image of repaired.images){
+    assert.equal(image.x,40);assert.equal(image.y,60);assert.equal(image.scale,90);assert.equal(image.fit,'contain');
+    const png=readFileSync(new URL('../'+image.src.slice(1),import.meta.url));assert.equal(png[25],6);
+  }
+  assert.deepEqual(repaired.imageReferenceRepairHistory[0].previousImages,original.images);
+  assert.deepEqual(repaired.specs,source.specs);
+  assert.equal(repaired.description,source.description);
+  assert.deepEqual(source,original);
+  assert.equal(repairSq3EditorGallery(repaired),null);
+});
 
 test('SQ3 gallery and initial paint use matching transparent three-wheel views',()=>{
   const views=anglesFor('luzion-tres-rodas');
