@@ -8,6 +8,7 @@ import { passengerOffer, withLuzionVehicleSpecs, xiangyuanEquipment, xiangyuanSp
 import { catalogueCard } from '../assets/site/product-card.mjs';
 import { isSupplierPhoto } from '../assets/site/supplier-photos.mjs';
 import { renderVehicleConfigurator, vehicleGalleryImages } from './render-vehicle-configurator.mjs';
+import {productIdentity} from '../assets/site/product-identity.mjs';
 import { renderSupportChat } from './render-support-chat.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -227,7 +228,7 @@ function home() {
   const exploreMobility = mobility.length ? a('#categorias', 'Explorar mobilidade urbana', 'button button-outline') : '';
   const priority = product => {
     if (product.slug === 'xiangyuan-sx-sq4') return 6;
-    if (product.slug === 'luzion-tres-rodas') return 5;
+    if (productIdentity(product) === 'luzion-tres-rodas') return 5;
     if (product.slug === 'xiangyuan-sq4-cargo-box') return 4;
     if (product.categoryId === 'urban' && /scooter/i.test(product.name)) return 3;
     if (product.categoryId === 'garden') return 2;
@@ -246,7 +247,7 @@ function home() {
   });
   const mobilityOrder = ['xiangyuan-sx-sq4','luzion-tres-rodas','xiangyuan-sq4-cargo-box','xiangyuan-sq3-pickup','xiangyuan-sq4-pickup','raider-s4','vespy'];
   const otherOrder = ['mini-escavadora','corta-relvas-amd','scooter-mobilidade-ms03'];
-  const mobilityProducts = mobilityOrder.map(slug => showroomProducts.find(product => product.slug === slug)).filter(Boolean);
+  const mobilityProducts = mobilityOrder.map(slug => showroomProducts.find(product => productIdentity(product) === slug)).filter(Boolean);
   const otherProducts = otherOrder.map(slug => showroomProducts.find(product => product.slug === slug)).filter(Boolean);
   const heroBenefits = `<ul class="luzion-hero-benefits"><li>Estacionamento fácil</li><li>Cabine fechada</li></ul>`;
   const featureIcon = paths => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
@@ -427,7 +428,7 @@ function productPage(product) {
   const specTables = groups.size > 1
     ? [...groups].map(([group, entries]) => `<h4>${esc(group)}</h4>${specDisplay(entries)}`).join('')
     : specDisplay(detailSpecs);
-  const passenger = ['luzion-tres-rodas','xiangyuan-sx-sq4'].includes(product.slug);
+  const passenger = ['luzion-tres-rodas','xiangyuan-sx-sq4'].includes(productIdentity(product));
   const offer = passenger
     ? '<p class="hero-offer">L6e · Carta AM a partir dos 16 anos · Até 100 km · 45 km/h · Tomada doméstica. Financiamento sujeito a aprovação. Pede as condições de garantia.</p><p>Natal · 15/12/2026 a 15/01/2027 · Reserva de 2.000 € deduzida ao preço. Carta AM até 400 € ou entrega em Portugal Continental, conforme habilitação e disponibilidade do lote.</p>'
     : product.subcategory === 'veiculos-comerciais' ? '<p>Até 100 km · 45 km/h. Pede uma proposta com requisitos de condução, carregamento, financiamento e garantia para a tua atividade.</p>' : '';
@@ -512,7 +513,7 @@ const businessSectors = [...defaultBusinessSectors,...extraBusinessSectors,...cu
     order:Number.isFinite(saved.order)?saved.order:index};
 }).filter(sector=>sector.published!==false && sector.description && sector.productSlugs.length || defaultBusinessSectors.some(item=>item.slug===sector.slug)&&sector.published!==false).sort((a,b)=>a.order-b.order);
 const sectorUrl = sector => `/empresas/${sector.slug}/`;
-const sectorProducts = sector => sector.productSlugs.map(slug => publishedProducts.find(product => product.slug === slug)).filter(Boolean);
+const sectorProducts = sector => sector.productSlugs.map(slug => publishedProducts.find(product => productIdentity(product) === productIdentity(slug))).filter(Boolean);
 const sectorImage = sector => {
   const productImage = sectorProducts(sector)[0]?.mainImage;
   return sector.coverImage || (productImage && !isSupplierPhoto(productImage) ? productImage : null) || getCategory(sector.categoryId)?.image || fallback.categories.find(category => category.id === sector.categoryId)?.image;

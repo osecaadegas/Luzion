@@ -772,7 +772,7 @@ test('Marta: tom neutro, mensagens internas e seleção de imagens',async()=>{
   assert.ok(internalOnly('Teste concluído. Identifiquei um pedido de contacto sem o enviar à equipa.'));
   const payloads=vehiclePayloads(['sq3','sx-sq4','sq3','inventado'].map(id=>({id,colour:'3'})),'https://www.luzion.pt');
   assert.deepEqual(payloads.map(p=>[p.type,p.image.caption]),[['image','Luzion SQ3 · Azul céu'],['image','Luzion SQ4 · Azul céu']]);
-  assert.match(payloads[0].image.link,/\/sq3\/03-sky-blue\.jpg$/);
+  assert.match(payloads[0].image.link,/\/sq3\/03-sky-blue-transparent\.png$/);
   assert.match(payloads[1].image.link,/\/sq4\/03-sky-blue-transparent\.png$/);
   assert.match(vehicleMedia('Tem fotos do SQ3?','Sim.').reply,/cor.*SQ3/);
   assert.match(vehicleMedia('Qual o preço da pickup SQ4?','SQ4').reply,/cor.*SQ4 Pickup/);
@@ -833,7 +833,7 @@ test('WhatsApp matches the requested body, colour and subsequent shade without c
       const choice=vehicleMedia(c.label,'','',first.reply);
       const images=vehiclePayloads(choice.media,'https://www.luzion.pt');
       assert.equal(images.length,1);
-      const suffix = folder === 'sq4' && c.id === '3' ? '-transparent.png' : '.jpg';
+      const suffix = ['sq3','sq4'].includes(folder) && c.id === '3' ? '-transparent.png' : '.jpg';
       assert.ok(images[0].image.link.endsWith('/'+folder+'/'+c.id.padStart(2,'0')+'-'+c.file+suffix),c.label);
     }
     const black=vehicleMedia('Preto mate','','',first.reply);

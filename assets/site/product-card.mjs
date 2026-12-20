@@ -1,7 +1,8 @@
+import {productIdentity} from './product-identity.mjs';
 const euros=new Intl.NumberFormat('de-DE',{maximumFractionDigits:2});
 const catalogueImages={
-  'luzion-tres-rodas':'/assets/site/catalogue-images/sq4-home.png',
-  'xiangyuan-sx-sq4':'/assets/site/catalogue-images/sq3-home.png',
+  'luzion-tres-rodas':'/assets/configurador-xiangyuan/cores-luzion/sq3/03-sky-blue-transparent.png',
+  'xiangyuan-sx-sq4':'/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png',
   'xiangyuan-sq3-pickup':'/assets/site/catalogue-images/sq3-pickup-frente_sem_fundo.png',
   'xiangyuan-sq4-pickup':'/assets/site/catalogue-images/sq4-pickup-frente_sem_fundo.png',
   'xiangyuan-sq4-cargo-box':'/assets/site/catalogue-images/sq4-cargo-box.png',
@@ -14,9 +15,7 @@ const catalogueImages={
 };
 
 // Reuse the supplied transparent product cutouts in both cards and detail galleries.
-export const productCutout = slug => slug === 'xiangyuan-sx-sq4'
-  ? '/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png'
-  : catalogueImages[slug] || null;
+export const productCutout = product => catalogueImages[productIdentity(product)] || null;
 
 export function catalogueCard(product,{imagePath,categoryName}={}) {
   const image=product.images?.[0];
@@ -25,7 +24,7 @@ export function catalogueCard(product,{imagePath,categoryName}={}) {
     name:product.name,
     category:categoryName,
     description:product.shortDescription,
-    image:imagePath || productCutout(product.slug) || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
+    image:imagePath || productCutout(product) || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
     alt:image?.alt || product.name,
     scale:image?.scale || 100,
     crop:Boolean(image?.crop),

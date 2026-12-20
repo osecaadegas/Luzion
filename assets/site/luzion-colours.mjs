@@ -1,9 +1,10 @@
+import {productIdentity} from './product-identity.mjs';
 // IDs belong to the supplied Luzion series. Legacy roof simulations keep their own palette.
 const series = new Map([
   ['luzion-tres-rodas','sq3'], ['xiangyuan-sx-sq4','sq4'],
   ['xiangyuan-sq3-pickup','sq3-pickup'], ['xiangyuan-sq4-pickup','sq4-pickup']
 ]);
-export const hasLuzionColours = slug => series.has(slug);
+export const hasLuzionColours = slug => series.has(productIdentity(slug));
 export const luzionColours = [
   ['periwinkle-blue','Azul pervinca','#8697ce'],
   ['pure-white','Branco puro','#fafafa'],
@@ -38,10 +39,11 @@ export const luzionColours = [
 ].map(([file,label,hex],index)=>({id:String(index+1),file,label,hex}));
 
 export function luzionPhoto(slug,id) {
+  slug=productIdentity(slug);
   const colour = luzionColours.find(item=>item.id===id);
   if (!colour || !series.has(slug)) return null;
-  if (slug === 'xiangyuan-sx-sq4' && id === '3') {
-    return '/assets/configurador-xiangyuan/cores-luzion/sq4/03-sky-blue-transparent.png';
+  if (['luzion-tres-rodas','xiangyuan-sx-sq4'].includes(slug) && id === '3') {
+    return '/assets/configurador-xiangyuan/cores-luzion/'+series.get(slug)+'/03-sky-blue-transparent.png';
   }
   return '/assets/configurador-xiangyuan/cores-luzion/'+series.get(slug)+'/'+id.padStart(2,'0')+'-'+colour.file+'.jpg';
 }
@@ -51,7 +53,7 @@ export function publicModelText(value) {
 }
 
 export function publicVehicle(product) {
-  const model = series.get(product.slug);
+  const model = series.get(productIdentity(product));
   if (!model && product.slug!=='xiangyuan-sq4-cargo-box') return product;
   const name = product.slug === 'xiangyuan-sx-sq4' ? 'Microcarro Luzion SQ4' : model ? 'Luzion '+model.slice(0,3).toUpperCase()+(model.endsWith('pickup')?' Pickup':'') : 'Luzion SQ4 Cargo Box';
   const result = {...product,name,model:product.slug === 'xiangyuan-sx-sq4' ? 'SQ4' : name.replace('Luzion ','')};

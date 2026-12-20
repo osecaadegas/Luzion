@@ -1,3 +1,4 @@
+import {productIdentity} from '../assets/site/product-identity.mjs';
 const compact = {
   dimensions: '2 260 × 1 000 × 1 510 mm ou 2 310 × 1 100 × 1 540 mm',
   wheelbase: '1 620 mm',
@@ -38,7 +39,7 @@ const orderedPowertrain = {
 };
 
 export function passengerOffer(product) {
-  if (product.categoryId !== 'urban' || !orderedVehicleSlugs.has(product.slug)) return product;
+  if (product.categoryId !== 'urban' || !orderedVehicleSlugs.has(productIdentity(product))) return product;
   const basePrice = { amount:7995, mode:'from', vatIncluded:true, currency:'EUR' };
   const price = product.price == null ? basePrice
     : Number(product.price.amount) === basePrice.amount && product.price.vatIncluded == null
@@ -50,10 +51,10 @@ export function passengerOffer(product) {
 }
 
 export function withLuzionVehicleSpecs(product) {
-  if (product.categoryId !== 'urban' || !productSheets.has(product.slug)) return product;
+  if (product.categoryId !== 'urban' || !productSheets.has(productIdentity(product))) return product;
   const { motorPower, batteryCapacity, ...specs } = product.specs || {};
   const performance = { range: 'Até 100 km', maxSpeed: '45 km/h',
-    ...(orderedVehicleSlugs.has(product.slug) ? orderedPowertrain : {}) };
+    ...(orderedVehicleSlugs.has(productIdentity(product)) ? orderedPowertrain : {}) };
   const cardSpecs = product.cardSpecs && Object.fromEntries(
     Object.entries(product.cardSpecs)
       .filter(([key]) => key !== 'motorPower' && key !== 'batteryCapacity')
@@ -65,7 +66,7 @@ export function withLuzionVehicleSpecs(product) {
 export const xiangyuanEquipment = 'Ecrã tátil de 7 polegadas com legendas em inglês, botão de ligar e desligar, câmara de marcha-atrás, vidros elétricos nas portas, rádio, iluminação LED, consola central, cintos de segurança, claraboia e bancos em pele.';
 
 export function xiangyuanSpecSheet(product) {
-  const sheet = productSheets.get(product.slug);
+  const sheet = productSheets.get(productIdentity(product));
   if (!sheet || product.categoryId !== 'urban') return null;
   const [reference, model] = sheet;
   const { range, maxSpeed, motorPower, batteryCapacity } = withLuzionVehicleSpecs(product).specs;

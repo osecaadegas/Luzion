@@ -1,4 +1,5 @@
 import { hasLuzionColours, luzionColours, luzionPhoto } from './luzion-colours.mjs';
+import {productIdentity} from './product-identity.mjs';
 export const directory = '/assets/configurador-xiangyuan/';
 const studio = directory + 'catalogo-z/';
 const front = 'Frente a três quartos';
@@ -6,7 +7,7 @@ const opposite = 'Lado oposto';
 const rear = 'Traseira';
 export const models = {
   'xiangyuan-sx-sq4': { file: 'sx-sq4', cover: '3', extra: [['sx-sq4-oposto', opposite], ['sx-sq4-rear', 'Traseira a três quartos']] },
-  'luzion-tres-rodas': { file: 'sq3', cover: '3', extra: [['sq3-oposto', opposite], ['sq3-traseira', rear]] },
+  'luzion-tres-rodas': { file: 'sq3', cover: '3', extra: [['sq3-oposto', opposite, 'png'], ['sq3-traseira', rear, 'png']] },
   'xiangyuan-triciclo-lazer': { file: 'leisure', cover: '16', extra: [['leisure-oposto', opposite]] },
   'xiangyuan-sq3-pickup': { file: 'sq3-pickup', cover: '2', extra: [['sq3-pickup-traseira', rear]] },
   'xiangyuan-sq4-pickup': { file: 'sq4-pickup', cover: '2', extra: [['sq4-pickup-traseira', rear]] },
@@ -36,7 +37,7 @@ export const roofFinishes = [
   { id: 'preto', label: 'Tejadilho preto', album: 'tejadilho-preto' }
 ];
 
-const modelFor = slug => Object.hasOwn(models, slug) ? models[slug] : null;
+const modelFor = slug => Object.hasOwn(models, productIdentity(slug)) ? models[productIdentity(slug)] : null;
 export const defaultPaintFor = slug => modelFor(slug)?.cover || '';
 
 export function paintPhotoFor(slug, reference, secondView = false, finish = roofFinishes[0].id) {
@@ -56,7 +57,7 @@ export function anglesFor(slug) {
   const model = modelFor(slug);
   if (!model) return null;
   return [{src: luzionPhoto(slug,model.cover) ?? paintPhotoFor(slug,model.cover), label:front},
-    ...model.extra.map(([file,label]) => ({src:studio + file + '.jpg',label}))];
+    ...model.extra.map(([file,label,format='jpg']) => ({src:studio + file + '.' + format,label}))];
 }
 
 export function vehiclePhotos(slug, name) {

@@ -4,7 +4,7 @@ import {catalogueCard,productCutout} from '../../assets/site/product-card.mjs';
 const fallback='/assets/site/product-fallback.svg';
 
 export function productPhoto(image,db,product,{decorative=true,canSign=false}={}) {
-  const cutout=productCutout(product.slug);
+  const cutout=productCutout(product);
   // The same approved alpha artwork is used everywhere in the CRM. Resolve it
   // before Storage so a late signed URL cannot replace it with an opaque photo.
   if(cutout) {

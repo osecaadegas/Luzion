@@ -6,6 +6,39 @@ import { productCutout } from '../assets/site/product-card.mjs';
 import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 import { productPhoto } from '../src/components/productPhoto.js';
+import {anglesFor,paintPhotoFor} from '../assets/site/vehicle-configurations.mjs';
+import {luzionColours} from '../assets/site/luzion-colours.mjs';
+
+test('SQ3 gallery and initial paint use matching transparent three-wheel views',()=>{
+  const views=anglesFor('luzion-tres-rodas');
+  assert.equal(views.length,3);
+  assert.equal(views[0].src,productCutout('luzion-tres-rodas'));
+  assert.equal(paintPhotoFor('luzion-tres-rodas','3',false,'luzion'),views[0].src);
+  assert.ok(views[0].src.includes('/sq3/'));
+  for(const view of views){
+    const file=readFileSync(new URL('../'+view.src.slice(1),import.meta.url));
+    assert.equal(file.subarray(1,4).toString(),'PNG');
+    assert.equal(file[25],6,view.src);
+  }
+  for(const colour of luzionColours){
+    assert.ok(readFileSync(new URL('../'+paintPhotoFor('luzion-tres-rodas',colour.id,false,'luzion').slice(1),import.meta.url)).length>0);
+  }
+});
+
+test('a renamed SQ3 URL retains its gallery, configurator, confirmed data and CRM artwork',()=>{
+  const original=publishedProducts.find(item=>item.id==='luzion-tres-rodas');
+  const product={...original,slug:'sx-sq3'};
+  const page=createRenderer({dynamic:true}).productPage(product);
+  assert.equal(productCutout(product),productCutout(original));
+  assert.equal(productCutout(product.slug),productCutout(original));
+  assert.match(page,/data-vehicle-config="sx-sq3"/);
+  for(const view of anglesFor(product.slug))assert.ok(page.includes(view.src));
+  assert.ok(page.includes('produto=sx-sq3'));
+  assert.ok(page.includes('3 000 W'));
+  const image={addEventListener(){}};
+  productPhoto(image,null,{...product,data:{}},{canSign:true});
+  assert.equal(image.src,productCutout(original));
+});
 
 test('CRM product images prefer alpha artwork over local, public and private Storage photos', () => {
   for(const product of publishedProducts.filter(item=>item.slug!=='luzion-microcarro-eletrico')) {
