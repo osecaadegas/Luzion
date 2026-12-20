@@ -1,0 +1,3 @@
+# Optional offline asset tooling. Never installed or run by the production build.
+rembg[cpu]==2.0.94
+Pillow==13.0.0

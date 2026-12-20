@@ -19,17 +19,19 @@ export const productCutout = product => catalogueImages[productIdentity(product)
 
 export function catalogueCard(product,{imagePath,categoryName}={}) {
   const image=product.images?.[0];
+  const cutout=!imagePath && productCutout(product);
   const price=product.price;
   return {
     name:product.name,
     category:categoryName,
     description:product.shortDescription,
-    image:imagePath || productCutout(product) || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
+    image:imagePath || cutout || image?.thumbnailSrc || product.mainImage || '/assets/site/product-fallback.svg',
     alt:image?.alt || product.name,
-    scale:image?.scale || 100,
-    crop:Boolean(image?.crop),
-    x:image?.x ?? 50,
-    y:image?.y ?? 50,
+    // Framing belongs to the original photograph, not its replacement cutout.
+    scale:cutout ? 100 : image?.scale || 100,
+    crop:cutout ? false : Boolean(image?.crop),
+    x:cutout ? 50 : image?.x ?? 50,
+    y:cutout ? 50 : image?.y ?? 50,
     url:'/produtos/'+product.slug+'/',
     price:price?.mode==='unavailable'?'Temporariamente indisponível':price?.amount!=null
       ? (price.mode==='from'?'Desde ':'')+euros.format(price.amount)+' €' : 'Sob consulta'

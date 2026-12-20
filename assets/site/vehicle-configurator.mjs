@@ -1,5 +1,6 @@
 import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels, selectionSummary } from './vehicle-configurations.mjs?v=cores-luzion-2';
 import { productCutout } from './product-card.mjs';
+import {applyProductImageMask} from './product-image-mask.mjs';
 
 export function mountConfigurator(config) {
   const gallery = config.closest('[data-product-gallery]');
@@ -39,6 +40,7 @@ export function mountConfigurator(config) {
     for (const img of [main, zoom].filter(Boolean)) {
       img.src = src;
       img.alt = alt;
+      applyProductImageMask(img,src);
     }
   }
 
@@ -59,6 +61,7 @@ export function mountConfigurator(config) {
       const thumbnail = button.querySelector('img');
       if (thumbnail.getAttribute('src') !== view.src) thumbnail.src = view.src;
       thumbnail.alt = view.label;
+      applyProductImageMask(thumbnail,view.src);
     }
     if (position) position.textContent = `${selected+1} de ${views.length} imagens`;
     const { src, label } = views[selected];

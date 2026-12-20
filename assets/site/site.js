@@ -1,4 +1,5 @@
 import { chatEnquirySessionStorage } from './support-chat-links.mjs';
+import {applyProductImageMask} from './product-image-mask.mjs';
 const embedded = document.querySelector('#catalogue-state');
 const track = (name, context = {}) => document.dispatchEvent(new CustomEvent('luzion:analytics',{detail:{name,...context}}));
 const {categories,publishedProducts,specificationLabels} = embedded
@@ -250,7 +251,8 @@ if (gallery) {
       mainImage.alt = selected.alt;
       mainImage.style.objectFit = selected.style.objectFit;
       mainImage.style.objectPosition = selected.style.objectPosition;
-      if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; }
+      applyProductImageMask(mainImage,selected.getAttribute('src'));
+      if (zoomImage) { zoomImage.src = selected.src; zoomImage.alt = selected.alt; applyProductImageMask(zoomImage,selected.getAttribute('src')); }
     }
     thumbnails.forEach(button => button.setAttribute('aria-pressed', String(button === thumbnail)));
     if (position) position.textContent = `${visible.indexOf(thumbnail) + 1} de ${visible.length} fotografias`;

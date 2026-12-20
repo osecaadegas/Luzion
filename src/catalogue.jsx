@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {motion,MotionConfig} from 'framer-motion';
 import {Search,LayoutGrid,List,MessageCircle,SlidersHorizontal,X,ArrowUpRight,Zap,Users,Gauge,Settings2} from 'lucide-react';
 import './catalogue.css';
+import {productImageMask} from '../assets/site/product-image-mask.mjs';
 
 const root=document.querySelector('[data-catalogue]');
 const {items,labels,phone}=JSON.parse(root.dataset.catalogue);
@@ -82,7 +83,7 @@ function Catalogue(){
         </div>
         <div className={list?'cards rows':'cards'}>
         {results.map((p,i)=><motion.article key={p.slug} initial={{opacity:0,y:5}} animate={{opacity:1,y:0}} transition={{duration:.18,delay:Math.min(i,5)*.02}}>
-          <a className="photo" href={p.url} aria-label={p.name}><img src={p.image} loading={i<6?'eager':'lazy'} alt={p.name}/>
+          <a className="photo" href={p.url} aria-label={p.name}><img src={p.image} style={productImageMask(p.image)?{maskImage:`url('${productImageMask(p.image)}')`,maskMode:'alpha',maskSize:'contain',maskPosition:'center',maskRepeat:'no-repeat',objectFit:'contain'}:undefined} loading={i<6?'eager':'lazy'} alt={p.name}/>
             <span>{p.category}</span><span className={p.stock?'stock':''}>{p.stock?'● Em stock':p.slug==='luzion-tres-rodas'?'3 rodas':p.slug==='xiangyuan-sx-sq4'?'16+ · Carta AM':'Sob consulta'}</span>
           </a>
           <div className="info"><h2><a href={p.url}>{p.name}</a></h2><Details product={p}/>

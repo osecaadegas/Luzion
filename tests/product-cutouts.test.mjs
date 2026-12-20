@@ -2,13 +2,58 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { publishedProducts } from '../data/catalogue.mjs';
-import { productCutout } from '../assets/site/product-card.mjs';
+import { catalogueCard,productCutout } from '../assets/site/product-card.mjs';
+import {productImageMasks} from '../assets/site/product-image-masks-data.mjs';
+import {applyProductImageMask,productImageMask,productMaskStyle} from '../assets/site/product-image-mask.mjs';
 import { vehicleGalleryImages } from '../scripts/render-vehicle-configurator.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 import { productPhoto } from '../src/components/productPhoto.js';
-import {anglesFor,paintPhotoFor} from '../assets/site/vehicle-configurations.mjs';
+import {anglesFor,paintPhotoFor,models,finishesFor,paletteFor} from '../assets/site/vehicle-configurations.mjs';
 import {luzionColours} from '../assets/site/luzion-colours.mjs';
 import {repairSq3EditorGallery} from '../scripts/repair-sq3-editor-images.mjs';
+
+test('every configured colour, model, roof and view has its own valid transparency presentation',()=>{
+  const paths=new Set();
+  for(const slug of Object.keys(models))for(const finish of finishesFor(slug))for(const paint of paletteFor(slug,finish.id)){
+    for(const second of [false,true]){
+      const source=paintPhotoFor(slug,paint.id,second,finish.id);
+      if(source)paths.add(source);
+    }
+  }
+  assert.ok(paths.size>=1200);
+  for(const source of paths){
+    const mask=productImageMask(source);
+    if(!mask){assert.ok(source.endsWith('-transparent.png'),'Missing transparency: '+source);continue;}
+    assert.ok(productMaskStyle(source).includes('mask-size:contain'));
+    assert.equal(productImageMask(encodeURI(source)),mask);
+  }
+  for(const mask of new Set(Object.values(productImageMasks))){
+    const png=readFileSync(new URL('../'+mask.slice(1),import.meta.url));
+    assert.equal(png.subarray(1,4).toString(),'PNG');
+    assert.equal(png[25],4,'Mask must have a separate alpha channel: '+mask);
+  }
+});
+
+test('gallery masks follow the selected image and clear for transparent originals',()=>{
+  const source=paintPhotoFor('xiangyuan-sq4-pickup','15',false,'luzion');
+  const image={style:{}};
+  applyProductImageMask(image,source);
+  assert.ok(image.style.maskImage.includes(productImageMask(source)));
+  assert.equal(image.style.objectFit,'contain');
+  applyProductImageMask(image,productCutout('luzion-tres-rodas'));
+  assert.equal(image.style.maskImage,'');
+  assert.equal(productMaskStyle('/assets/an-unregistered-banner.jpg'),'');
+  assert.equal(productImageMask('%invalid'),null);
+});
+
+test('a replacement cover does not inherit cropping from a different CMS photograph',()=>{
+  const product=publishedProducts.find(item=>item.slug==='xiangyuan-sq4-pickup');
+  const card=catalogueCard({...product,images:[{src:'/assets/original.jpg',scale:180,crop:true,x:10,y:90}]});
+  assert.equal(card.scale,100);
+  assert.equal(card.crop,false);
+  assert.equal(card.x,50);
+  assert.equal(card.y,50);
+});
 
 test('SQ3 editor repair replaces the stored broken references without losing photographs or framing',()=>{
   const names=['blue-front','blue-side','green-front','green-rear'];

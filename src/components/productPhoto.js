@@ -1,5 +1,6 @@
 import {studioCover,studioFile} from '../../assets/site/product-studio.mjs';
 import {catalogueCard,productCutout} from '../../assets/site/product-card.mjs';
+import {applyProductImageMask} from '../../assets/site/product-image-mask.mjs';
 
 const fallback='/assets/site/product-fallback.svg';
 
@@ -9,8 +10,9 @@ export function productPhoto(image,db,product,{decorative=true,canSign=false}={}
   // before Storage so a late signed URL cannot replace it with an opaque photo.
   if(cutout) {
     image.alt=decorative?'':product.name;
-    image.addEventListener('error',()=>{image.src=fallback;},{once:true});
+    image.addEventListener('error',()=>{image.src=fallback;applyProductImageMask(image,fallback);},{once:true});
     image.src=cutout;
+    applyProductImageMask(image,cutout);
     return;
   }
   const original=product.data?.images?.[0];
@@ -22,6 +24,7 @@ export function productPhoto(image,db,product,{decorative=true,canSign=false}={}
   image.alt=decorative?'':card.alt;
   image.addEventListener('error',()=>{image.src=fallback;},{once:true});
   image.src=card.image;
+  applyProductImageMask(image,card.image);
   if(!imagePath && path && canSign){
     // As imagens privadas mantêm o controlo de acesso do Storage.
     void db.storage.from('luzion-derivatives').createSignedUrl(path,300).then(({data})=>{
