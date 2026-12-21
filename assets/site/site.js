@@ -270,7 +270,7 @@ if (gallery) {
     showImage(currentIndex() + (event.key === 'ArrowRight' ? 1 : -1));
   });
   const config = gallery.querySelector('[data-vehicle-config]');
-  if (config) void import('./vehicle-configurator.mjs?v=cores-luzion-2').then(({mountConfigurator}) => mountConfigurator(config));
+  if (config) void import('./vehicle-configurator.mjs?v=cargo-refrigerado-1').then(({mountConfigurator}) => mountConfigurator(config));
 }
 const dialog = document.getElementById('image-dialog');
 document.querySelector('[data-zoom]')?.addEventListener('click', () => dialog?.showModal());
@@ -297,7 +297,7 @@ if (form) {
     if (!message.value) message.value = 'Gostaria de saber como reservar ' + (selectedProduct?.name || 'um microcarro SQ3 ou SQ4') + ' na Campanha de Natal Luzion.';
   }
   if (selectedProduct && ['cor','interior','jantes','acabamento'].some(key => params.has(key))) {
-    void import('./vehicle-configurations.mjs?v=cores-luzion-2').then(({selectionSummary}) => {
+    void import('./vehicle-configurations.mjs?v=cargo-refrigerado-1').then(({selectionSummary}) => {
       const message = form.querySelector('#form-message');
       const selection = selectionSummary(selectedProduct.slug, params);
       if (selection && product.value === selectedProduct.slug && (!message.value || message.value.startsWith('Gostaria de saber como reservar '))) message.value = `Configuração pretendida: ${selection}\n\n${message.value}`;

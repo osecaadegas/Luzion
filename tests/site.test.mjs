@@ -548,3 +548,24 @@ test('homepage separates the Test Drive CTA from WhatsApp and keeps the night he
   assert.match(header,/class="premium-whatsapp" href="https:\/\/wa\.me\/\d+"[^>]*><svg/);
   assert.ok(page.includes('class="home-hero-image" src="/assets/site/hero-1920.jpg"'));
 });
+
+
+test('Cargo Refrigerado maps each supplied colour photo and enquiry label independently',async()=>{
+ const {cargoColours}=await import('../assets/site/cargo-colours.mjs');
+ const {paintPhotoFor}=await import('../assets/site/vehicle-configurations.mjs');
+ const slug='xiangyuan-sq4-cargo-box';
+ assert.equal(cargoColours.length,30);
+ assert.equal(new Set(cargoColours.map(c=>c.src)).size,30);
+ assert.equal(finishesFor(slug)[0].id,'luzion');
+ const html=read('produtos/'+slug+'/index.html');
+ for(const c of cargoColours){
+  assert.ok(existsSync(join(root,c.src.slice(1))));
+  assert.equal(paintPhotoFor(slug,c.id,false,'luzion'),c.src);
+  assert.equal(paintPhotoFor(slug,c.id,true,'luzion'),null);
+  assert.ok(html.includes('title="'+c.label+'"'));
+  const params=new URLSearchParams({produto:slug,cor:c.id,acabamento:'luzion'});
+  assert.equal(enquiryContext(key=>params.get(key)||'').cor_nome,c.label);
+  assert.ok(selectionSummary(slug,params).includes(c.label));
+ }
+ assert.equal(paintPhotoFor(slug,'999',false,'luzion'),null);
+});

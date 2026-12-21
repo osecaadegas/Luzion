@@ -1,3 +1,4 @@
+import { cargoColours, cargoPhoto, isRefrigeratedCargo } from './cargo-colours.mjs';
 import { hasLuzionColours, luzionColours, luzionPhoto } from './luzion-colours.mjs';
 import {productIdentity} from './product-identity.mjs';
 export const directory = '/assets/configurador-xiangyuan/';
@@ -42,15 +43,15 @@ export const defaultPaintFor = slug => modelFor(slug)?.cover || '';
 
 export function paintPhotoFor(slug, reference, secondView = false, finish = roofFinishes[0].id) {
   const model = modelFor(slug);
-  if (finish==='luzion') return secondView ? null : luzionPhoto(slug,reference);
+  if (finish==='luzion') return secondView ? null : isRefrigeratedCargo(slug) ? cargoPhoto(reference) : luzionPhoto(slug,reference);
   const roof = roofFinishes.find(item => item.id === finish);
   if (!model || !roof || !paintColours.some(paint => paint.id === reference)) return null;
   // Optional per-model root, e.g. /assets/cores/sq3/ with the same roof albums.
   return (model.paintDirectory ?? directory) + roof.album + '/' + model.file + '-cor-' + reference + (secondView ? '-vista-2' : '') + '.jpg';
 }
 
-export const paletteFor = (slug,finish) => hasLuzionColours(slug) && finish==='luzion' ? luzionColours : paintColours;
-export const finishesFor = slug => hasLuzionColours(slug)
+export const paletteFor = (slug,finish) => isRefrigeratedCargo(slug) && finish==='luzion' ? cargoColours : hasLuzionColours(slug) && finish==='luzion' ? luzionColours : paintColours;
+export const finishesFor = slug => isRefrigeratedCargo(slug) ? [{id:'luzion',label:'Cores Luzion'},...roofFinishes] : hasLuzionColours(slug)
   ? [{id:'luzion',label:'Cores Luzion'},...roofFinishes] : roofFinishes;
 
 export function anglesFor(slug) {

@@ -1,4 +1,4 @@
-import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels, selectionSummary } from './vehicle-configurations.mjs?v=cores-luzion-2';
+import { anglesFor, cabins, defaultPaintFor, paletteFor, paintPhotoFor, finishesFor, wheels, selectionSummary } from './vehicle-configurations.mjs?v=cargo-refrigerado-1';
 import { productCutout } from './product-card.mjs';
 import {applyProductImageMask} from './product-image-mask.mjs';
 
