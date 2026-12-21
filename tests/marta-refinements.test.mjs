@@ -85,10 +85,12 @@ test('model CRM leakage is blocked and the AI disclosure remains concise',async(
  assert.match(reply,/assistente virtual com IA/);assert.ok(reply.split('\n').length<=3);assert.equal(whatsappAIDisclosure(reply,true),reply);
 });
 
-test('Apoio has a single destination, privacy is accessible, and all web widgets disclose AI',async()=>{
- const pages=await createRenderer().getPages();for(const html of pages.values()){
+test('Apoio links remain accessible with the transport dropdown and web widgets disclose AI',async()=>{
+ const pages=await createRenderer().getPages();for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];if(!header)continue;
-  assert.match(header,/<a href="\/assistencia\/"[^>]*>Apoio<\/a>/);assert.doesNotMatch(header,/<summary[^>]*>Apoio/);
+  if(route==='/empresas/transporte-interno/'){
+    assert.match(header,/<summary>Apoio<\/summary>/);assert.match(header,/<a href="\/assistencia\/">Apoio ao cliente<\/a>/);
+  } else {assert.match(header,/<a href="\/assistencia\/"[^>]*>Apoio<\/a>/);assert.doesNotMatch(header,/<summary[^>]*>Apoio/);}
   if(html.includes('data-support-chat=')){assert.match(html,/Assistente virtual com IA/);assert.match(html,/href="\/privacidade\/"/);}
  }
  assert.match(pages.get('/privacidade/'),/url=\/politica-privacidade\//);

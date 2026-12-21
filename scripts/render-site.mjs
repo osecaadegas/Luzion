@@ -1,3 +1,4 @@
+import {renderTransportLanding,transportPhotos} from './render-transport-landing.mjs';
 import {renderSupportLanding,renderSupportRequestForm} from './render-support-landing.mjs';
 import {mediaFrameAttributes} from './render-media-frame.mjs';
 import {renderConstructionLanding,constructionPhotos} from './render-construction-landing.mjs';
@@ -86,11 +87,13 @@ const breadcrumbData = items => ({ '@context': 'https://schema.org', '@type': 'B
 
 function header(path) {
   const aboutLanding = path === '/sobre-nos/';
+  const transportLanding = path === '/empresas/transporte-interno/';
   const active = path.startsWith('/produtos/') || categories.some(category => path.startsWith(categoryUrl(category))) ? '/produtos/' : path.startsWith('/empresas/') ? '/empresas/' : path;
   const categoryLinks = categories.filter(category => category.navigation !== false).map(category => `<li>${a(categoryUrl(category), `<strong>${esc(category.name)}</strong><span>${esc(category.description)}</span>`)}</li>`).join('');
   const navItem = ([url, name]) => {
     if (url === '/produtos/') return `<li class="menu-product"><div class="menu-product-top">${a(url, 'Veículos', active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Encontre a solução certa com a equipa Luzion.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>`;
     if (url === '/empresas/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Empresas</summary><div class="nav-dropdown-panel">${a('/empresas/', 'Soluções para empresas')}${a('/empresas/construcao/', 'Construção')}${a('/empresas/jardinagem-e-agricultura/', 'Jardinagem e agricultura')}${a('/empresas/transporte-interno/', 'Transporte interno')}</div></details></li>`;
+    if (transportLanding && url === '/assistencia/') return '<li class="nav-dropdown"><details><summary>Apoio</summary><div class="nav-dropdown-panel"><a href="/assistencia/">Apoio ao cliente</a><a href="/contactos/">Contactos</a></div></details></li>';
     if (url === '/assistencia/') return '<li><a href="/assistencia/"'+(active===url?' class="active" aria-current="page"':'')+'>Apoio</a></li>';
     if (aboutLanding && active === url) return `<li><a href="${esc(url)}" class="active" aria-current="page">${esc(name)}</a></li>`;
     return `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`;
@@ -100,9 +103,9 @@ function header(path) {
     ${a('/', `${image('/assets/logo.avif', 'Luzion', 'brand-logo', true)}<span class="brand-copy">Mobilidade, Tecnologia e Soluções.</span>`, 'brand')}
     <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="primary-nav" aria-expanded="false" aria-label="Abrir menu"><span></span><span></span><span></span></button>
     <nav class="primary-nav" id="primary-nav" aria-label="Navegação principal"><ul class="main-menu">
-      ${[['/produtos/','Veículos'],['/empresas/','Empresas'],['/sobre-nos/','Sobre nós'],['/assistencia/','Apoio']].map(navItem).join('')}
+      ${[['/produtos/','Veículos'],['/empresas/','Empresas'],['/sobre-nos/','Sobre nós'],...(transportLanding?[['/#financiamento','Financiamento']]:[]),['/assistencia/','Apoio']].map(navItem).join('')}
     </ul></nav>
-    <div class="header-actions"><a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
+    <div class="header-actions">${transportLanding?`<a class="header-phone" href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a>`:''}<a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
   </div></header>`;
 }
 
@@ -605,6 +608,8 @@ function sectorPage(sector) {
   const products = sectorProducts(sector);
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Empresas', url: '/empresas/' }, { name: sector.title }];
   const heroImage=sector.slug==='construcao'?constructionPhotos.hero:sectorImage(sector);
+  if(sector.slug==='transporte-interno') return layout({path,title:'Transporte interno para empresas',description:'Soluções elétricas compactas para transporte interno. Conheça os veículos Luzion SQ4 Pickup, SQ4 Cargo Box e SQ3 Pickup e peça uma proposta comercial.',
+    body:renderTransportLanding({business,products,esc,image,breadcrumbs,proposal:businessProposal(sector,true).replace('href="/politica-privacidade/"','href="/privacidade/"')}),imageUrl:transportPhotos.hero,structured:[breadcrumbData(crumbs)],bodyClass:'b2b-page transport-landing'});
   if(sector.slug==='jardinagem-e-agricultura') {
     const product=products[0];
     const applications=[['espacos-verdes','Espaços verdes'],['gestao-vegetacao','Gestão de vegetação'],['terrenos-agricolas','Terrenos agrícolas']];

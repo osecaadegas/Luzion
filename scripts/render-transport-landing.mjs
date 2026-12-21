@@ -1,0 +1,35 @@
+import {urbanIcon} from './render-urban-landing.mjs';
+
+// Contextual images supplied by the user for this page. Sector images retain existing assets where no matching image was supplied.
+export const transportPhotos={
+ hero:'/assets/transporte-interno/manutencao-industrial.jpeg',
+ operator:'/assets/transporte-interno/cargo-box-entrega.jpeg',
+ industry:'/assets/transporte-interno/manutencao-industrial.jpeg',
+ agriculture:'/assets/jardinagem/terrenos-agricolas.jpg',
+ hospitality:'/assets/site/empresas-hero-pickup.png',
+ business:'/assets/product-studio/sq4-pickup.webp'
+};
+const shapes={
+ bolt:'<path d="m14 2-11 12h8l-1 8 11-12h-8z"/>',
+ layers:'<path d="m12 2 10 5-10 5L2 7Zm-10 10 10 5 10-5M2 17l10 5 10-5"/>',
+ handshake:'<path d="m2 8 4-4 5 2 3-2 8 5-4 10-4 2-8-6-4-7Zm5 7 4 4m-1-7 6 6m-2-4 4 3M6 4l5 2-3 5 3 2 4-5 5 3"/>',
+ boxes:'<path d="m12 2 8 4v13l-8 4-8-4V6l8-4Zm-8 4 8 4 8-4m-8 4v13m-4-19 8 4"/>',
+ leaf:'<path d="M12 22V10m0 7C1 18 2 9 2 5c7 0 10 3 10 9m0 3c11 1 10-8 10-12-7 0-10 3-10 9"/>',
+ bed:'<path d="M2 4v17m20-9v9M2 17h20M2 12h20v5M6 8h4v4H6zm6 1h7v3h-7z"/>',
+ building:'<path d="M3 22V3h10v19m0-14h8v14M6 7h3m-3 4h3m-3 4h3m8-3h1m-1 4h1M7 22v-3h2v3M1 22h22"/>'
+};
+const icon=name=>shapes[name]?`<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]}</svg>`:urbanIcon(name);
+export function renderTransportLanding({business,products,esc,image,breadcrumbs,proposal}){
+ const whatsapp='https://wa.me/'+business.phoneHref.replace(/\D/g,'')+'?text='+encodeURIComponent('Olá, gostaria de receber uma proposta comercial para transporte interno.');
+ const propose=()=>'<button class="button button-primary" type="button" data-b2b-proposal>Pedir proposta comercial <span aria-hidden="true">→</span></button>';
+ const pillars=[['bolt','Mobilidade elétrica','Mais económica, silenciosa e sustentável.'],['layers','Transporte compacto','Ideal para circulação em espaços interiores e zonas de acesso limitado.'],['handshake','Acompanhamento comercial','Ajudamos a escolher a solução certa para a sua operação.']];
+ const models=[['xiangyuan-sq4-pickup','Luzion SQ4 Pickup','Transporte de cargas no dia a dia','/assets/transporte-interno/pickup-recolha.jpeg'],['xiangyuan-sq4-cargo-box','Luzion SQ4 Cargo Box','Transporte seguro e protegido','/assets/transporte-interno/cargo-box-padaria.jpeg'],['xiangyuan-sq3-pickup','Luzion SQ3 Pickup','Solução compacta e versátil','/assets/product-studio/sq3-pickup.webp']];
+ const available=models.flatMap(([slug,name,copy,photo])=>{const product=products.find(p=>p.slug===slug);return product?[{product,name,copy,photo}]:[];});
+ const applications=[['boxes','Indústria e logística','Transporte de materiais, equipamentos e mercadorias com maior eficiência.',transportPhotos.industry,'Pickup de apoio à manutenção de um empilhador num complexo industrial'],['leaf','Agricultura e viveiros','Apoio nas operações diárias, com transporte prático e silencioso.',transportPhotos.agriculture,'Operações em terrenos agrícolas'],['bed','Hotelaria e resorts','Mobilidade interna eficiente para equipas, manutenção e serviços.',transportPhotos.hospitality,'Operador junto a um veículo de carga compacto'],['building','Parques empresariais','Circulação rápida e sustentável em espaços de grande dimensão.',transportPhotos.business,'Veículo elétrico Luzion SQ4 Pickup']];
+ return `<link rel="stylesheet" href="/assets/site/transport-landing.css?v=1"><div class="transport-content" data-b2b-sector="transporte-interno">
+ <section class="transport-hero" aria-labelledby="transport-title"><div class="transport-hero-photo">${image(transportPhotos.hero,'Pickup com ferramentas e equipa de manutenção num complexo industrial','',true)}</div><div class="container transport-hero-content">${breadcrumbs([{name:'⌂',url:'/'},{name:'Empresas',url:'/empresas/'},{name:'Transporte Interno'}])}<div class="transport-hero-copy"><span class="eyebrow">TRANSPORTE INTERNO</span><h1 id="transport-title">Mais eficiência.<br>Menos custos <em>operacionais.</em></h1><p>Soluções elétricas compactas para transporte interno.</p><div class="actions">${propose()}<a class="button button-outline" href="#veiculos">${icon('car')}Explorar veículos</a></div></div></div></section>
+ <section class="transport-pillars container" aria-label="Vantagens para a sua operação"><ul>${pillars.map(([symbol,title,copy])=>`<li>${icon(symbol)}<div><h2>${esc(title)}</h2><p>${esc(copy)}</p></div></li>`).join('')}</ul></section>
+ <section class="transport-solutions container" id="veiculos" aria-labelledby="transport-solutions-title"><div class="transport-heading"><h2 id="transport-solutions-title">Soluções para a sua operação</h2><p>Conheça os nossos veículos elétricos para transporte interno e escolha o mais adequado às suas necessidades.</p></div><div class="transport-products">${available.map(({product,name,copy,photo})=>`<article class="transport-product"><a class="transport-product-photo" href="/produtos/${esc(product.slug)}/">${image(photo,name)}</a><div class="transport-product-copy"><h3>${esc(name)}</h3><p>${esc(copy)}</p><dl><div>${icon('battery')}<div><dd>${esc(product.cardSpecs?.range||product.specs?.range||'Até 100 km')}</dd><dt>Autonomia</dt></div></div><div>${icon('car')}<div><dd>${esc(product.cardSpecs?.maxSpeed||product.specs?.maxSpeed||'45 km/h')}</dd><dt>Velocidade</dt></div></div></dl><a class="button button-outline" href="/produtos/${esc(product.slug)}/">Ver produto <span aria-hidden="true">→</span><span class="sr-only"> — ${esc(name)}</span></a></div></article>`).join('')}</div>${available.length?'':'<p>Contacte a equipa para conhecer as soluções disponíveis.</p>'}</section>
+ <section class="transport-applications container" aria-labelledby="transport-applications-title"><div class="transport-heading"><h2 id="transport-applications-title">Aplicações na sua empresa</h2><p>Soluções versáteis para diferentes setores e ambientes de trabalho.</p></div><div class="transport-application-grid">${applications.map(([symbol,title,copy,photo,alt])=>`<article class="transport-application"><div class="transport-application-photo">${image(photo,alt)}</div><div class="transport-application-copy">${icon(symbol)}<h3>${esc(title)}</h3><p>${esc(copy)}</p></div></article>`).join('')}</div></section>
+ <section class="transport-final container" aria-labelledby="transport-final-title"><div class="transport-banner"><div class="transport-banner-photo">${image(transportPhotos.operator,'Profissional com veículo de caixa fechada numa entrega ao domicílio')}</div><div class="transport-banner-copy"><h2 id="transport-final-title">Vamos falar sobre a <em>sua operação?</em></h2><p>A nossa equipa comercial está disponível para analisar as suas necessidades e apresentar a melhor solução de mobilidade.</p><div class="actions">${propose()}<a class="button button-outline" data-b2b-whatsapp href="${esc(whatsapp)}" target="_blank" rel="noopener">Falar no WhatsApp</a></div></div></div></section></div>${proposal}`;
+}

@@ -76,8 +76,8 @@ test('company sectors have photographed cards and pages with published solutions
     const path = `/empresas/${slug}/`;
     assert.ok(companies.includes(`href="${path}"`));
     const page = pages.get(path);
-    assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':slug==='jardinagem-e-agricultura'?'Equipamento em destaque':'Escolha a solução para a tarefa'));
-    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"[^>]*><img src="\/assets\//:slug==='jardinagem-e-agricultura'?/class="garden-hero"><img src="\/assets\//:/class="sector-detail-media"[^>]*><img src="\/assets\//);
+    assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':slug==='jardinagem-e-agricultura'?'Equipamento em destaque':slug==='transporte-interno'?'Soluções para a sua operação':'Escolha a solução para a tarefa'));
+    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"[^>]*><img src="\/assets\//:slug==='jardinagem-e-agricultura'?/class="garden-hero"><img src="\/assets\//:slug==='transporte-interno'?/class="transport-hero-photo"><img src="\/assets\//:/class="sector-detail-media"[^>]*><img src="\/assets\//);
     assert.match(page, /data-b2b-proposal/);
     assert.match(page, /href="\/empresas\/"/);
     assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
@@ -657,14 +657,16 @@ test('panoramic media chooses cover only for compatible assets and preserves squ
  assert.doesNotMatch(mediaFrameAttributes('/assets/a" onclick="alert(1).png'),/ onclick="/);
 });
 
-test('all public pages share a Portuguese navbar with WhatsApp and no phone or financing',async()=>{
+test('public navbar keeps shared links and the transport contact and financing links',async()=>{
  const pages=await createRenderer({mainRoutes:[['/sobre-nos/','About us']]}).getPages();
  for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
   if(!header){assert.match(html,/http-equiv="refresh"/,route);continue;}
   for(const label of ['Veículos','Empresas','Sobre nós','Apoio','Falar no WhatsApp']) assert.ok(header.includes(label),route+': '+label);
   assert.doesNotMatch(header,/About us|Contacte-nos/);
-  assert.doesNotMatch(header,/header-phone|href="tel:|Financiamento/);
+  if(route==='/empresas/transporte-interno/'){
+    assert.match(header,/href="tel:\+351924698832"/);assert.match(header,/href="\/#financiamento"/);
+  } else assert.doesNotMatch(header,/header-phone|href="tel:|Financiamento/);
  }
  assert.doesNotMatch(read('src/savings.jsx'),/createPortal|SavingsNav|show-savings|Book Test Ride|Models/);
  assert.doesNotMatch(read('src/savings.css'),/show-savings|save-nav/);
