@@ -1052,3 +1052,12 @@ body{overflow-x:clip;background:#071321}
 }
 
 .product-media-column > .product-tech-inline { margin-top: 1rem; min-width: 0; }
+
+/* YC20 and lawn mower: keep purchase actions together above the overview. */
+.product-detail-page .product-summary--equipment .product-purchase-actions { display: flex; flex-wrap: nowrap; gap: .6rem; }
+.product-detail-page .product-summary--equipment .product-purchase-actions .button { width: auto; min-width: 0; flex: 1 1 0; padding-inline: .65rem; font-size: .85rem; text-align: center; }
+.product-summary--equipment > .product-overview-card { margin-top: 1.25rem; }
+@media (max-width: 380px) {
+  .product-detail-page .product-summary--equipment .product-purchase-actions { flex-wrap: wrap; }
+  .product-detail-page .product-summary--equipment .product-purchase-actions .button { flex-basis: 100%; }
+}
