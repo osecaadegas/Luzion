@@ -543,7 +543,7 @@ test('four independent Luzion palettes with exact paths and backwards compatible
 test('homepage separates the Test Drive CTA from WhatsApp and keeps the night hero',()=>{
   const page=read('index.html');
   const header=page.match(/<header class="site-header"[\s\S]*?<\/header>/)[0];
-  assert.match(header,/class="header-phone" href="tel:\+351924698832"/);
+  assert.doesNotMatch(header,/header-phone|href="tel:/);
   assert.match(page,/href="\/contactos\/\?tipo=test-drive(?:&amp;categoria=urban)?"[^>]*>Marcar Test Drive/);
   assert.match(header,/class="premium-whatsapp" href="https:\/\/wa\.me\/\d+"[^>]*><svg/);
   assert.ok(page.includes('class="home-hero-image" src="/assets/site/hero-1920.jpg"'));
@@ -655,4 +655,16 @@ test('panoramic media chooses cover only for compatible assets and preserves squ
  assert.match(pages.get('/'),/class="home-hero-media" data-media-frame/);
  assert.match(pages.get('/'),/class="winter-photo" data-media-frame data-media-fit="preserve"/);
  assert.doesNotMatch(mediaFrameAttributes('/assets/a" onclick="alert(1).png'),/ onclick="/);
+});
+
+test('all public pages share the Portuguese navbar and keep WhatsApp without a phone label',async()=>{
+ const pages=await createRenderer({mainRoutes:[['/sobre-nos/','About us']]}).getPages();
+ for(const [route,html] of pages){
+  const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
+  if(!header){assert.match(html,/http-equiv="refresh"/,route);continue;}
+  for(const label of ['Veículos','Empresas','Sobre nós','Financiamento','Apoio','Falar no WhatsApp']) assert.ok(header.includes(label),route+': '+label);
+  assert.doesNotMatch(header,/header-phone|href="tel:|About us|Contacte-nos/);
+ }
+ assert.doesNotMatch(read('src/savings.jsx'),/createPortal|SavingsNav|show-savings|Book Test Ride|Models/);
+ assert.doesNotMatch(read('src/savings.css'),/show-savings|save-nav/);
 });

@@ -1,6 +1,5 @@
-import React, {useEffect, useState} from 'react';
-import {createPortal} from 'react-dom';
-import {ArrowUpRight, RotateCw, UserRound, Zap} from 'lucide-react';
+import React, {useState} from 'react';
+import {ArrowUpRight, RotateCw} from 'lucide-react';
 import {defaults, estimate} from './savings.mjs';
 import './savings.css';
 
@@ -11,36 +10,9 @@ const fields = [
   ['Eletricidade', '€/kWh', 0.1, 0.45, 0.01, 2],
   ['Consumo Luzion', 'kWh/100 km', 4, 12, 0.1, 1]
 ];
-const section = document.getElementById('poupanca-combustivel');
-const header = document.getElementById('site-header');
 const money = n => n.toLocaleString('pt-PT',{maximumFractionDigits:2,minimumFractionDigits:2})+' €';
 const periods = ['Mensal','Anual','5 anos'];
 const units = ['mês','ano','5 anos'];
-
-function SavingsNav(){
-  useEffect(()=>{
-    if(!header) return;
-    function update(){
-      const {top,bottom}=section.getBoundingClientRect();
-      header.classList.toggle('show-savings',top<=100 && bottom>120);
-    }
-    update();
-    window.addEventListener('scroll',update,{passive:true});
-    window.addEventListener('resize',update);
-    return ()=>{
-      window.removeEventListener('scroll',update);
-      window.removeEventListener('resize',update);
-      header.classList.remove('show-savings');
-    };
-  },[]);
-  return header && createPortal(<nav className="save-nav" aria-label="Navegação da calculadora">
-    <a href="#home"><Zap/> LUZION</a>
-    <div><a href="/produtos/">Models</a><a href="#gama">Showroom</a><a href="#financiamento">Financing</a>
-      <a href="#poupanca-combustivel" aria-current="location">Savings</a><a href="#loja">Stores</a></div>
-    <a href="/contactos/?tipo=test-drive">Book Test Ride</a>
-    <a href="/account/" aria-label="Área de cliente"><UserRound size={20}/></a>
-  </nav>,header);
-}
 
 export default function Savings({payment,summary=''}){
   const [values,setValues]=useState(defaults);
@@ -48,7 +20,6 @@ export default function Savings({payment,summary=''}){
   const {costs,saving,monthly,yearly,co2}=estimate(values,[30,365,1825][period]);
   const message='Olá Marta, quero uma proposta/test-drive. '+summary+' Poupança mensal estimada: '+money(monthly);
   return <div className="save-grid">
-    <SavingsNav/>
     <div className="adjust">
       <small>Estimativa rápida</small>
       <h2>Poupança gasolina vs. elétrico.</h2>
