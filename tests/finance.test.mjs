@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {simulate,financingTerms} from '../src/finance.mjs';
 test('Prazos por modelo e troca de carro para scooter',()=>{
-  for(const slug of ['luzion-tres-rodas','xiangyuan-sx-sq4']){
+  for(const slug of ['luzion-tres-rodas','sx-sq3','xiangyuan-sx-sq4']){
     assert.equal(financingTerms(slug).options.at(-1),120);
     assert.equal(financingTerms(slug,120).months,120);
   }

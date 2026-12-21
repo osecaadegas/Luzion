@@ -1,6 +1,8 @@
+import {productIdentity} from '../assets/site/product-identity.mjs';
+
 export function financingTerms(slug, requested = 60) {
   const options = ['vespy', 'raider-s4'].includes(slug) ? [24, 36]
-    : ['luzion-tres-rodas', 'xiangyuan-sx-sq4'].includes(slug)
+    : ['luzion-tres-rodas', 'xiangyuan-sx-sq4'].includes(productIdentity(slug))
       ? [24, 36, 48, 60, 72, 84, 96, 108, 120]
       : [24, 36, 48, 60];
   return {options, months: options.includes(requested) ? requested : options.at(-1)};
