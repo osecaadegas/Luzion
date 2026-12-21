@@ -1,3 +1,4 @@
+import {renderAboutLanding} from './render-about-landing.mjs';
 import {renderUrbanLanding} from './render-urban-landing.mjs';
 import {bragaSection} from './braga.mjs';
 import { readFile } from 'node:fs/promises';
@@ -82,12 +83,14 @@ const breadcrumbData = items => ({ '@context': 'https://schema.org', '@type': 'B
 
 function header(path) {
   const urbanLanding = path === '/mobilidade-urbana/';
+  const aboutLanding = path === '/sobre-nos/';
   const active = path.startsWith('/produtos/') || categories.some(category => path.startsWith(categoryUrl(category))) ? '/produtos/' : path.startsWith('/empresas/') ? '/empresas/' : path;
   const categoryLinks = categories.filter(category => category.navigation !== false).map(category => `<li>${a(categoryUrl(category), `<strong>${esc(category.name)}</strong><span>${esc(category.description)}</span>`)}</li>`).join('');
   const navItem = ([url, name]) => {
     if (url === '/produtos/') return `<li class="menu-product"><div class="menu-product-top">${a(url, 'Veículos', active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Encontre a solução certa com a equipa Luzion.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>`;
     if (url === '/empresas/') return `<li class="nav-dropdown"><details><summary>Empresas</summary><div class="nav-dropdown-panel">${a('/empresas/', 'Soluções para empresas')}${a('/empresas/construcao/', 'Construção')}${a('/empresas/jardinagem-e-agricultura/', 'Jardinagem e agricultura')}${a('/empresas/transporte-interno/', 'Transporte interno')}</div></details></li>`;
     if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Assistência')}${a('/contactos/', 'Contactos')}${a('/calculadora-poupanca/', 'Calculadora de poupança')}</div></details></li>`;
+    if (aboutLanding && active === url) return `<li><a href="${esc(url)}" class="active" aria-current="page">${esc(name)}</a></li>`;
     return `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`;
   };
   return `<a class="skip-link" href="#main">Saltar para o conteúdo</a>
@@ -95,7 +98,7 @@ function header(path) {
     ${a('/', `${image('/assets/logo.avif', 'Luzion', 'brand-logo', true)}<span class="brand-copy">Mobilidade, Tecnologia e Soluções.</span>`, 'brand')}
     <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="primary-nav" aria-expanded="false" aria-label="Abrir menu"><span></span><span></span><span></span></button>
     <nav class="primary-nav" id="primary-nav" aria-label="Navegação principal"><ul class="main-menu">
-      ${urbanLanding ? [navItem(['/produtos/','Veículos']),`<li>${a('/empresas/','Empresas')}</li>`,`<li>${a('/sobre-nos/','Sobre nós')}</li>`,`<li>${a('/#financiamento','Financiamento')}</li>`,`<li>${a('/contactos/','Contactar')}</li>`].join('') : mainRoutes.filter(([url]) => url !== '/' && url !== '/contactos/' && url !== '/assistencia/').map(navItem).join('')}${urbanLanding ? '' : `<li>${a('/#financiamento', 'Financiamento')}</li><li>${a('/assistencia/', 'Apoio')}</li>`}
+      ${urbanLanding ? [navItem(['/produtos/','Veículos']),`<li>${a('/empresas/','Empresas')}</li>`,`<li>${a('/sobre-nos/','Sobre nós')}</li>`,`<li>${a('/#financiamento','Financiamento')}</li>`,`<li>${a('/contactos/','Contactar')}</li>`].join('') : mainRoutes.filter(([url]) => url !== '/' && url !== '/contactos/' && url !== '/assistencia/').map(navItem).join('')}${urbanLanding ? '' : `<li>${a('/#financiamento', 'Financiamento')}</li>${aboutLanding ? navItem(['/assistencia/','Apoio']) : `<li>${a('/assistencia/', 'Apoio')}</li>`}`}
     </ul></nav>
     <div class="header-actions">${urbanLanding ? a('/contactos/','Contacte-nos','button button-primary urban-contact') : `<a class="header-phone" href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>`}${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
   </div></header>`;
@@ -152,7 +155,7 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
     specificationLabels
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
-  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, path === '/mobilidade-urbana/') : '';
+  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, ['/mobilidade-urbana/','/sobre-nos/'].includes(path)) : '';
   const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=3">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
@@ -609,8 +612,8 @@ function sectorPage(sector) {
 
 function aboutPage() {
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Sobre nós' }];
-  const body = `<section class="page-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">A Luzion</span><h1>Mobilidade, tecnologia e soluções.</h1><p>Reunimos produtos para deslocações, independência e trabalho profissional, com atendimento próximo em Braga.</p></div></section><section class="section"><div class="container story-grid"><span class="eyebrow">O que fazemos</span><div><h2>Partimos da necessidade, não da categoria.</h2><p>Um percurso urbano, a manutenção de um terreno, uma obra ou uma necessidade de mobilidade pessoal pedem respostas diferentes. O nosso papel é ajudar a identificar os produtos e as características que importam em cada caso.</p><p>Apresentamos no catálogo apenas produtos com informação comercial suficiente para uma conversa útil. A equipa confirma versões, disponibilidade e condições antes de qualquer decisão.</p></div></div></section><section class="section categories-home"><div class="container"><div class="section-heading"><span class="eyebrow">O nosso âmbito</span><h2>Quatro áreas, uma marca.</h2></div><div class="category-grid">${categories.map((category, index) => categoryCard(category, index)).join('')}</div></div></section>${storeBlock()}`;
-  return layout({ path: '/sobre-nos/', title: 'Sobre nós', description: 'Conheça a Luzion: mobilidade urbana, jardinagem, maquinaria e mobilidade assistida com atendimento em Braga.', body, structured: [breadcrumbData(crumbs)] });
+  const body = renderAboutLanding({business,esc,image,productImage});
+  return layout({ path: '/sobre-nos/', bodyClass:'premium-home about-landing', title: 'Sobre nós', description: 'Conheça a Luzion: mobilidade urbana, jardinagem, maquinaria e mobilidade assistida com atendimento em Braga.', body, structured: [breadcrumbData(crumbs)] });
 }
 
 function assistancePage() {

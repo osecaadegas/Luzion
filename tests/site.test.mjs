@@ -600,3 +600,26 @@ test('urban filters hide unmatched cards, restore all and expose one pressed but
   assert.match(status.textContent,new RegExp('^'+count+' '));
  }
 });
+
+
+test('about landing preserves official identity, four areas and showroom contact constants',async()=>{
+ for(const dynamic of [false,true]){
+  const html=(await createRenderer({dynamic}).getPages()).get('/sobre-nos/');
+  assert.match(html,/Mobilidade\.<br>Tecnologia\.<br><em>Um futuro mais acessível\./);
+  assert.match(html,/id="quem-somos"/);assert.match(html,/href="#quem-somos"/);
+  assert.equal((html.match(/class="about-area-card"/g)||[]).length,4);
+  for(const path of ['/mobilidade-urbana/','/jardinagem/','/maquinaria/','/mobilidade-assistida/'])assert.ok(html.includes('href="'+path+'"'));
+  assert.match(html,/Cadeiras de mobilidade/);assert.doesNotMatch(html,/Cadeiraa/);
+  assert.match(html,/class="active" aria-current="page">Sobre nós/);
+  assert.match(html,/<summary>Empresas<\/summary>/);assert.match(html,/<summary>Apoio<\/summary>/);
+  assert.ok(html.includes(business.address));assert.ok(html.includes(business.hours));
+  assert.ok(html.includes('tel:'+business.phoneHref));assert.ok(html.includes('https://wa.me/'+business.phoneHref.replace(/\D/g,'')));
+  assert.ok(html.includes('destination='+encodeURIComponent(business.address)));
+  assert.match(html,/assets\/logo.avif/);assert.match(html,/assets\/site\/loja-ferreiros.svg/);
+  assert.match(html,/Mapa da localização da Luzion/);assert.doesNotMatch(html,/alt="(?:Fotografia|Fachada).*showroom/);
+  assert.match(html,/Assistente virtual com IA/);assert.match(html,/href="\/politica-privacidade\/"/);
+  assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/sobre-nos\/"/);
+ }
+ const html=(await createRenderer({business:{...business,address:'Morada oficial de teste',hours:'Horário de teste',phone:'+351 910 000 000',phoneHref:'+351910000000'}}).getPages()).get('/sobre-nos/');
+ assert.match(html,/Morada oficial de teste/);assert.match(html,/Horário de teste/);assert.match(html,/wa.me\/351910000000/);
+});
