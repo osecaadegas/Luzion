@@ -478,6 +478,7 @@ export async function handleRequest(req,res,rewrittenPath) {
     if(referralQr && service) return await referrals.qr(res,referralQr[1]);
     const referralLink=/^\/r\/([A-Za-z0-9-]{3,40})\/?$/.exec(path);
     if(referralLink && service) return await referrals.redirect(req,res,referralLink[1]);
+    if(path==='/privacidade/'||path==='/privacidade'){res.writeHead(308,{Location:'/politica-privacidade/'});res.end();return;}
     if (path === '/politica-cookies' || path === '/politica-cookies/') {
       res.writeHead(308,{Location:cookiePolicyPath});return res.end();
     }

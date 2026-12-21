@@ -45,7 +45,7 @@
   line-height: 1.45;
 }
 
-.support-chat__dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.support-chat__dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
 .support-chat__dialog::backdrop { background: #000c1c55; }
 html:has(.support-chat__dialog:modal) { overflow: hidden; }
 
@@ -163,3 +163,5 @@ html:has(.support-chat__dialog:modal) { overflow: hidden; }
     max-height: calc(100dvh - 1rem);
   }
 }
+
+.support-chat__privacy{margin:0;padding:8px 18px;border-bottom:1px solid #28465c;color:#c5d5e5;background:#0b1c2b;line-height:1.4}.support-chat__privacy small{font-size:.7rem}.support-chat__privacy a{color:#7ed9ff;text-decoration:underline}

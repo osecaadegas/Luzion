@@ -1,3 +1,6 @@
+import {redact,stripInternalNotes,modelContext,modelConversation} from './support-chat-privacy.mjs';
+import {rememberParticipants} from './support-chat-participants.mjs';
+export {redact} from './support-chat-privacy.mjs';
 import { amOfferInstructions, rememberAmOffer, progressiveAmOffer } from './support-chat-am-offer.mjs';
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
 import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
@@ -42,7 +45,7 @@ const euro = new Intl.NumberFormat('pt-PT', { style: 'currency', currency: 'EUR'
 
 const responseSchema = {
   type: 'object',
-  properties: { reply: { type: 'string' }, paths: { type: 'array', items: { type: 'string' }, maxItems: 2 }, context: contextSchema },
+  properties: { reply: { type: 'string' }, paths: { type: 'array', items: { type: 'string' }, maxItems: 2 }, context: {...contextSchema,properties:Object.fromEntries(Object.entries(contextSchema.properties).filter(([key])=>['language','product','dailyKm','road','client','purpose','budget','units','financing'].includes(key)))} },
   required: ['reply', 'paths'], additionalProperties: false
 };
 
@@ -63,7 +66,7 @@ export async function upsertWebLead(service, lead = {}) {
   if (!service || !lead.name || !contact) return { crmSynced: false, skipped: true };
   const email = contact.includes('@') ? contact.toLowerCase() : null;
   const phone = email ? null : contact.replace(/[^\d+]/g, '');
-  const details = { channel: 'web', sessionKey: lead.sessionKey || null, consent: Boolean(lead.consent), pending_consent: !lead.consent, model: lead.model || null, color: lead.color || null, customColor: lead.customColor || null, zone: lead.zone || null, paymentMethod: lead.payment || null, amLicense: lead.licence || null, handoff: lead.handoff || null };
+  const details = { channel: 'web', sessionKey: lead.sessionKey || null, consent: Boolean(lead.consent), pending_consent: !lead.consent, marketingConsent:false, model: lead.model || null, color: lead.color || null, customColor: lead.customColor || null, zone: lead.zone || null, paymentMethod: lead.payment || null, amLicense: lead.licence || null, handoff: lead.handoff || null };
   try {
     let query = service.from('cms_enquiries').select('id').limit(1);
     query = email ? query.ilike('email', email) : query.eq('phone', phone);
@@ -82,12 +85,6 @@ export async function upsertWebLead(service, lead = {}) {
     console.warn('Marta web CRM upsert failed', JSON.stringify({ code: error?.code || 'storage', channel: 'web' }));
     return { crmSynced: false };
   }
-}
-
-export function redact(text) {
-  return text.replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email]')
-    .replace(/\bPT50(?:[ -]?\d){21}\b/gi, '[IBAN]')
-    .replace(/(?<![\p{L}\p{N}])\+?\d(?:[ .()-]?\d){8,14}(?!\d)/gu, '[número]');
 }
 
 export function chatErrorDetails(error) {
@@ -109,9 +106,9 @@ function parseConversation(body) {
     const role = index % 2 === 0 ? 'user' : 'model';
     if (turn?.role !== role || typeof turn.text !== 'string' || !turn.text.trim() ||
         turn.text.length > (role === 'user' ? MAX_QUESTION : MAX_REPLY)) return null;
-    contents.push({ role, parts: [{ text: redact(turn.text.trim()) }] });
+    contents.push({ role, parts: [{ text: stripInternalNotes(turn.text.trim()) }] });
   }
-  contents.push({ role: 'user', parts: [{ text: redact(message.trim()) }] });
+  contents.push({ role: 'user', parts: [{ text: stripInternalNotes(message.trim()) }] });
   return contents;
 }
 
@@ -234,7 +231,7 @@ function readReply(output, links, context) {
   if (!reply) throw new Error('Empty Gemini response');
   const paths = Array.isArray(parsed.paths) ? [...new Set(parsed.paths.map(path => path === '/contactos/' ? supportEnquiryPath('informacao') : path))]
     .filter(path => links.has(path)).slice(0, 2) : [];
-  const memory = validatedContext({ ...context, ...validatedContext(parsed.context, links) }, links);
+  const memory = validatedContext({ ...context, ...validatedContext(Object.fromEntries(Object.entries(parsed.context||{}).filter(([key])=>Object.hasOwn(responseSchema.properties.context.properties,key))), links) }, links);
   return { reply, links: paths.map(path => ({ path, label: links.get(path) })), ...(Object.keys(memory).length && { context: memory }) };
 }
 
@@ -308,6 +305,9 @@ async function askGemini(apiKey, model, publicData, contents, fetchImpl, signal)
 }
 
 async function replyWithGemini({ apiKey, model, gatewayToken, gatewayModel }, facts, contents, fetchImpl) {
+  const operationalContext=facts.context;
+  facts={...facts,context:modelContext(operationalContext)};
+  contents=modelConversation(contents,operationalContext);
   const deadline = AbortSignal.timeout(17000);
   if (gatewayToken) {
     const firstAttempt = apiKey ? AbortSignal.any([deadline, AbortSignal.timeout(7500)]) : deadline;
@@ -355,8 +355,9 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
       const userTurns = contents.filter(turn=>turn.role==='user').map(turn=>normaliseQuestion(turn.parts[0].text));
-      const memory = !inWhatsApp ? webMemory(contents, context) : context;
+      const memory = !inWhatsApp ? webMemory(contents.map(t=>({role:t.role,text:t.parts[0].text})), context) : context;
       if (!inWhatsApp) Object.assign(context, memory);
+      rememberParticipants(contents,context);
       rememberAmOffer(contents, context, payload.currentMessage);
       const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
       const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
@@ -364,10 +365,12 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const neutral = language==='pt' && !informal(userTurns);
       const previousText = contents.at(-2)?.parts[0].text || '';
       const finish = result => {
+        if(result.context||Object.keys(context).length)result.context={...validatedContext(result.context),...context,language};
+        if(internalOnly(result.reply)){result.reply='Podemos continuar por aqui. Que informação pretende esclarecer?';result.links=[];delete result.media;}
         const generated = isGeminiReply(result);
         if (language === 'pt') {
           guardPrivateFollowUp(result, context, channel);
-          if (/\bsabados?\b/.test(text) && !/por marcacao/.test(normaliseQuestion(result.reply))) {
+          if (/\bsabados?\b/.test(text) && !/avaria|reclamacao|nao funciona/.test(text)) {
             const saturday = directSalesReply(text, null, false, previousText);
             if (saturday) result.reply = saturday.reply;
           }
@@ -385,7 +388,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
             if(generated) generatedReplies.set(result,result.reply);
           }
         }
-        if (language==='pt') result.reply=oneQuestion(result.reply);
+        result.reply=oneQuestion(result.reply);
         shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: !neutral});
         if (generated && !simpleGreeting(text)) generatedReplies.set(result,result.reply);
         return result;
@@ -409,7 +412,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (/\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text+' '+subject)) {
         return withContext({ reply: 'Essa cor não está listada como standard de catálogo. O Rosa Morandi cristal + branco, Orquídea Glaciar + branco e Orquídea Névoa cristalina + branco são as cores standard. Turquesa, verde água ou vermelho vivo ficam como personalização sob consulta, sujeita à viabilidade e eventual custo confirmado pela equipa.', links: [] });
       }
-      if (!amResponse && !inWhatsApp && (captureUpdate || reservation) && (context.name || context.contact || context.consent)) {
+      const priorReservation=contents.slice(0,-1).some(t=>t.role==='user'&&/\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(normaliseQuestion(t.parts[0].text)));
+      if (!amResponse && !inWhatsApp && (reservation || captureUpdate && priorReservation) && (context.name || context.contact || context.consent)) {
         return withContext(webReservationReply(context));
       }
       const style = await learningInstructions(service, text);
@@ -432,6 +436,18 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const identity = identityReply(text, language);
       if (identity) return withContext(identity);
       if (amResponse) return withContext(amResponse);
+      if(language==='pt' && /avaria|reclama[cç][aã]o|nao funciona|deixou de funcionar|problema tecnico/.test(text)){
+        const route=enquiryReply(['assistencia','support'],language,context.product,channel);
+        route.reply='Lamento o transtorno. Vamos tratar do pedido de assistência. '+(context.product?'Pode descrever o que aconteceu?':'Qual é o produto ou modelo afetado?');
+        return withContext(route);
+      }
+      if(language==='pt' && /diferen[cç]|comparar/.test(text) && /sq ?[34]|rodas|modelos/.test(text+' '+subject) && !/pick[ -]?up|cargo|scooter/.test(text+' '+subject)){
+        const models=data.facts.products.filter(p=>['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/'].includes(p.path));
+        const prices=models.filter(p=>p.customerPrice).map(p=>p.name+': '+p.customerPrice+' com IVA incluído');
+        const missing=models.length<2||models.some(p=>!p.customerPrice);
+        const prefix=prices.length?prices.join('; ')+'. ':'Ainda não consigo confirmar os preços publicados. ';
+        return withContext({reply:prefix+'O SQ3 é mais ágil para estacionar em espaços pequenos; o SQ4 oferece maior estabilidade e uma condução mais próxima de um automóvel.'+(missing?' Os valores em falta precisam de confirmação.':''),links:models.map(p=>({path:p.path,label:p.name}))});
+      }
       if (!answer && simpleGreeting(text)) return withContext({reply:'',links:[]});
       if (!answer) {
         const identity = identityReply(text, language);
@@ -511,7 +527,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       }
       if (!site && !answer && !asksPrice && generationError) throw generationError;
       if (!site && !answer) return withContext(enquiryReply(inWhatsApp && action ? action : ['informacao', 'catalogue'], language, undefined, channel));
-      if (!answer && asksPrice && (!action || inWhatsApp) && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
+      if (asksPrice && (!action || inWhatsApp) && !/\b(?:autonomia|stock|bateria|entrega|range|battery|disponibilidade)\b/.test(text)) {
         const product = data.facts.products.find(item => item.path === `/produtos/${productSlug}/`);
         const business = publicContext.client === 'business' || /\b(?:empresa|empresarial|business|company|societe|sem iva|excluding vat|sin iva|hors tva)\b/.test(text);
         if (product && ['pt', 'en', 'es', 'fr'].includes(language)) {

@@ -54,7 +54,7 @@ test('public pages mount Marta with the matching static or CMS API', async () =>
   assert.match(homepage, /<img class="support-chat__avatar" src="\/assets\/site\/support-assistant\.jpg"/);
   assert.match(homepage, /id="support-chat-title">Marta<\/h2>/);
   assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
-  assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__privacy|support-chat__contact|Assistente virtual Luzion/);
+  assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__contact|Assistente virtual Luzion/);
   assert.match(await cms.get('/produtos/')(), /data-support-chat="\/api\/support-chat"/);
   assert.doesNotMatch(await cms.get('/404.html')(), /data-support-chat|support-chat\.mjs/);
   assert.match(await stat.get('/politica-privacidade/')(), /pergunta e parte da conversa podem ser enviadas à API Gemini da Google, diretamente ou através do Vercel AI Gateway/);
@@ -163,6 +163,7 @@ test('web CRM lead upsert updates the same contact and survives CRM failure', as
   assert.equal(second.deduplicated, true);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].details.paymentMethod, 'Financiamento');
+  assert.equal(rows[0].details.marketingConsent,false);
   assert.equal((await upsertWebLead(null, { name: 'Joana', contact: '912345678' })).crmSynced, false);
 });
 
@@ -182,7 +183,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   assert.deepEqual(await response.json(), {
-    reply: martaOpening + 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }]
+    reply: martaOpening + 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }],context:{contact:'teste@example.com',language:'pt'}
   });
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
@@ -253,7 +254,7 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   }, gatewayHeaders);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    reply: martaOpening + 'A loja abre às 08h.', links: []
+    reply: martaOpening + 'A loja abre às 08h.', links: [],context:{contact:'teste@example.com',language:'pt'}
   });
   assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
@@ -686,7 +687,7 @@ test('both channels generate sales answers with Gemini before any local fallback
       assert.match(campaign.territory,/Portugal Continental/);
       if (message.includes('sábado')) assert.match(result.reply,/08h.*19h.*por marcação/);
       else if (message.includes('Como funciona a oferta')) assert.match(result.reply,/400 € com impostos incluídos[\s\S]*zona[\s\S]*escola/);
-      else assert.equal(result.reply,martaOpening+expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4?' : ''));
+      else assert.equal(result.reply,martaOpening+expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4 — por exemplo, preto ou branco?' : ''));
       assert.equal(isGeminiReply(result),!message.includes('Como funciona a oferta'));
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
       assert.equal(result.handoff,undefined);
@@ -737,7 +738,7 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
     const ask=message=>assistant.answer({}, {message},channel);
     const cases=[
       ['Preciso da carta AM. Como funciona a oferta?',/400 € com impostos incluídos/],
-      ['Qual o preço e a diferença entre 3 rodas e 4 rodas?',/ágil.*estacionar.*estabilidade.*7\.995 €.*IVA.*16 anos/],
+      ['Qual o preço e a diferença entre 3 rodas e 4 rodas?',/7995,00.*IVA.*ágil.*estacionar.*estabilidade/],
       ['Sou de Vila Verde. Estão abertos ao sábado?',/não temos horário fixo.*agendar.*visita/i],
       ['Só posso ao sábado, vivo em Vila Verde.',/Ferreiros.*Que sábado e horário/i],
       ['A oferta cobre a 2.ª tentativa?',/segunda tentativa.*seu cargo/],

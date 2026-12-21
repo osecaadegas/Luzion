@@ -1,3 +1,4 @@
+import {stripInternalNotes} from './support-chat-privacy.mjs';
 import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting } from './marta-dialogue.mjs';
 import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -20,7 +21,7 @@ function valueOf({ data, error }) {
 }
 
 function safeConversationText(value) {
-  return typeof value === 'string' ? redact(value) : '';
+  return typeof value === 'string' ? stripInternalNotes(value) : '';
 }
 
 export function recentConversation(rows) {
@@ -56,7 +57,13 @@ function outgoingText(answer, publicOrigin) {
   return [answer.reply, ...links.map(({ label, path }) => `${label} ${new URL(path, publicOrigin).href}`)].join('\n\n');
 }
 
-export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply}) {
+export function whatsappAIDisclosure(reply,first=false){
+  if(!first||/assistente virtual|inteligência artificial|virtual assistant/i.test(reply))return reply;
+  if(/em Braga\./i.test(reply))return reply.replace(/em Braga\./i,'em Braga (assistente virtual com IA).');
+  return 'Marta · assistente virtual com IA\n'+reply;
+}
+
+export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply,discloseAI=false}) {
   if (answer.media?.length) {
     const accepted = await sendVehicleMedia(answer.media,phone,publicOrigin,sendPayload);
     // Meta can accept both URLs before downloading either JPEG. Give the images
@@ -68,6 +75,7 @@ export async function sendConversationReply({answer,phone,publicOrigin,question,
       if (text) reply = withoutRepeatedReply(text,question,previousReply);
     }
   }
+  reply=whatsappAIDisclosure(reply,discloseAI);
   const outboundId = await sendPayload(phone,{
     messaging_product:'whatsapp', type:'text', text:{body:reply,preview_url:false}
   });
@@ -82,6 +90,8 @@ export function whatsappReplyDelay(reply, elapsedMs) {
 export function classifyCommercialConsent(value) {
   const text = String(value || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
     .replace(/[.!?]+$/g, '').replace(/\s+/g, ' ');
+  if(/^(?:nao (?:autorizo|aceito|quero ser contactad[oa])|retiro (?:o )?consentimento)\b/.test(text))return 'no';
+  if(/\?/.test(value||'') && !/^(?:sim|autorizo|aceito que)\b/.test(text))return 'topic';
   if (/^(?:nao|ainda nao|depois|mais tarde)[., ]+.+/.test(text)) return 'topic';
   if (/^(?:ainda nao|agora nao|depois|mais tarde|nao|nao[, ]+(?:obrigad[oa]|quero|autorizo|aceito|e necessario)|nao obrigado|nao obrigada|prefiro nao|nao autorizo|nao quero|nao e necessario|deixa estar|melhor nao|sem necessidade)$/.test(text)) return 'no';
   if (/^(?:sim|claro|autorizo|aceito|de acordo|estou de acordo|pode|pode pedir|pode enviar|pode contactar|pode passar|sim por favor|sim pode|sim pode pedir|sim pode enviar)$/.test(text)
@@ -358,8 +368,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         const interest = model ? `modelo ${model}` : answer.handoff.type === 'financiamento'
           ? 'financiamento de um microcarro Luzion' : 'reserva de um microcarro Luzion';
         const consentQuestion = answer.reply.includes('ficha de reserva')
-          ? 'Posso pedir à equipa que lhe escreva por WhatsApp para preparar a ficha de reserva?'
-          : `Posso pedir a um colega da Luzion que lhe escreva por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
+          ? 'Autoriza que a equipa de Braga o contacte neste mesmo número para preparar a ficha de reserva?'
+          : `Autoriza que um colega da Luzion o contacte neste mesmo número por WhatsApp sobre ${model ? 'o ' + interest : 'este pedido'}?`;
         // Keep the commercial explanation, replacing only the final qualification question.
         const explanation = answer.reply.replace(/[^.!?\n]*\?\s*$/u,'').trim();
         answer.reply = [explanation,consentQuestion].filter(Boolean).join(' ');
@@ -405,7 +415,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
           });
           return messageId;
         };
-        ({outboundId,reply} = await sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload:sendTracked,reply}));
+        ({outboundId,reply} = await sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload:sendTracked,reply,discloseAI:!previousReply}));
       }
       valueOf(await service.rpc('luzion_whatsapp_complete_reply', {
         p_phone: phone, p_inbound: id, p_outbound: outboundId, p_reply: reply, p_name: customerName,

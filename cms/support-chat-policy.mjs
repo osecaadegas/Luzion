@@ -2,6 +2,7 @@ import { supportAssistantName } from '../data/site.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
 
 const memorySchema = {
+  speakerRole:{type:'string',enum:['Próprio','Pai','Mãe','Pai/Mãe','Familiar','Empresa']},speakerAge:{type:'number'},driverAge:{type:'number'},speakerLicence:{type:'string',enum:['am','other','none','held']},driverLicence:{type:'string',enum:['am','other','none','held']},
   language: { type: 'string' }, product: { type: 'string' }, dailyKm: { type: 'number' },
   road: { type: 'string', enum: ['motorway', 'urban', 'private', 'other'] },
   client: { type: 'string', enum: ['private', 'business'] },
@@ -28,6 +29,9 @@ export function validatedContext(raw, publishedLinks) {
   if (typeof raw.amOffer === 'boolean') context.amOffer=raw.amOffer;
   if (typeof consent === 'boolean') context.consent=consent;
   for (const [key,value] of [['color',color],['customColor',customColor]]) if (typeof value === 'string' && value.trim().length <= 80) context[key]=value.trim();
+  if(memorySchema.speakerRole.enum.includes(raw.speakerRole))context.speakerRole=raw.speakerRole;
+  for(const k of ['speakerAge','driverAge'])if(Number.isInteger(raw[k])&&raw[k]>0&&raw[k]<=125)context[k]=raw[k];
+  for(const k of ['speakerLicence','driverLicence'])if(memorySchema[k].enum.includes(raw[k]))context[k]=raw[k];
   return context;
 }
 

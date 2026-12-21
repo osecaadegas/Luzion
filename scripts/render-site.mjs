@@ -91,7 +91,7 @@ function header(path) {
   const navItem = ([url, name]) => {
     if (url === '/produtos/') return `<li class="menu-product"><div class="menu-product-top">${a(url, 'Veículos', active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Encontre a solução certa com a equipa Luzion.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>`;
     if (url === '/empresas/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Empresas</summary><div class="nav-dropdown-panel">${a('/empresas/', 'Soluções para empresas')}${a('/empresas/construcao/', 'Construção')}${a('/empresas/jardinagem-e-agricultura/', 'Jardinagem e agricultura')}${a('/empresas/transporte-interno/', 'Transporte interno')}</div></details></li>`;
-    if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Assistência')}${a('/contactos/', 'Contactos')}${a('/calculadora-poupanca/', 'Calculadora de poupança')}</div></details></li>`;
+    if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Apoio ao cliente')}</div></details></li>`;
     if (aboutLanding && active === url) return `<li><a href="${esc(url)}" class="active" aria-current="page">${esc(name)}</a></li>`;
     return `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`;
   };
@@ -157,8 +157,8 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
     specificationLabels
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
-  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, ['/mobilidade-urbana/','/sobre-nos/','/empresas/construcao/','/assistencia/'].includes(path)) : '';
-  const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=3">' : '';
+  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc) : '';
+  const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=4">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
   const advertising=vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel || vendors.metaConversions;
@@ -714,6 +714,7 @@ function routes() {
   }
   pages.set('/politica-privacidade/', () => legalPage('privacy', '/politica-privacidade/', 'Política de Privacidade', 'Informação sobre o tratamento de dados pessoais pela Luzion.'));
   pages.set('/politica-cookies/', legacyCookiePage);
+  pages.set('/privacidade/',()=> '<!doctype html><html lang="pt-PT"><head><meta charset="utf-8"><meta name="robots" content="noindex,follow"><meta http-equiv="refresh" content="0;url=/politica-privacidade/"><link rel="canonical" href="https://www.luzion.pt/politica-privacidade/"><title>Privacidade | Luzion</title></head><body><a href="/politica-privacidade/">Política de Privacidade</a></body></html>');
   pages.set(legalHubPath, legalHub);
   return pages;
 }

@@ -752,7 +752,7 @@ test('CMS migration, role isolation and website enquiry through to sale and repo
     assert.equal((await incoming('wa-wrong-number','Humano',{number:'123456780'})).status,200);
     assert.equal(whatsappReplies.length,0);
     assert.equal((await incoming('wa-marta-name','Como se chama?')).status,200);
-    assert.equal(whatsappReplies[0].text.body,'Sou a Marta.');
+    assert.equal(whatsappReplies[0].text.body,'Marta · assistente virtual com IA\nSou a Marta.');
     assert.equal((await incoming('wa-marta-name','Como se chama?')).status,200);
     assert.equal(whatsappReplies.length,1);
     assert.equal((await incoming('wa-marta-drive','Quero marcar um test drive do Raider S4.')).status,200);

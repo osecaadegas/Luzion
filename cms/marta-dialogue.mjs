@@ -26,7 +26,7 @@ export function shortOpening(result, {question, previous = [], language = 'pt', 
   return result;
 }
 
-export const internalOnly = value => /teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
+export const internalOnly = value => /lead[_ ]?id\s*[:=]|crm[_ ]?enquiry[_ ]?id|qualification_summary|marta_profile|notas? (?:internas?|crm)\s*:|teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
 export function guardPrivateFollowUp(result, context, channel) {
   const text = normaliseQuestion(result.reply);
   if (/\b(?:envie|indique|diga|partilhe|preciso d[oe]|qual (?:e )?(?:o )?|pode(?:ria)? (?:enviar|indicar|partilhar|dizer)).{0,35}\bnif\b/.test(text)
@@ -36,7 +36,7 @@ export function guardPrivateFollowUp(result, context, channel) {
   const promise = /\b(?:vou (?:encaminhar|transmitir)|encaminhei|ja pedi)\b|\b(?:a (?:nossa )?equipa (?:vai|ira)|vou pedir|vamos).{0,70}\b(?:contactar|ligar|escrever|contacto|conversa)\b/.test(text);
   const missing = [!context.name && 'o seu nome', channel !== 'whatsapp' && !context.contact && 'um telefone/WhatsApp ou email', !context.consent && 'a sua autorização para contacto'].filter(Boolean);
   if (promise && missing.length) {
-    result.reply = `Para pedir o contacto da equipa, falta apenas ${missing.join(' e ')}. ${!context.name ? 'Como se chama?' : !context.consent ? 'Autoriza esse contacto?' : 'Qual é o contacto que prefere usar?'}`;
+    result.reply = `Para pedir o contacto da equipa, falta apenas ${missing.join(' e ')}. ${!context.name ? 'Como se chama?' : !context.consent ? channel==='whatsapp'?'Autoriza que a equipa o contacte neste mesmo número?':'Autoriza esse contacto?' : 'Qual é o contacto que prefere usar?'}`;
     delete result.salesContact;
   }
   return result;
@@ -143,7 +143,7 @@ export function vehicleMedia(question,reply,subject='',previous='',priorTurn='',
   if(!ids.length && /\b(?:microcarro|carro|viatura|fotos?|imagens)\b/.test(text))ids=['sq3','sx-sq4'];
   if(!ids.length)return {};
   const names=ids.map(id=>vehicles[id].caption).join(' e o ');
-  const ask=(pending?'Por exemplo, preto, branco ou azul. ':'')+(casual?'Em que cor queres ver o ':'Em que cor gostaria de ver o ')+names+'?';
+  const ask=(casual?'Em que cor queres ver o ':'Em que cor gostaria de ver o ')+names+' — por exemplo, preto ou branco?';
   if(!colour&&!any){
     const info=/preco|valor|quanto|diferenca|comparar|detalhes|caracteristicas|modelos/.test(text)
       ? reply.replace(/[^.!?\n]*\?/g,'').trim() : '';
