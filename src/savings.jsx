@@ -14,7 +14,7 @@ const money = n => n.toLocaleString('pt-PT',{maximumFractionDigits:2,minimumFrac
 const periods = ['Mensal','Anual','5 anos'];
 const units = ['mês','ano','5 anos'];
 
-export default function Savings({payment,summary=''}){
+export default function Savings({payment,summary='',phone='',financeHref='/#financiamento'}){
   const [values,setValues]=useState(defaults);
   const [period,setPeriod]=useState(0);
   const {costs,saving,monthly,yearly,co2}=estimate(values,[30,365,1825][period]);
@@ -51,10 +51,10 @@ export default function Savings({payment,summary=''}){
         <div><span><i style={{width:100*cost/Math.max(...costs)+'%'}}/></span>{money(cost)}</div>
       </div>)}
       <div className="net">
-        {payment!=null && monthly>payment ? 'Poupança estimada acima da prestação' : 'Custo real estimado (prestação − poupança em combustível)'}
-        {payment!=null?<strong>{money(Math.abs(payment-monthly))}/mês</strong>:<a href="#financiamento">Simular financiamento</a>}
+        {payment!=null && (monthly>payment ? 'Poupança estimada acima da prestação' : 'Custo real estimado (prestação − poupança em combustível)')}
+        {payment!=null?<strong>{money(Math.abs(payment-monthly))}/mês</strong>:<a href={financeHref}>Simular financiamento</a>}
       </div>
-      <a className="proposal" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+section.dataset.phone+'?text='+encodeURIComponent(message)}>Pedir Proposta / Test-Drive <ArrowUpRight size={17}/></a>
+      <a className="proposal" target="_blank" rel="noopener noreferrer" href={'https://wa.me/'+phone+'?text='+encodeURIComponent(message)}>Pedir Proposta / Test-Drive <ArrowUpRight size={17}/></a>
       <p>Estimativa indicativa para 30 dias por mês e 365 dias por ano. A poupança depende da utilização e dos preços introduzidos.</p>
     </div>
     <div><small>Poupança anual</small><strong>{money(yearly)}</strong>Diferença de custos em 365 dias</div>

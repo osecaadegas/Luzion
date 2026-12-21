@@ -8,3 +8,5 @@ for (const link of document.querySelectorAll('[data-support-type]')) {
   field.dispatchEvent(new Event('change',{bubbles:true}));
  });
 }
+
+document.querySelector('[data-calculator-chat]')?.addEventListener('click',()=>document.querySelector('[data-chat-open]')?.click());

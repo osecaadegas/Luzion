@@ -657,14 +657,14 @@ test('panoramic media chooses cover only for compatible assets and preserves squ
  assert.doesNotMatch(mediaFrameAttributes('/assets/a" onclick="alert(1).png'),/ onclick="/);
 });
 
-test('all public pages share the Portuguese navbar and keep WhatsApp; support has its requested phone',async()=>{
+test('all public pages share a Portuguese navbar with WhatsApp and no phone or financing',async()=>{
  const pages=await createRenderer({mainRoutes:[['/sobre-nos/','About us']]}).getPages();
  for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
   if(!header){assert.match(html,/http-equiv="refresh"/,route);continue;}
-  for(const label of ['Veículos','Empresas','Sobre nós','Financiamento','Apoio','Falar no WhatsApp']) assert.ok(header.includes(label),route+': '+label);
+  for(const label of ['Veículos','Empresas','Sobre nós','Apoio','Falar no WhatsApp']) assert.ok(header.includes(label),route+': '+label);
   assert.doesNotMatch(header,/About us|Contacte-nos/);
-  if(route!=='/assistencia/')assert.doesNotMatch(header,/header-phone|href="tel:/);
+  assert.doesNotMatch(header,/header-phone|href="tel:|Financiamento/);
  }
  assert.doesNotMatch(read('src/savings.jsx'),/createPortal|SavingsNav|show-savings|Book Test Ride|Models/);
  assert.doesNotMatch(read('src/savings.css'),/show-savings|save-nav/);
@@ -677,18 +677,19 @@ test('support landing reuses official contacts, progressive assistance and local
   assert.match(html,/class="premium-home support-landing"/);
   assert.match(html,/<h1 id="support-title">Estamos aqui<br><em>para ajudar\.<\/em><\/h1>/);
   assert.match(html,/<summary class="active" aria-current="true">Apoio<\/summary>/);
-  assert.match(html,/support-header-phone/);
+  assert.doesNotMatch(html,/support-header-phone/);
   assert.match(html,/data-media-frame[^>]*data-media-fit="preserve"/);
   assert.ok(html.includes('/assets/Luzion-carros/luzion-red-city.jpeg'));
   assert.ok(html.includes(business.address));assert.ok(html.includes(business.phone));assert.ok(html.includes(business.email));assert.ok(html.includes(business.hours));
-  for(const id of ['pedido','calculadora','form-name','form-email','form-phone','form-type','form-product','form-message','moneySaved','yearSavings','currentCost','luzionCost'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+  for(const id of ['pedido','calculadora','form-name','form-email','form-phone','form-type','form-product','form-message','poupanca-combustivel'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   for(const id of ['form-name','form-email','form-phone','form-type','form-message'])assert.match(html,new RegExp('<(?:input|select|textarea) id="'+id+'"[^>]*required'));
-  for(const id of ['dailyDistance','daysPerMonth','currentConsumption','fuelPrice','electricityPrice','electricConsumption'])assert.match(html,new RegExp('id="'+id+'" type="number"'));
+  assert.match(html,/id="poupanca-combustivel"[^>]*data-phone="351924698832"/);
+  assert.match(html,/finance-dist\/finance.js/);assert.doesNotMatch(html,/id="savings-calculator"/);
   assert.match(html,/data-support-type="assistencia"/);assert.match(html,/data-support-type="informacao"/);
   assert.match(html,/data-calculator-chat/);assert.match(html,/Assistente virtual com IA/);
   assert.match(html,/href="\/politica-privacidade\/"/);
   assert.match(html,/id="form-marketing"[^>]*name="marketing"/);assert.doesNotMatch(html,/<input[^>]*id="form-marketing"[^>]*checked/);
-  assert.match(html,/Estimativa indicativa, não garantida/);
+  assert.match(html,/support-marta-avatar/);assert.match(html,/support-assistant.jpg/);
   assert.match(html,/loja-ferreiros.svg/);assert.doesNotMatch(html,/foto(?:grafia)? (?:do|da) (?:showroom|fachada)/i);
   assert.match(html,new RegExp('id="enquiry-form" action="'+(dynamic?'/api/enquiries':'https://api.web3forms.com/submit')+'"'));
  }
@@ -720,4 +721,16 @@ test('compact heroes protect authored vehicle bounds and fall back safely for ot
  for(const src of ['/media/custom.webp','/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png']){
   const html=mediaFrameAttributes(src,{variant:'hero'});assert.match(html,/data-media-fit="preserve"/);assert.doesNotMatch(html,/data-media-subject|--media-zoom/);
  }
+});
+
+test('support reuses the landing savings component and removes redundant navigation actions',async()=>{
+ const pages=await createRenderer().getPages();const home=pages.get('/'),support=pages.get('/assistencia/');
+ for(const html of [home,support]){
+  assert.equal((html.match(/id="poupanca-combustivel"/g)||[]).length,1);
+  assert.match(html,/src="\/assets\/site\/finance-dist\/finance.js"/);
+  assert.match(html,/href="\/assets\/site\/finance-dist\/finance.css"/);
+ }
+ assert.doesNotMatch(support,/src="\/assets\/site\/calculator.js"|support-calculator-inputs|support-header-phone/);
+ assert.match(support,/<button class="support-marta"[^>]*><img[^>]*support-assistant.jpg[^>]*class="support-marta-avatar"/);
+ const mobile=home.match(/<nav class="premium-mobile-actions"[\s\S]*?<\/nav>/)[0];assert.doesNotMatch(mobile,/Financiamento/);assert.match(mobile,/WhatsApp/);
 });

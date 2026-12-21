@@ -9,7 +9,7 @@ import {simulate,financingTerms} from './finance.mjs';
 import './finance.css';
 
 const root=document.getElementById('financiamento');
-const models=JSON.parse(root.dataset.models);
+const models=JSON.parse(root?.dataset.models||'[]');
 const euro=n=>n.toLocaleString('pt-PT',{style:'currency',currency:'EUR'});
 function Amount({value}){
   const el=useRef(null),previous=useRef(value),reduce=useReducedMotion();
@@ -35,7 +35,7 @@ function Finance(){
   const parts=result?[['Capital',result.capital,'#398aff'],['Juros',result.interest,'#41e1ff'],['Impostos',result.tax,'#a793ff']]:[];
   let offset=0;
   return <>
-    {savingsRoot && createPortal(<Savings payment={result?.payment} summary={summary}/>,savingsRoot)}
+    {savingsRoot && createPortal(<Savings payment={result?.payment} summary={summary} phone={savingsRoot.dataset.phone} financeHref="#financiamento"/>,savingsRoot)}
     <div className="lz:grid lz:gap-8 lg-grid">
     <div>
       <div className="stage">
@@ -94,4 +94,4 @@ function Finance(){
 }
 if(models.length)createRoot(root).render(<Finance/>);
 
-else if(savingsRoot) createRoot(savingsRoot).render(<Savings/>);
+else if(savingsRoot) createRoot(savingsRoot).render(<Savings phone={savingsRoot.dataset.phone}/>);
