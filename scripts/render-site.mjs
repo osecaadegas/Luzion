@@ -1,3 +1,4 @@
+import {renderSupportLanding,renderSupportRequestForm} from './render-support-landing.mjs';
 import {mediaFrameAttributes} from './render-media-frame.mjs';
 import {renderConstructionLanding} from './render-construction-landing.mjs';
 import {renderAboutLanding} from './render-about-landing.mjs';
@@ -90,7 +91,7 @@ function header(path) {
   const navItem = ([url, name]) => {
     if (url === '/produtos/') return `<li class="menu-product"><div class="menu-product-top">${a(url, 'Veículos', active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Encontre a solução certa com a equipa Luzion.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>`;
     if (url === '/empresas/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Empresas</summary><div class="nav-dropdown-panel">${a('/empresas/', 'Soluções para empresas')}${a('/empresas/construcao/', 'Construção')}${a('/empresas/jardinagem-e-agricultura/', 'Jardinagem e agricultura')}${a('/empresas/transporte-interno/', 'Transporte interno')}</div></details></li>`;
-    if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Assistência')}${a('/contactos/', 'Contactos')}${a('/calculadora-poupanca/', 'Calculadora de poupança')}</div></details></li>`;
+    if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Assistência')}${a('/contactos/', 'Contactos')}${a('/calculadora-poupanca/', 'Calculadora de poupança')}</div></details></li>`;
     if (aboutLanding && active === url) return `<li><a href="${esc(url)}" class="active" aria-current="page">${esc(name)}</a></li>`;
     return `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`;
   };
@@ -101,7 +102,7 @@ function header(path) {
     <nav class="primary-nav" id="primary-nav" aria-label="Navegação principal"><ul class="main-menu">
       ${[['/produtos/','Veículos'],['/empresas/','Empresas'],['/sobre-nos/','Sobre nós'],['/#financiamento','Financiamento'],['/assistencia/','Apoio']].map(navItem).join('')}
     </ul></nav>
-    <div class="header-actions"><a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
+    <div class="header-actions">${path === '/assistencia/' ? `<a class="support-header-phone" href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a>` : ''}<a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
   </div></header>`;
 }
 
@@ -156,7 +157,7 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
     specificationLabels
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
-  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, ['/mobilidade-urbana/','/sobre-nos/','/empresas/construcao/'].includes(path)) : '';
+  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, ['/mobilidade-urbana/','/sobre-nos/','/empresas/construcao/','/assistencia/'].includes(path)) : '';
   const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=3">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
@@ -620,9 +621,10 @@ function aboutPage() {
 }
 
 function assistancePage() {
-  const crumbs = [{ name: 'Início', url: '/' }, { name: 'Assistência' }];
-  const body = `<section class="page-hero"><div class="container">${breadcrumbs(crumbs)}<span class="eyebrow">Apoio ao cliente</span><h1>Estamos disponíveis para ajudar.</h1><p>Para questões técnicas, documentação, utilização ou acompanhamento comercial, envie-nos os dados do produto e uma descrição do pedido.</p>${enquiry('assistencia', null, 'Pedir assistência')}</div></section><section class="section"><div class="container support-grid"><article><span>01</span><h2>Identifique o produto</h2><p>Indique o modelo, número de série se disponível e data aproximada de aquisição.</p></article><article><span>02</span><h2>Descreva a situação</h2><p>Explique o que observou. Não envie dados de saúde ou outros dados sensíveis através do formulário geral.</p></article><article><span>03</span><h2>Aguarde a resposta</h2><p>A equipa analisará o pedido e indicará os passos adequados ao produto.</p></article></div></section><section class="section category-cta"><div class="container"><h2>Precisa de falar com a equipa?</h2><p>Contacte-nos por telefone ou envie um pedido de assistência.</p>${enquiry('assistencia', null, 'Enviar pedido')}</div></section>`;
-  return layout({ path: '/assistencia/', title: 'Assistência', description: 'Contacte a Luzion para apoio técnico, documentação e acompanhamento comercial dos seus produtos.', body, structured: [breadcrumbData(crumbs)] });
+  const crumbs = [{name:'Início',url:'/'},{name:'Apoio ao cliente'}];
+  const form=renderSupportRequestForm({business,esc,products:publishedProducts,endpoint:enquiryEndpoint,accessKey:config.web3formsAccessKey});
+  const body=renderSupportLanding({business,esc,image,form,chatEnabled:Boolean(supportChatEndpoint)});
+  return layout({path:'/assistencia/',bodyClass:'premium-home support-landing',title:'Apoio ao cliente e assistência',description:'Assistência técnica, contactos e calculadora de poupança Luzion. Envie o seu pedido ou visite-nos em Ferreiros, Braga.',body,structured:[breadcrumbData(crumbs)]});
 }
 
 function contactPage() {

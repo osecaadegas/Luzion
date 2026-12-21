@@ -321,9 +321,9 @@ if (form) {
     form.querySelector('#form-product-id').value = selected?.id || '';
     form.querySelector('#form-category').value = selected ? getCategory(selected.categoryId)?.name || '' : getCategory(categorySelect.value)?.name || '';
     const dateFields = form.querySelector('.date-fields');
-    dateFields.hidden = !['test-drive', 'demonstracao'].includes(type.value);
+    if(dateFields) dateFields.hidden = !['test-drive', 'demonstracao'].includes(type.value);
     const deliveryFields = form.querySelector('.delivery-fields');
-    deliveryFields.hidden = !(type.value === 'entrega' && selected?.categoryId === 'urban' && selected?.subcategory === 'microcarros');
+    if(deliveryFields) deliveryFields.hidden = !(type.value === 'entrega' && selected?.categoryId === 'urban' && selected?.subcategory === 'microcarros');
     form.querySelectorAll('.b2b-fields').forEach(field => { field.hidden = !['proposta', 'orcamento'].includes(type.value); });
   };
   type.addEventListener('change', updateContext);
@@ -338,8 +338,9 @@ if (form) {
     updateContext();
   });
   updateContext();
-  form.querySelector('#form-date').min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  form.querySelector('#estimate-delivery').addEventListener('click', () => {
+  const dateInput=form.querySelector('#form-date');
+  if(dateInput) dateInput.min = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  form.querySelector('#estimate-delivery')?.addEventListener('click', () => {
     const output = form.querySelector('#delivery-output');
     try {
       const estimate = estimateMicrocarDelivery(form.querySelector('#delivery-postcode').value.trim());
@@ -360,7 +361,7 @@ if (form) {
     const phone = form.querySelector('#form-phone'); const phoneError = form.querySelector('#error-phone');
     const phoneValue = phone.value.trim();
     const validPhone = phoneValue ? (preference ? validEnquiryPhone(phoneValue) : /^(\+351)?[29]\d{8}$/.test(phoneValue.replace(/[\s()-]/g, ''))) : !phone.required;
-    phoneError.textContent = validPhone ? '' : preference ? 'Introduza um número de telefone válido.' : 'Introduza um número português válido ou deixe o campo vazio.';
+    phoneError.textContent = validPhone ? '' : preference ? 'Introduza um número de telefone válido.' : phone.required ? 'Introduza um número português válido.' : 'Introduza um número português válido ou deixe o campo vazio.';
     phone.setAttribute('aria-invalid', String(!validPhone)); if (!validPhone && !first) first = phone;
     if(form.dataset.b2bForm && !phoneValue && !form.querySelector('#form-email').value.trim()) {
       phoneError.textContent='Indique um email ou um telefone para podermos responder.';

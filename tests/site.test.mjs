@@ -657,14 +657,41 @@ test('panoramic media chooses cover only for compatible assets and preserves squ
  assert.doesNotMatch(mediaFrameAttributes('/assets/a" onclick="alert(1).png'),/ onclick="/);
 });
 
-test('all public pages share the Portuguese navbar and keep WhatsApp without a phone label',async()=>{
+test('all public pages share the Portuguese navbar and keep WhatsApp; support has its requested phone',async()=>{
  const pages=await createRenderer({mainRoutes:[['/sobre-nos/','About us']]}).getPages();
  for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];
   if(!header){assert.match(html,/http-equiv="refresh"/,route);continue;}
   for(const label of ['Veículos','Empresas','Sobre nós','Financiamento','Apoio','Falar no WhatsApp']) assert.ok(header.includes(label),route+': '+label);
-  assert.doesNotMatch(header,/header-phone|href="tel:|About us|Contacte-nos/);
+  assert.doesNotMatch(header,/About us|Contacte-nos/);
+  if(route!=='/assistencia/')assert.doesNotMatch(header,/header-phone|href="tel:/);
  }
  assert.doesNotMatch(read('src/savings.jsx'),/createPortal|SavingsNav|show-savings|Book Test Ride|Models/);
  assert.doesNotMatch(read('src/savings.css'),/show-savings|save-nav/);
+});
+
+test('support landing reuses official contacts, progressive assistance and local savings with safe enquiry defaults',async()=>{
+ for(const dynamic of [false,true]){
+  const pages=await createRenderer({dynamic,enquiryEndpoint:dynamic?'/api/enquiries':null}).getPages();
+  const html=pages.get('/assistencia/');
+  assert.match(html,/class="premium-home support-landing"/);
+  assert.match(html,/<h1 id="support-title">Estamos aqui<br><em>para ajudar\.<\/em><\/h1>/);
+  assert.match(html,/<summary class="active" aria-current="true">Apoio<\/summary>/);
+  assert.match(html,/support-header-phone/);
+  assert.match(html,/data-media-frame data-media-fit="preserve"/);
+  assert.ok(html.includes('/assets/Luzion-carros/luzion-red-city.jpeg'));
+  assert.ok(html.includes(business.address));assert.ok(html.includes(business.phone));assert.ok(html.includes(business.email));assert.ok(html.includes(business.hours));
+  for(const id of ['pedido','calculadora','form-name','form-email','form-phone','form-type','form-product','form-message','moneySaved','yearSavings','currentCost','luzionCost'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
+  for(const id of ['form-name','form-email','form-phone','form-type','form-message'])assert.match(html,new RegExp('<(?:input|select|textarea) id="'+id+'"[^>]*required'));
+  for(const id of ['dailyDistance','daysPerMonth','currentConsumption','fuelPrice','electricityPrice','electricConsumption'])assert.match(html,new RegExp('id="'+id+'" type="number"'));
+  assert.match(html,/data-support-type="assistencia"/);assert.match(html,/data-support-type="informacao"/);
+  assert.match(html,/data-calculator-chat/);assert.match(html,/Assistente virtual com IA/);
+  assert.match(html,/href="\/politica-privacidade\/"/);
+  assert.match(html,/id="form-marketing"[^>]*name="marketing"/);assert.doesNotMatch(html,/<input[^>]*id="form-marketing"[^>]*checked/);
+  assert.match(html,/Estimativa indicativa, não garantida/);
+  assert.match(html,/loja-ferreiros.svg/);assert.doesNotMatch(html,/foto(?:grafia)? (?:do|da) (?:showroom|fachada)/i);
+  assert.match(html,new RegExp('id="enquiry-form" action="'+(dynamic?'/api/enquiries':'https://api.web3forms.com/submit')+'"'));
+ }
+ const noChat=(await createRenderer({supportChatEndpoint:null}).getPages()).get('/assistencia/');
+ assert.doesNotMatch(noChat,/data-calculator-chat/);assert.match(noChat,/Falar no WhatsApp/);
 });
