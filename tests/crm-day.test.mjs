@@ -147,3 +147,36 @@ test('agenda, indicadores e permissões do CRM com as migrações reais',async t
     assert.equal((await row('select count(*)::int as n from public.cms_crm_appointments')).n,3);
   });
 });
+
+
+test('respostas WhatsApp reconhecem formatos antigos sem reabrir janelas expiradas',async t=>{
+ const db=new PGlite();t.after(()=>db.close());await setup(db);
+ await db.exec(await readFile(new URL('../supabase/migrations/20261218120000_luzion_conversation_last_actor.sql',import.meta.url),'utf8'));
+ const migration=await readFile(new URL('../supabase/migrations/20261221160000_luzion_operator_reply_window.sql',import.meta.url),'utf8');
+ await db.exec(migration);await db.exec(migration);
+ const row=async(sql,params=[])=>(await db.query(sql,params)).rows[0];
+ const admin=randomUUID(),other=randomUUID(),lead=randomUUID(),sentId=randomUUID();
+ await db.query('insert into auth.users(id) values($1),($2)',[admin,other]);
+ await db.query("insert into public.cms_users(user_id,role) values($1,'admin'),($2,'commercial')",[admin,other]);
+ await db.query("insert into public.cms_enquiries(id,name,message,source,phone) values($1,'Cliente','Teste','whatsapp','+351 912 345 678')",[lead]);
+ await db.query("insert into public.luzion_whatsapp_leads(phone_number,crm_enquiry_id,operator_taken_over_at) values('+351 912 345 678',$1,now())",[lead]);
+ await db.exec("insert into public.luzion_whatsapp_leads(phone_number) values('912345678'),('351912345678'),('351919999999')");
+ await db.exec("insert into public.luzion_whatsapp_messages(message_id,phone_number,direction,body) values('customer','912345678','inbound','Olá')");
+ const claim=(phone,id=randomUUID())=>row('select public.cms_claim_operator_reply($1,$2,$3,$4,$5) as state',[id,lead,admin,phone,'Resposta']);
+ for(const phone of ['351912345678','+351 912 345 678','00351912345678','912345678'])assert.equal((await claim(phone)).state,'claimed');
+ assert.equal((await claim('351912345678',sentId)).state,'claimed');
+ await db.query('update public.cms_operator_replies set sent_at=now() where id=$1',[sentId]);
+ await db.exec('set role authenticated');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[admin]);
+ let status=(await row('select public.cms_whatsapp_conversation_status($1) as value',[lead])).value;
+ assert.equal(status.replyWindowOpen,true);assert.ok(Date.parse(status.replyWindowEndsAt)>Date.now());
+ await assert.rejects(claim('351912345678'),{code:'42501'});
+ await db.query("select set_config('request.jwt.claim.sub',$1,false)",[other]);await assert.rejects(row('select public.cms_whatsapp_conversation_status($1)',[lead]),{code:'42501'});
+ await db.exec('reset role');
+ await db.exec("update public.luzion_whatsapp_messages set received_at=now()-interval '25 hours'; insert into public.luzion_whatsapp_messages(message_id,phone_number,direction,body) values('marta','351912345678','outbound','Resposta'),('unrelated','351919999999','inbound','Olá')");
+ assert.equal((await claim('351912345678')).state,'window_expired');
+ assert.equal((await claim('351912345678',sentId)).state,'sent');
+ await db.exec("update public.luzion_whatsapp_messages set received_at=now()-interval '24 hours' where message_id='customer'");assert.equal((await claim('351912345678')).state,'window_expired');
+ await db.exec("update public.luzion_whatsapp_messages set received_at=now()+interval '1 day' where message_id='customer'");assert.equal((await claim('351912345678')).state,'window_expired');
+ await db.exec("update public.luzion_whatsapp_messages set received_at=now() where message_id='customer';update public.luzion_whatsapp_leads set operator_taken_over_at=null");assert.equal((await claim('351912345678')).state,'not_assumed');
+ await db.exec("update public.luzion_whatsapp_leads set operator_taken_over_at=now();set role service_role");assert.equal((await claim('351912345678')).state,'claimed');
+});

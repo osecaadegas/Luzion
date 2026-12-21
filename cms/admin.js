@@ -1,3 +1,4 @@
+import {operatorReplyState,operatorReplyNotice} from './operator-reply-state.mjs';
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import {productPhoto} from '../src/components/productPhoto.js';
 import {groupRows} from '../src/core/collections.js';
@@ -95,7 +96,7 @@ function button(text,parent,action,primary=false) {
     node.disabled=true;
     try { await action(); }
     catch(error) { announce(error.message || 'Não foi possível concluir a operação.', 'error'); }
-    finally { node.disabled=false; }
+    finally { node.disabled=node.getAttribute('aria-disabled')==='true'; }
   };
   return node;
 }
@@ -2851,6 +2852,10 @@ function renderContactChat(overview,id,conversation) {
   const section=element('section',null,overview);
   section.className='contact-chat';
   element('h2','Conversa · '+(conversation.channel==='web'?'Site':'WhatsApp'),section);
+  const windowNotice=element('p',null,section);windowNotice.setAttribute('role','status');
+  let replyState=operatorReplyState(conversation),sendButton;
+  const paintReplyState=()=>{windowNotice.textContent=operatorReplyNotice(replyState);windowNotice.hidden=conversation.channel!=='whatsapp'||!windowNotice.textContent;if(sendButton){const blocked=!replyState.paused||replyState.windowOpen===false;sendButton.setAttribute('aria-disabled',String(blocked));sendButton.disabled=sending||blocked;}};
+  paintReplyState();
   const history=element('div',null,section);history.className='contact-chat-history';
   history.setAttribute('role','log');
   const endpoint='/admin/sales-leads/'+id+'/conversation';
@@ -2947,7 +2952,9 @@ function renderContactChat(overview,id,conversation) {
     }
     picker.value='';paintPreviews();
   };
-  button('Enviar resposta',composer,async()=>{
+  sendButton=button('Enviar resposta',composer,async()=>{
+    replyState=operatorReplyState({paused:replyState.paused,replyWindowOpen:replyState.windowOpen,replyWindowEndsAt:replyState.windowEndsAt});paintReplyState();
+    if(!replyState.paused||replyState.windowOpen===false)throw Error(operatorReplyNotice(replyState));
     const body=reply.value.trim();
     if(!body && !attachments.length)throw Error('Escreve uma mensagem ou seleciona um ficheiro.');
     if(body.length>1024 && attachments.length)throw Error('A legenda pode ter até 1024 caracteres.');
@@ -2973,8 +2980,13 @@ function renderContactChat(overview,id,conversation) {
       reply.value='';request=null;
       section.closest('.lead-detail')?.dispatchEvent(new Event('luzion:operator-replied'));
       await refresh(true);
-    } finally {sending=false;picker.disabled=false;reply.readOnly=false;}
+    } catch(error) {
+      if(error.code==='whatsapp_window_expired')replyState.windowOpen=false;
+      if(error.code==='conversation_not_assumed')replyState.paused=false;
+      paintReplyState();throw error;
+    } finally {sending=false;picker.disabled=false;reply.readOnly=false;paintReplyState();}
   },true);
+  paintReplyState();
 }
 
 

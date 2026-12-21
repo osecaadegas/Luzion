@@ -12,7 +12,7 @@ export function createApiClient(db) {
     if(body)headers['Content-Type']='application/json';
     const response=await fetch(path,{method,headers,...(body && {body:JSON.stringify(body)})});
     const result=await response.json().catch(()=>{throw new Error('Resposta indisponível. Tenta novamente.');});
-    if(!response.ok)throw new Error(result.message || 'Não foi possível concluir o pedido.');
+    if(!response.ok)throw Object.assign(new Error(result.message || 'Não foi possível concluir o pedido.'),{code:result.code,status:response.status});
     return result;
   };
 }

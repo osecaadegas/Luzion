@@ -55,3 +55,29 @@ test('sends an uploaded photo with a caption and reuses the existing idempotency
   assert.equal(await send(),200);
   assert.equal(sends,1);
 });
+
+
+test('operator reply states distinguish ownership and expiry and preserve normalized recipients',async()=>{
+ const {operatorReplyState,operatorReplyNotice,operatorPhone}=await import('../cms/operator-reply-state.mjs');
+ assert.equal(operatorPhone('+351 912 345 678'),'351912345678');assert.equal(operatorPhone('00351912345678'),'351912345678');assert.equal(operatorPhone('912345678'),'351912345678');
+ assert.match(operatorReplyNotice({paused:true,windowOpen:false}),/24 horas.*template aprovado.*rascunho/s);
+ assert.match(operatorReplyNotice({paused:false,windowOpen:true}),/Assumir conversa/);
+ assert.equal(operatorReplyNotice({paused:true,windowOpen:true}),'');
+ assert.equal(operatorReplyState({paused:true,replyWindowOpen:true,replyWindowEndsAt:'2020-01-01'}).windowOpen,false);
+ for(const [claim,code] of [['window_expired','whatsapp_window_expired'],['not_assumed','conversation_not_assumed']]) {
+  let sends=0;const req={method:'POST',async *[Symbol.asyncIterator](){yield Buffer.from(JSON.stringify({id:requestId,body:'Rascunho'}));}};
+  const result=await crmConversation({req,res:{},id,identity:{user:id,authenticated:{rpc:async()=>({data:{paused:true,channel:'whatsapp',phone:'+351 912 345 678'}})}},service:{rpc:async()=>({data:claim})},transport:{available:true,sendPayload:()=>sends++},json:(_,status,data)=>({status,...data})});
+  assert.equal(result.status,409);assert.equal(result.code,code);assert.equal(sends,0);
+ }
+});
+
+
+test('unchanged conversation polling still refreshes the reply window state',async()=>{
+ let open=true;
+ const builder=()=>({select(){return this;},or(){return this;},eq(){return this;},not(){return this;},order(){return this;},limit:async()=>({data:[]})});
+ const input={res:{},id,identity:{authenticated:{rpc:async()=>({data:{paused:true,phone:'351912345678',channel:'whatsapp',replyWindowOpen:open}})}},service:{from:builder},json:(_,status,data)=>({status,...data})};
+ const first=await crmConversation({...input,req:{method:'GET',headers:{}}});
+ assert.equal(first.replyState.windowOpen,true);
+ open=false;const second=await crmConversation({...input,req:{method:'GET',headers:{'x-chat-revision':first.revision}}});
+ assert.equal(second.unchanged,true);assert.equal(second.replyState.windowOpen,false);
+});
