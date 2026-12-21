@@ -88,7 +88,7 @@ test('model CRM leakage is blocked and the AI disclosure remains concise',async(
 test('Apoio has a single destination, privacy is accessible, and all web widgets disclose AI',async()=>{
  const pages=await createRenderer().getPages();for(const html of pages.values()){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];if(!header)continue;
-  const panel=header.match(/<summary[^>]*>Apoio<\/summary><div class="nav-dropdown-panel">([\s\S]*?)<\/div>/)?.[1];assert.ok(panel);assert.match(panel,/href="\/assistencia\/"/);assert.doesNotMatch(panel,/contactos|calculadora-poupanca/);
+  assert.match(header,/<a href="\/assistencia\/"[^>]*>Apoio<\/a>/);assert.doesNotMatch(header,/<summary[^>]*>Apoio/);
   if(html.includes('data-support-chat=')){assert.match(html,/Assistente virtual com IA/);assert.match(html,/href="\/privacidade\/"/);}
  }
  assert.match(pages.get('/privacidade/'),/url=\/politica-privacidade\//);

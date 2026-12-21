@@ -91,7 +91,7 @@ function header(path) {
   const navItem = ([url, name]) => {
     if (url === '/produtos/') return `<li class="menu-product"><div class="menu-product-top">${a(url, 'Veículos', active === url ? 'active' : '')}<button class="submenu-toggle" type="button" aria-expanded="false" aria-controls="products-menu" aria-label="Abrir categorias de produtos">▾</button></div><div class="mega-menu" id="products-menu"><div class="mega-intro"><span class="eyebrow">Catálogo Luzion</span><strong>Encontre a solução certa.</strong><p>Encontre a solução certa com a equipa Luzion.</p>${a('/produtos/', 'Ver todos os produtos →')}</div><ul>${categoryLinks}</ul></div></li>`;
     if (url === '/empresas/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Empresas</summary><div class="nav-dropdown-panel">${a('/empresas/', 'Soluções para empresas')}${a('/empresas/construcao/', 'Construção')}${a('/empresas/jardinagem-e-agricultura/', 'Jardinagem e agricultura')}${a('/empresas/transporte-interno/', 'Transporte interno')}</div></details></li>`;
-    if (url === '/assistencia/') return `<li class="nav-dropdown"><details><summary${active === url ? ' class="active" aria-current="true"' : ''}>Apoio</summary><div class="nav-dropdown-panel">${a('/assistencia/', 'Apoio ao cliente')}</div></details></li>`;
+    if (url === '/assistencia/') return '<li><a href="/assistencia/"'+(active===url?' class="active" aria-current="page"':'')+'>Apoio</a></li>';
     if (aboutLanding && active === url) return `<li><a href="${esc(url)}" class="active" aria-current="page">${esc(name)}</a></li>`;
     return `<li>${a(url, esc(name), active === url ? 'active' : '')}</li>`;
   };
