@@ -1061,3 +1061,38 @@ body{overflow-x:clip;background:#071321}
   .product-detail-page .product-summary--equipment .product-purchase-actions { flex-wrap: wrap; }
   .product-detail-page .product-summary--equipment .product-purchase-actions .button { flex-basis: 100%; }
 }
+
+/* Product and equipment photographs must fit their frames at every viewport. */
+main :is(.category-visual,.category-hero-media,.sector-detail-media,.sector-card-media,.b2b-product-image,.b2b-hero-image) { position: relative; }
+main :is(.category-visual,.category-hero-media,.sector-detail-media,.sector-card-media,.b2b-product-image,.b2b-hero-image) > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+  max-height: 100%;
+}
+main :is(.category-visual,.category-hero-media,.sector-detail-media,.sector-card-media,.b2b-product-image,.b2b-hero-image,.category-photo-grid,.vehicle-finish-samples,.companies-hero-visual,.companies-cta-visual,.winter-photo) img,
+.premium-home main .home-hero-image {
+  object-fit: contain !important;
+  object-position: center !important;
+  transform: none !important;
+}
+
+/* Grid tracks must shrink with the viewport instead of clipping the whole frame. */
+.premium-home .category-hero-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+main :is(.category-hero-grid,.product-hero-grid,.sector-detail,.b2b-hero-grid,.b2b-products-grid,.category-grid) > * { min-width: 0; }
+.category-hero-media { width: 100%; min-width: 0; }
+@media (max-width: 900px) {
+  .premium-home .category-hero-grid { grid-template-columns: minmax(0,1fr); }
+}
+
+/* Show complete cards in the homepage carousel, without a cropped next vehicle. */
+.premium-home .premium-product-track { container-type: inline-size; --showroom-columns: 4; --showroom-gap: .8rem; gap: var(--showroom-gap); }
+.premium-home .premium-showroom .premium-product-card { flex: 0 0 calc((100cqw - (var(--showroom-columns) - 1) * var(--showroom-gap)) / var(--showroom-columns)); min-width: 0; }
+@media (max-width: 1100px) { .premium-home .premium-product-track { --showroom-columns: 3; } }
+@media (max-width: 800px) { .premium-home .premium-product-track { --showroom-columns: 2; } }
+@media (max-width: 500px) { .premium-home .premium-product-track { --showroom-columns: 1; } }
