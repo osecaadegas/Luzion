@@ -76,8 +76,8 @@ test('company sectors have photographed cards and pages with published solutions
     const path = `/empresas/${slug}/`;
     assert.ok(companies.includes(`href="${path}"`));
     const page = pages.get(path);
-    assert.ok(page && page.includes('Escolha a solução para a tarefa'));
-    assert.match(page, /class="sector-detail-media"><img src="\/assets\//);
+    assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':'Escolha a solução para a tarefa'));
+    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"><img src="\/assets\//:/class="sector-detail-media"><img src="\/assets\//);
     assert.match(page, /data-b2b-proposal/);
     assert.match(page, /href="\/empresas\/"/);
     assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
@@ -622,4 +622,25 @@ test('about landing preserves official identity, four areas and showroom contact
  }
  const html=(await createRenderer({business:{...business,address:'Morada oficial de teste',hours:'Horário de teste',phone:'+351 910 000 000',phoneHref:'+351910000000'}}).getPages()).get('/sobre-nos/');
  assert.match(html,/Morada oficial de teste/);assert.match(html,/Horário de teste/);assert.match(html,/wa.me\/351910000000/);
+});
+
+
+test('construction landing keeps the shared proposal flow, official contacts and requested sections',async()=>{
+ for(const dynamic of [false,true]){
+  const html=(await createRenderer({dynamic,enquiryEndpoint:'/api/enquiries'}).getPages()).get('/empresas/construcao/');
+  assert.match(html,/Grandes projetos\.<br><em>Soluções compactas\./);
+  assert.equal((html.match(/class="construction-application-card"/g)||[]).length,3);
+  assert.match(html,/Equipamentos compactos/);assert.match(html,/Versatilidade em obra/);assert.match(html,/Acompanhamento comercial/);
+  assert.match(html,/id="equipamentos"/);assert.match(html,/href="\/maquinaria\/"/);
+  assert.match(html,/data-b2b-sector="construcao"/);assert.match(html,/data-b2b-form="true"/);
+  assert.equal((html.match(/id="enquiry-form"/g)||[]).length,1);
+  assert.match(html,/action="\/api\/enquiries"/);
+  for(const id of ['form-business-sector','form-business-simulation','form-privacy','form-marketing'])assert.ok(html.includes('id="'+id+'"'));
+  const marketing=html.match(/<input[^>]+id="form-marketing"[^>]*>/)[0];assert.doesNotMatch(marketing,/checked/);
+  assert.match(html,/href="\/politica-privacidade\/"/);assert.match(html,/Assistente virtual com IA/);
+  assert.match(html,/<summary class="active" aria-current="true">Empresas/);assert.match(html,/<summary>Apoio/);
+  assert.ok(html.includes('https://wa.me/'+business.phoneHref.replace(/\D/g,'')));assert.ok(html.includes(business.address));
+  assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/empresas\/construcao\/"/);
+  assert.doesNotMatch(html,/alt="(?:A |Fotografia da )?equipa.*capacete/i);
+ }
 });

@@ -1,0 +1,66 @@
+.construction-landing { --construction-blue:#08afff; --construction-line:#ffffff24; background:#05121c; color:#f6f9fc; }
+.construction-landing main { background:radial-gradient(ellipse at 70% 20%,#0b2132,#05121c 75%); }
+.construction-landing .container { max-width:1500px; }
+.construction-landing .site-header { background:#040e18f5; border-color:#173047; }
+.construction-landing .brand-copy { display:none; }
+.construction-landing .brand-logo { width:150px; }
+.construction-landing .header-inner { min-height:74px; }
+.construction-landing .nav-dropdown summary.active { border-bottom:3px solid #009fff; padding-block:1.7rem; }
+.construction-landing .header-actions .premium-whatsapp { border-radius:999px; background:#008cf2; }
+.construction-landing em { color:var(--construction-blue); font-style:normal; }
+.construction-landing .button-primary { background:linear-gradient(110deg,#06afff,#0879ed); border:1px solid #168fff; }
+.construction-landing .button { border-radius:10px; gap:15px; }
+.construction-landing .button-outline { border-color:#9bb3c7; background:#07162288; color:#fff; }
+.construction-landing .button-outline svg { width:23px; height:23px; color:#c2d4e5; }
+.construction-landing .button:hover { box-shadow:0 6px 25px #008dff25; }
+.construction-hero { position:relative; isolation:isolate; overflow:hidden; min-height:430px; background:#091826; }
+.construction-hero-photo { position:absolute; inset:0 0 0 36%; z-index:-2; background:#122535; }
+.construction-hero-photo img { width:100%; height:100%; object-fit:contain; object-position:center; filter:brightness(.85); }
+.construction-hero::after { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(90deg,#05121c 3%,#05121cf2 29%,#05121ca6 45%,#05121c05 80%),linear-gradient(0deg,#05121c88,transparent 30%); }
+.construction-hero-content { padding-block:20px 55px; }
+.construction-hero .breadcrumbs { margin-bottom:33px; color:#b5c8d8; font-size:.78rem; }
+.construction-hero-copy { max-width:620px; }
+.construction-hero .eyebrow { font-size:.8rem; color:#e4edf4; margin:0 0 12px; letter-spacing:.1em; }
+.construction-accent { display:block; height:4px; width:45px; background:var(--construction-blue); border-radius:2px; margin-bottom:16px; }
+.construction-hero h1 { font-size:clamp(2.5rem,4vw,4.4rem); line-height:1.04; letter-spacing:-.04em; max-width:17ch; margin-bottom:20px; text-wrap:initial; }
+.construction-hero p { color:#d5e0e9; font-size:1.15rem; line-height:1.5; max-width:34ch; }
+.construction-hero .actions { margin-top:25px; }
+.construction-pillars { position:relative; z-index:1; margin-top:-12px; padding-bottom:32px; }
+.construction-pillars ul { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:15px; list-style:none; padding:0; margin:0; }
+.construction-pillars li { display:flex; align-items:center; gap:20px; border:1px solid var(--construction-line); border-radius:12px; background:linear-gradient(125deg,#0d2130f5,#071823f5); padding:22px; min-width:0; }
+.construction-pillars svg { width:43px; height:43px; flex:0 0 43px; color:#09b4ff; }
+.construction-pillars h2 { font-size:1rem; line-height:1.2; margin:0 0 7px; letter-spacing:-.015em; }
+.construction-pillars p { color:#c0cfdb; font-size:.8rem; line-height:1.45; margin:0; }
+.construction-editorial { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:clamp(30px,5vw,75px); align-items:center; padding-block:10px 38px; scroll-margin-top:100px; }
+.construction-editorial-photo { aspect-ratio:1.65; border:1px solid var(--construction-line); border-radius:16px; overflow:hidden; background:#102332; }
+.construction-editorial-photo img { display:block; width:100%; height:100%; object-fit:contain; }
+.construction-landing h2 { font-size:clamp(1.7rem,2.7vw,2.9rem); line-height:1.1; letter-spacing:-.03em; margin:0 0 15px; }
+.construction-landing .construction-pillars h2 { font-size:1rem; margin-bottom:7px; }
+.construction-editorial p { color:#cad7e1; line-height:1.6; margin-bottom:24px; max-width:52ch; }
+.construction-editorial .button { font-size:.88rem; padding:.75rem 1.1rem; }
+.construction-applications { padding-block:28px 34px; border-top:1px solid #ffffff0f; }
+.construction-section-heading h2 { font-size:clamp(1.7rem,2.4vw,2.4rem); margin-bottom:10px; }
+.construction-section-heading .construction-accent { width:38px; height:3px; margin-bottom:12px; }
+.construction-section-heading p { color:#c5d4df; font-size:.95rem; margin-bottom:25px; }
+.construction-application-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:18px; }
+.construction-application-card { min-width:0; display:flex; flex-direction:column; border:1px solid var(--construction-line); border-radius:14px; overflow:hidden; background:linear-gradient(140deg,#102333,#071723); }
+.construction-application-photo { height:205px; background:#102131; }
+.construction-application-photo img { display:block; width:100%; height:100%; object-fit:contain; }
+.construction-application-copy { padding:0 18px 22px; position:relative; flex:1; }
+.construction-application-copy svg { display:block; width:29px; height:29px; margin-top:-12px; margin-bottom:9px; color:#02b4ff; filter:drop-shadow(0 1px 5px #05121c); }
+.construction-application-copy h3 { font-size:1.1rem; letter-spacing:-.02em; line-height:1.2; margin:0 0 9px; }
+.construction-application-copy p { font-size:.83rem; line-height:1.5; color:#c0cfdb; margin:0; }
+.construction-final { padding-block:0 42px; }
+.construction-project-card { position:relative; isolation:isolate; overflow:hidden; background:#0b1c2a; border:1px solid #176a96; border-radius:17px; }
+.construction-project-photo { position:absolute; inset:0 0 0 45%; z-index:-2; }
+.construction-project-photo img { width:100%; height:100%; object-fit:contain; object-position:center; filter:brightness(.65); }
+.construction-project-card::after { content:''; position:absolute; inset:0; z-index:-1; background:linear-gradient(95deg,#081a28 10%,#081a28f0 38%,#081a2877 70%,#081a2800); }
+.construction-project-copy { padding:32px; min-height:230px; }
+.construction-project-copy h2 { max-width:23ch; }
+.construction-project-copy p { max-width:60ch; color:#d0dde7; line-height:1.55; margin:0; }
+.construction-project-copy .actions { margin-top:23px; }
+@media(min-width:1051px) { .construction-landing .header-inner { grid-template-columns:160px minmax(0,1fr) auto; gap:15px; } .construction-landing .main-menu { gap:clamp(13px,1.8vw,25px); } .construction-landing .main-menu>li>a,.construction-landing .menu-product-top>a,.construction-landing .nav-dropdown summary { font-size:.85rem; } .construction-landing .header-phone { font-size:.8rem; } }
+@media(min-width:1251px) { .construction-landing .header-phone { display:inline-flex; } }
+@media(max-width:1050px) { .construction-landing .nav-dropdown summary.active { padding:.75rem 0; } .construction-pillars li { gap:12px; padding:16px; } .construction-pillars svg { flex-basis:33px; width:33px; height:33px; } }
+@media(max-width:800px) { .construction-hero-photo { inset:0 0 0 20%; } .construction-hero-copy { max-width:550px; } .construction-pillars ul { grid-template-columns:minmax(0,1fr); gap:10px; } .construction-editorial { grid-template-columns:minmax(0,1fr); gap:27px; } .construction-application-grid { grid-template-columns:minmax(0,1fr); } .construction-application-photo { height:240px; } .construction-project-copy { padding:26px; } }
+@media(max-width:500px) { .construction-landing .brand-logo { width:125px; } .construction-hero { padding-top:220px; } .construction-hero-photo { inset:0 0 auto; height:275px; } .construction-hero::after { background:linear-gradient(0deg,#05121c 12%,#05121cdd 53%,transparent 90%); } .construction-hero-content { padding-block:20px 40px; } .construction-hero .breadcrumbs { position:absolute; top:15px; left:16px; margin:0; font-size:.7rem; } .construction-hero .eyebrow { font-size:.73rem; } .construction-hero h1 { font-size:2.55rem; max-width:none; } .construction-hero p { font-size:1rem; } .construction-hero .actions { align-items:stretch; flex-direction:column; gap:11px; } .construction-pillars { margin-top:0; padding-block:5px 25px; } .construction-editorial { padding-bottom:28px; } .construction-editorial .button { font-size:.77rem; padding-inline:.8rem; gap:10px; } .construction-applications { padding-top:25px; } .construction-project-photo { inset:0 0 0 15%; } .construction-project-copy { padding:24px 18px; } .construction-project-copy h2 { font-size:1.9rem; } .construction-project-copy p { font-size:.9rem; } .construction-project-copy .actions { align-items:stretch; flex-direction:column; gap:10px; } }
