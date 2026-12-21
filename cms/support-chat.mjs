@@ -1,3 +1,4 @@
+import { amOfferInstructions, rememberAmOffer, progressiveAmOffer } from './support-chat-am-offer.mjs';
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
 import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
@@ -356,6 +357,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const userTurns = contents.filter(turn=>turn.role==='user').map(turn=>normaliseQuestion(turn.parts[0].text));
       const memory = !inWhatsApp ? webMemory(contents, context) : context;
       if (!inWhatsApp) Object.assign(context, memory);
+      rememberAmOffer(contents, context, payload.currentMessage);
       const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
       const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
       const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
@@ -394,6 +396,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
       const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
+      const amResponse = language==='pt' ? progressiveAmOffer(text, context, campaign, channel, contents) : null;
       const captureUpdate = !inWhatsApp && (webContactUpdate(text) || webConsentUpdate(text));
       const humanContact = /(?:impaciente|numero|n[uú]mero|contacto|contactar|falar|pessoa|humano|equipa).{0,55}(?:equipa|pessoa|humano|telefone|whatsapp|numero|n[uú]mero)|\bhumano\b/.test(text);
       const identityQuestion = /\b(?:como se chama|com quem estou|es humana|assistente virtual|falar com uma pessoa)\b/.test(text);
@@ -406,7 +409,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (/\b(?:verde[ -]?agua|vermelho vivo|turquesa)\b/.test(text) && /\b(?:cor|pintura|pintar|carro|sq[34]|modelo)\b/.test(text+' '+subject)) {
         return withContext({ reply: 'Essa cor não está listada como standard de catálogo. O Rosa Morandi cristal + branco, Orquídea Glaciar + branco e Orquídea Névoa cristalina + branco são as cores standard. Turquesa, verde água ou vermelho vivo ficam como personalização sob consulta, sujeita à viabilidade e eventual custo confirmado pela equipa.', links: [] });
       }
-      if (!inWhatsApp && (captureUpdate || reservation) && (context.name || context.contact || context.consent)) {
+      if (!amResponse && !inWhatsApp && (captureUpdate || reservation) && (context.name || context.contact || context.consent)) {
         return withContext(webReservationReply(context));
       }
       const style = await learningInstructions(service, text);
@@ -414,7 +417,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       try {
         answer = await replyWithGemini(providers(req), {
           ...data, facts: { ...data.facts, christmasCampaign: campaign }, context: publicContext,
-          instructions: salesInstructions(channel, language) + (neutral && language==='pt' ? '\nNeste turno use apenas tratamento neutro. Exemplo: «Pode indicar a sua localidade?»' : language==='pt' ? '\nNeste turno acompanha o tom próximo do cliente e trata-o por tu.' : ''), style
+          instructions: salesInstructions(channel, language) + '\n' + amOfferInstructions + (neutral && language==='pt' ? '\nNeste turno use apenas tratamento neutro. Exemplo: «Pode indicar a sua localidade?»' : language==='pt' ? '\nNeste turno acompanha o tom próximo do cliente e trata-o por tu.' : ''), style
         }, contents, fetchImpl);
         generatedReplies.set(answer,answer.reply);
       } catch (error) {
@@ -428,6 +431,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (special) return withContext(special);
       const identity = identityReply(text, language);
       if (identity) return withContext(identity);
+      if (amResponse) return withContext(amResponse);
       if (!answer && simpleGreeting(text)) return withContext({reply:'',links:[]});
       if (!answer) {
         const identity = identityReply(text, language);

@@ -7,7 +7,7 @@ const memorySchema = {
   client: { type: 'string', enum: ['private', 'business'] },
   purpose: { type: 'string', enum: ['commuting', 'mobility', 'landscaping', 'construction', 'transport', 'other'] },
   budget: { type: 'number' }, units: { type: 'number' }, financing: { type: 'boolean' }
-  ,name: { type: 'string' }, zone: { type: 'string' }, payment: { type: 'string' }, licence: { type: 'string' }, contact: { type: 'string' }, consent: { type: 'boolean' }, color: { type: 'string' }, customColor: { type: 'string' }
+  ,school: { type: 'string' }, amOffer: { type: 'boolean' }, name: { type: 'string' }, zone: { type: 'string' }, payment: { type: 'string' }, licence: { type: 'string' }, contact: { type: 'string' }, consent: { type: 'boolean' }, color: { type: 'string' }, customColor: { type: 'string' }
 };
 
 export const contextSchema = { type: 'object', properties: memorySchema, additionalProperties: false };
@@ -24,6 +24,8 @@ export function validatedContext(raw, publishedLinks) {
   if (Number.isInteger(units) && units > 0 && units <= 10_000) context.units = units;
   if (typeof financing === 'boolean') context.financing = financing;
   for (const [key,value] of [['name',name],['zone',zone],['payment',payment],['licence',licence],['contact',contact]]) if (typeof value === 'string' && value.trim().length <= 120 && !(key === 'name' && /^private$/i.test(value.trim()))) context[key]=value.trim();
+  if (typeof raw.school === 'string' && raw.school.trim().length <= 120) context.school=raw.school.trim();
+  if (typeof raw.amOffer === 'boolean') context.amOffer=raw.amOffer;
   if (typeof consent === 'boolean') context.consent=consent;
   for (const [key,value] of [['color',color],['customColor',customColor]]) if (typeof value === 'string' && value.trim().length <= 80) context[key]=value.trim();
   return context;

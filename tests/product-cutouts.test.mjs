@@ -167,7 +167,8 @@ test('every product has a compact overview with its own facts and a single chara
       assert.equal((html.match(/class="product-overview-card"/g) || []).length,1,product.slug);
       assert.equal((html.match(/id="caracteristicas"/g) || []).length,1,product.slug);
       assert.equal((html.match(/id="ficha-tecnica"/g) || []).length,1,product.slug);
-      assert.match(html,/class="[^"]*\bproduct-finish-layout\b[^"]*"/);
+      assert.match(html,/class="product-media-column"/);
+      if (!anglesFor(product.slug)) assert.ok(html.indexOf('id="ficha-tecnica"') < html.indexOf('class="product-summary'),product.slug);
       const overview = html.match(/<section class="product-overview-card"[\s\S]*?<\/section>/)[0];
       assert.ok(overview.includes(product.applications[0] || 'Especificações principais'));
       if (!anglesFor(product.slug)) {

@@ -685,8 +685,9 @@ test('both channels generate sales answers with Gemini before any local fallback
       assert.match(campaign.benefits,/400 €/);
       assert.match(campaign.territory,/Portugal Continental/);
       if (message.includes('sábado')) assert.match(result.reply,/08h.*19h.*por marcação/);
+      else if (message.includes('Como funciona a oferta')) assert.match(result.reply,/400 € com impostos incluídos[\s\S]*zona[\s\S]*escola/);
       else assert.equal(result.reply,martaOpening+expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4?' : ''));
-      assert.equal(isGeminiReply(result),true);
+      assert.equal(isGeminiReply(result),!message.includes('Como funciona a oferta'));
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
       assert.equal(result.handoff,undefined);
       assert.ok(!result.links.some(link=>link.path.startsWith('/contactos/')));
@@ -735,7 +736,7 @@ test('Marta stress: campanha, comparação, sábado, documentos e reserva nos do
   for (const channel of ['web','whatsapp']) {
     const ask=message=>assistant.answer({}, {message},channel);
     const cases=[
-      ['Preciso da carta AM. Como funciona a oferta?',/400 € com IVA/],
+      ['Preciso da carta AM. Como funciona a oferta?',/400 € com impostos incluídos/],
       ['Qual o preço e a diferença entre 3 rodas e 4 rodas?',/ágil.*estacionar.*estabilidade.*7\.995 €.*IVA.*16 anos/],
       ['Sou de Vila Verde. Estão abertos ao sábado?',/não temos horário fixo.*agendar.*visita/i],
       ['Só posso ao sábado, vivo em Vila Verde.',/Ferreiros.*Que sábado e horário/i],
@@ -897,4 +898,35 @@ test('Marta keeps the door open without pushing an unwilling buyer',async()=>{
   assert.match(directSalesReply('estou so a sondar').reply,/SQ3.*SQ4.*fotografias/);
   assert.match(directSalesReply('tenho o orcamento apertado').reply,/carregar em casa/);
   assert.doesNotMatch(directSalesReply('nao tenho interesse').reply,/\?/);
+});
+
+
+test('Marinela: oferta AM progressiva nos dois canais, com memória e sem recolha precoce',async()=>{
+  for(const channel of ['web','whatsapp']) for(const generated of [false,true]) {
+    const assistant=createSupportAssistant({loadSite:async()=>site,now:()=>new Date('2026-12-17T10:00Z'),
+      ...(generated?{apiKey:'test',fetchImpl:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({reply:'Envie nome, telefone e email e autorize o contacto. Exames médicos e segundas tentativas são excluídos.',paths:[]})}]}}]})}:{fetchImpl:offline})});
+    const message='Preciso da carta AM. Como funciona a oferta?';
+    const first=await assistant.answer({}, {message,context:{name:'Marinela'}},channel);
+    assert.ok(first.reply.split(/[.!?]+/u).filter(x=>x.trim()).length<=3,first.reply);
+    assert.ok(first.reply.split('\n').length<=3);
+    assert.match(first.reply,/Olá, Marinela.*Marta.*Braga/);
+    assert.match(first.reply,/400 €.*impostos incluídos.*diretamente à escola/);
+    assert.match(first.reply,/zona.*escola de condução mais próxima/);
+    assert.doesNotMatch(first.reply,/exames médicos|segundas tentativas|email|telefone|consent|autoriz|nome/i);
+    assert.equal(first.handoff,undefined);
+    const second=await assistant.answer({}, {message:'o que inclui?',context:first.context,history:[{role:'user',text:message},{role:'model',text:first.reply}]},channel);
+    assert.match(second.reply,/inscrição.*formação obrigatória.*primeira apresentação.*emissão inicial/s);
+    assert.match(second.reply,/Exames médicos, documentos, deslocações, aulas facultativas e segundas tentativas.*seu cargo/s);
+    const third=await assistant.answer({}, {message:'Sou de Braga. A escola de condução é a Escola do Centro.',context:second.context},channel);
+    assert.equal(third.context.zone,'Braga');
+    assert.match(third.context.school,/Escola do Centro/);
+    assert.equal(third.context.amOffer,true);
+    assert.equal(third.context.licence,'Ainda sem carta AM');
+    assert.doesNotMatch(third.reply,/email|telefone|consent|autoriza|parceir/i);
+    const fourth=await assistant.answer({}, {message:'Quero avançar com a reserva',context:third.context},channel);
+    assert.equal(fourth.context.zone,'Braga');
+    assert.match(fourth.context.school,/Escola do Centro/);
+    if(channel==='whatsapp') {assert.match(fourth.reply,/neste mesmo número/);assert.doesNotMatch(fourth.reply,/indique.*(?:telefone|WhatsApp)|email/i);}
+    else assert.match(fourth.reply,/formulário seguro/);
+  }
 });
