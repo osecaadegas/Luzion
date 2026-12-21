@@ -76,8 +76,8 @@ test('company sectors have photographed cards and pages with published solutions
     const path = `/empresas/${slug}/`;
     assert.ok(companies.includes(`href="${path}"`));
     const page = pages.get(path);
-    assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':'Escolha a solução para a tarefa'));
-    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"[^>]*><img src="\/assets\//:/class="sector-detail-media"[^>]*><img src="\/assets\//);
+    assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':slug==='jardinagem-e-agricultura'?'Equipamento em destaque':'Escolha a solução para a tarefa'));
+    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"[^>]*><img src="\/assets\//:slug==='jardinagem-e-agricultura'?/class="garden-hero"><img src="\/assets\//:/class="sector-detail-media"[^>]*><img src="\/assets\//);
     assert.match(page, /data-b2b-proposal/);
     assert.match(page, /href="\/empresas\/"/);
     assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
