@@ -34,7 +34,7 @@ try {
     for (const route of productPages) {
       await page.goto(`http://127.0.0.1:${server.address().port}${route}`,{waitUntil:'networkidle'});
       const state = await page.evaluate(() => {
-        const layout = document.querySelector('.product-finish-layout');
+        const layout = document.querySelector('.product-finish-layout') || document.querySelector('.product-hero-grid');
         const children = [...layout.children].map(element => element.getBoundingClientRect());
         return {
           overflow: document.documentElement.scrollWidth > innerWidth,
@@ -55,7 +55,7 @@ try {
       assert.deepEqual(state.errors,[],`${route}: broken images`);
       assert.equal(state.panels.length,2,`${route}: two panels`);
       if(width>=1024) assert.ok(Math.abs(state.panels[0].y-state.panels[1].y)<2,`${route}: desktop alignment`);
-      else assert.ok(state.panels[1].y>state.panels[0].y,`${route}: mobile stack`);
+      else assert.ok(Math.abs(state.panels[1].y-state.panels[0].y)>2,`${route}: mobile stack`);
       if (width===1280 && await page.locator('[data-vehicle-config]').count()) {
         await page.locator('[data-vehicle-paint="1"]').click();
         await page.waitForFunction(()=>document.querySelector('[data-product-selection]').textContent.includes('Cor exterior 1'));

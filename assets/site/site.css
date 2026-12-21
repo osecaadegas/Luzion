@@ -1042,3 +1042,11 @@ body{overflow-x:clip;background:#071321}
 .catalogue-shortcuts{display:flex;flex-wrap:wrap;gap:.4rem 1.25rem;align-items:center;justify-content:flex-end}
 .catalogue-shortcuts a{padding-block:.55rem}
 @media(max-width:650px){.catalogue-shortcuts{justify-content:flex-start}}
+
+/* Keep model colour choices directly beneath the vehicle gallery. */
+.product-media-column { min-width: 0; }
+.product-media-column > .vehicle-configurator { margin-top: 1rem; padding: clamp(.9rem,1.5vw,1.25rem); }
+.product-overview-below { margin-top: 1.5rem; }
+@media (max-width: 900px) {
+  .product-detail-page .product-media-column { order: -2; }
+}
