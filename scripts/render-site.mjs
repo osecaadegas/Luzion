@@ -1,6 +1,6 @@
 import {renderSupportLanding,renderSupportRequestForm} from './render-support-landing.mjs';
 import {mediaFrameAttributes} from './render-media-frame.mjs';
-import {renderConstructionLanding} from './render-construction-landing.mjs';
+import {renderConstructionLanding,constructionPhotos} from './render-construction-landing.mjs';
 import {renderAboutLanding} from './render-about-landing.mjs';
 import {renderUrbanLanding} from './render-urban-landing.mjs';
 import {bragaSection} from './braga.mjs';
@@ -604,7 +604,7 @@ function sectorPage(sector) {
   const category = getCategory(sector.categoryId);
   const products = sectorProducts(sector);
   const crumbs = [{ name: 'Início', url: '/' }, { name: 'Empresas', url: '/empresas/' }, { name: sector.title }];
-  const heroImage=sectorImage(sector);
+  const heroImage=sector.slug==='construcao'?constructionPhotos.hero:sectorImage(sector);
   if(sector.slug==='construcao') return layout({path,title:sector.title+' para empresas',description:sector.description+' Conheça os produtos Luzion e peça uma proposta para a sua empresa.',
     body:renderConstructionLanding({business,esc,image,breadcrumbs,heroImage,proposal:businessProposal(sector,true)}),imageUrl:heroImage || '/assets/site/car1-1200.png',structured:[breadcrumbData(crumbs)],bodyClass:'premium-home b2b-page construction-landing'});
   const whatsapp=business.whatsapp?`<a class="button button-outline" data-b2b-whatsapp href="https://wa.me/${esc(business.whatsapp)}?text=${encodeURIComponent(`Olá, gostaria de receber uma proposta comercial para aquisição de equipamentos destinados a ${sector.title.toLowerCase()}.`)}" target="_blank" rel="noopener">Falar por WhatsApp</a>`:'';

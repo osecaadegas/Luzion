@@ -1,6 +1,9 @@
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Measured native sizes. Unknown/CMS assets default to preserving the subject.
 export const mediaAssets={
+ '/assets/construcao/luzion-obra-urbana-hero.webp':{width:1920,height:1080,position:'100% 50%'},
+ '/assets/construcao/luzion-escavadora-em-obra.webp':{width:1920,height:1080,position:'50% 50%'},
+ '/assets/construcao/luzion-escavadora-espacos-reduzidos.webp':{width:1920,height:1080,position:'100% 50%'},
  '/assets/site/hero-1920.jpg':{width:1920,height:1405,position:'88% 50%',hero:{zoom:1.65,maxHeight:80,top:-27,center:72,mobileCenter:50,subject:[.23,.24,.75,.75]}},
  '/assets/Luzion-carros/luzion-red-city.jpeg':{width:2400,height:1792,position:'90% 50%',hero:{zoom:1.6,top:-60,center:85,mobileCenter:68,subject:[.14,.495,.57,.985]}},
  '/assets/campaigns/natal-2026/microcarro-creme.png':{width:1254,height:1254,position:'95% 50%'},
