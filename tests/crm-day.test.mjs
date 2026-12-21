@@ -4,6 +4,40 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 import {legacyAppointments} from '../src/services/contacts.js';
+import {startLiveRefresh} from '../src/core/liveRefresh.js';
+
+test('duas sessões do CRM recebem alterações sem mudar de contacto e recuperam ao voltar ao separador',async()=>{
+  let stored={id:'same-lead',zone:'Braga'},fail=false;
+  const sessions=Array.from({length:2},()=>{
+    const target=new EventTarget(),windowTarget=new EventTarget();
+    let tick,connected=true,visible=true,cancelled=false,value;
+    const live=startLiveRefresh({target,windowTarget,connected:()=>connected,visible:()=>visible,
+      schedule:run=>{tick=run;return 1;},cancel:()=>{cancelled=true;},
+      refresh:async current=>{if(fail)throw Error('offline');await Promise.resolve();if(current())value={...stored};}});
+    return {live,tick:()=>tick(),hide:()=>{visible=false;},show:()=>{visible=true;target.dispatchEvent(new Event('visibilitychange'));},
+      value:()=>value,disconnect:()=>{connected=false;},cancelled:()=>cancelled,windowTarget};
+  });
+  await Promise.all(sessions.map(s=>s.tick()));
+  stored={id:'same-lead',zone:'Vila Verde',qualification:'Carta AM'};
+  sessions[1].hide();await Promise.all(sessions.map(s=>s.tick()));
+  assert.equal(sessions[0].value().zone,'Vila Verde');assert.equal(sessions[1].value().zone,'Braga');
+  sessions[1].show();await new Promise(setImmediate);assert.deepEqual(sessions[1].value(),stored);
+  fail=true;await Promise.all(sessions.map(s=>s.tick()));fail=false;
+  stored={...stored,qualification:'Financiamento'};
+  for(const s of sessions)s.windowTarget.dispatchEvent(new Event('online'));
+  await new Promise(setImmediate);for(const s of sessions)assert.deepEqual(s.value(),stored);
+  for(const s of sessions){s.disconnect();await s.tick();assert.equal(s.cancelled(),true);}
+});
+
+test('atualização não sobrepõe pedidos nem aplica resultados depois de sair do CRM',async()=>{
+  let tick,resolve,requests=0,applied=0;
+  const live=startLiveRefresh({target:new EventTarget(),windowTarget:new EventTarget(),visible:()=>true,
+    schedule:run=>{tick=run;return 1;},cancel:()=>{},refresh:async current=>{
+      requests++;await new Promise(done=>{resolve=done;});if(current())applied++;
+    }});
+  const pending=tick();await tick();assert.equal(requests,1);
+  live.stop();resolve();await pending;assert.equal(applied,0);
+});
 
 test('a agenda de compatibilidade descarta datas inválidas e dados não usados do formulário',()=>{
   const details=['2027-02-28','2027-02-29','2028-02-29','2026-03-10','9999-99-99','sexta-feira',null];

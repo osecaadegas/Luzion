@@ -101,8 +101,8 @@ export async function loadProfile(service,id){
 }
 
 export async function saveSummary(service,id,lead) {
-  if (!service || !id) return;
-  try {
+  if (!service || !id) return false;
+  for(let attempt=0;attempt<2;attempt++)try {
     const p=lead.profile;
     const fields={qualification_summary:lead.summary};
     if(p.zone)fields.location_zone=p.zone;
@@ -114,5 +114,9 @@ export async function saveSummary(service,id,lead) {
     let {error}=await update({...fields,marta_profile:p});
     if(['42703','PGRST204'].includes(error?.code))({error}=await update(fields));
     if (error) throw error;
-  } catch (error) { console.warn('Marta CRM summary unavailable',error.code || 'storage'); }
+    return true;
+  } catch (error) {
+    if(attempt===1)console.warn('Marta CRM summary unavailable',error.code || 'storage');
+  }
+  return false;
 }

@@ -63,16 +63,23 @@ function webReservationReply(context) {
 
 export async function upsertWebLead(service, lead = {}) {
   const contact = boundedText(lead.contact, 120);
-  if (!service || !lead.name || !contact) return { crmSynced: false, skipped: true };
+  if (!service || !contact) return { crmSynced: false, skipped: true };
   const email = contact.includes('@') ? contact.toLowerCase() : null;
   const phone = email ? null : contact.replace(/[^\d+]/g, '');
+  if(email ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) : !/^\+?\d{7,15}$/.test(phone))return {crmSynced:false,skipped:true};
   const details = { channel: 'web', sessionKey: lead.sessionKey || null, consent: Boolean(lead.consent), pending_consent: !lead.consent, marketingConsent:false, model: lead.model || null, color: lead.color || null, customColor: lead.customColor || null, zone: lead.zone || null, paymentMethod: lead.payment || null, amLicense: lead.licence || null, handoff: lead.handoff || null };
   try {
-    let query = service.from('cms_enquiries').select('id').limit(1);
+    let query = service.from('cms_enquiries').select('id,name,details,email,phone').limit(1);
     query = email ? query.ilike('email', email) : query.eq('phone', phone);
     const found = await query.maybeSingle();
     if (found.error) throw found.error;
-    const values = { name: lead.name, email, phone, source: 'web', message: 'Lead capturada pela Marta no chat web.', details, qualification_source: 'web', qualification_summary: Object.entries(details).filter(([,v]) => v).map(([k,v]) => `${k}: ${v}`).join(' · ') };
+    const values = {
+      name: lead.name || found.data?.name || 'Contacto do chat web',
+      email: email || found.data?.email || null,phone: phone || found.data?.phone || null,
+      source:'web',message:'Lead capturada pela Marta no chat web.',
+      details:{...found.data?.details,...Object.fromEntries(Object.entries(details).filter(([,v])=>v!==null))},
+      qualification_source:'web',qualification_summary:Object.entries(details).filter(([,v])=>v).map(([k,v])=>`${k}: ${v}`).join(' · ')
+    };
     if (found.data?.id) {
       const updated = await service.from('cms_enquiries').update(values).eq('id', found.data.id);
       if (updated.error) throw updated.error;
@@ -597,9 +604,10 @@ export function supportChatHandler({ origins, allow, send, assistant, ...options
     try { payload = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
     try {
       const answer = await support.answer(req, payload);
-      if (answer && options.service && answer.context && typeof answer.context.name === 'string' && answer.context.contact) {
+      let webLead;
+      if (answer && options.service && answer.context?.contact) {
         const sessionKey = typeof payload?.sessionId === 'string' ? createHash('sha256').update(payload.sessionId.toLowerCase()).digest('hex') : undefined;
-        await upsertWebLead(options.service, { ...answer.context, sessionKey, model: answer.context.product, handoff: answer.handoff || answer.salesContact });
+        webLead=await upsertWebLead(options.service, { ...answer.context, sessionKey, model: answer.context.product, handoff: answer.handoff || answer.salesContact });
       }
       if (answer && options.service && typeof payload?.sessionId === 'string' &&
           /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(payload.sessionId)) {
@@ -615,9 +623,14 @@ export function supportChatHandler({ origins, allow, send, assistant, ...options
               p_key:key,p_revision:session?.revision || 0,p_turn:randomUUID(),p_history:history,p_answer:answer
             });
             if (saved.error || !saved.data) throw saved.error || new Error('conflict');
-            if(session?.crm_enquiry_id){
-              const stored=await loadProfile(options.service,session.crm_enquiry_id);
-              await saveSummary(options.service,session.crm_enquiry_id,classify(history,false,stored));
+            const enquiryId=webLead?.id || session?.crm_enquiry_id;
+            if(enquiryId){
+              if(!session?.crm_enquiry_id && webLead?.id){
+                const linked=await options.service.from('luzion_web_chat_sessions').update({crm_enquiry_id:enquiryId}).eq('session_key',key).is('crm_enquiry_id',null);
+                if(linked.error)throw linked.error;
+              }
+              const stored=await loadProfile(options.service,enquiryId);
+              await saveSummary(options.service,enquiryId,classify(history,false,stored));
             }
           }
         } catch(error) { console.warn('Marta session save failed',error.code || 'storage'); }

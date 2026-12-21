@@ -22,6 +22,8 @@
 }
 @media(min-width:768px) and (max-width:1199px){
   #main .lead-table :is(th,td) {padding-inline:.4rem}
+  #main .lead-table td:last-child {white-space:normal;min-width:8rem}
+  #main .lead-table td:last-child :is(button,.contact-links) {margin-inline:0}
   .lead-table .lead-identity {min-width:8rem;gap:.45rem}
   .lead-table .lead-preview span {display:none}
   .lead-table .lead-preview svg {display:block}

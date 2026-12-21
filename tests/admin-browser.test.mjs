@@ -90,7 +90,7 @@ function authFixture() {
     rpc(name,args){
       if(name==='cms_search_referral_leads' && args?.p_search==='Ana')return ok({total:1,items:[{
         id:'lead',name:'Ana Exemplo',phone:'+351910000000',source:'whatsapp',status:'new',location_zone:'Braga',
-        has_unread_team_reply:true,qualification_summary:'Quer conhecer o SQ4.'
+        has_unread_team_reply:true,qualification_summary:'Quer conhecer o SQ4.',...window.martaLeadUpdates
       }]});
       if(name==='cms_whatsapp_conversation_status')return ok({paused:true,followUp:false});
       if(name==='cms_customer_reply_notifications')return ok({martaTotal:0,teamTotal:0,items:[]});
@@ -263,7 +263,11 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await value('#main input[type=search]','Ana');
     await waitFor('Boolean(document.querySelector(".lead-table .needs-attention .contact-links"))');
     await checkLayout('contactos');
-    await click('.lead-table td:last-child button:last-child');
+    await run(`window.martaLeadUpdates={location_zone:'Vila Verde',payment_preference:'finance'};window.dispatchEvent(new Event('focus'))`);
+    await waitFor('document.querySelector(".lead-table")?.textContent.includes("Vila Verde")&&document.querySelector(".lead-table")?.textContent.includes("Financiamento")');
+    assert.equal(await run('document.querySelector("#main input[type=search]").value'),'Ana');
+    assert.equal(await run('document.querySelectorAll(".lead-table [data-lead-id]").length'),1);
+    await click('.lead-table .lead-preview');
     await waitFor('document.querySelector("#admin-dialog[open]")?.textContent.includes("Retomar a Marta")');
     assert.ok(await run('document.querySelector("#admin-dialog").textContent.includes("Quer conhecer o SQ4.")'));
     await click('#admin-dialog .appointment-editor summary');

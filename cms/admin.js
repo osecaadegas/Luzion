@@ -1,3 +1,4 @@
+import {startLiveRefresh} from '../src/core/liveRefresh.js';
 import {operatorReplyState,operatorReplyNotice} from './operator-reply-state.mjs';
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
 import {productPhoto} from '../src/components/productPhoto.js';
@@ -2212,7 +2213,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     return {kind,control};
   });
   let version=0,timer;
-  let expandedPreview=null;
+  let expandedPreview=null,listSnapshot;
   if(initialLead) return edit(initialLead);
   const resetFilters=()=>{
     for(const input of Object.values(listControls)){
@@ -2230,7 +2231,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   });
   void refreshIndicators();
   button('Limpar filtros',advanced,()=>{resetFilters();return paint();});
-  async function paint(page=0) {
+  async function paint(page=0,snapshot) {
     activeListPage=page;
     const request=++version;
     if(!content.isConnected)return;
@@ -2239,8 +2240,10 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     for(const {status,owner,control} of pills)control.setAttribute('aria-pressed',String(!route.naoLidas && !due.checked && filter.value===status && employee.value===owner));
     result.textContent='A carregar contactos…';content.replaceChildren();
     try {
-      const {items,total}=await query(db.rpc('cms_search_referral_leads',params(page)));
+      const {items,total}=snapshot || await query(db.rpc('cms_search_referral_leads',params(page)));
       if(request!==version || !content.isConnected) return;
+      listSnapshot=JSON.stringify({items,total});
+      expandedPreview=null;
       result.textContent=total===1?'1 contacto encontrado':total+' contactos encontrados';
       if(!items.length) {element('p','Sem contactos para os filtros atuais.',content);return;}
       if(display.value==='board') {
@@ -2389,47 +2392,60 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
       }
     }
     if(whatsapp.data)renderContactChat(overview,id,whatsapp.data);
-    if(item.qualification_summary || item.source==='sandrine' || whatsapp.data || item.sales_contact_requested_at) {
+    if(item.qualification_summary || ['sandrine','web'].includes(item.source) || whatsapp.data || item.sales_contact_requested_at) {
       const qualification=panel('Qualificação da Marta');
-      const fields=element('dl',null,qualification);fields.className='details-list';
-      const profile=item.qualification_summary?.startsWith('Temperatura: ');
-      if(profile){
-        for(const line of item.qualification_summary.split('\n')){
-          const at=line.indexOf(': ');
-          if(at<1)continue;
-          element('dt',line.slice(0,at),fields);
-          element('dd',line.slice(at+2),fields);
+      const renderQualification=()=>{
+        qualification.replaceChildren();element('h2','Qualificação da Marta',qualification);
+        const fields=element('dl',null,qualification);fields.className='details-list';
+        const profile=item.qualification_summary?.startsWith('Temperatura: ');
+        if(profile){
+          for(const line of item.qualification_summary.split('\n')){
+            const at=line.indexOf(': ');
+            if(at<1)continue;
+            element('dt',line.slice(0,at),fields);
+            element('dd',line.slice(at+2),fields);
+          }
+        }else if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
+        const benefit=martaQualification.benefit[item.campaign_choice];
+        const conversation=whatsapp.data?.channel==='web'
+          ? whatsapp.data.paused?'Chat do site · Equipa em atendimento':'Chat do site · Acompanhamento pedido, Marta ativa'
+          : whatsapp.data
+          ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
+          : item.source==='sandrine'?'Chat do site · Pedido de contacto recebido':null;
+        for(const [label,value] of [
+          ['Localização',!profile && item.location_zone],['Carta de condução',!profile && martaQualification.licence[item.license_status]],
+          ['Idade indicada',!profile && item.age_info && item.age_info+' anos'],
+          ['Apoio dos pais ou encarregado de educação',item.age_info && item.age_info<18 && item.parental_support!==null && item.parental_support!==undefined
+            ? item.parental_support?'Confirmado':'Sem apoio indicado pelo cliente':null],
+          ['Modalidade de pagamento',!profile && martaQualification.payment[item.payment_preference]],
+          ['Campanha',benefit && (item.campaign_choice_confirmed?'Escolha confirmada · ':'Interesse indicado · ')+benefit],
+          ['Intenção',martaQualification.intent[item.qualification_intent]],['Conversa',conversation],
+          ['Melhor hora para ligar',item.sales_contact_availability],['Comercial que assumiu a lead',item.assigned_agent_name],
+          ['Alerta à equipa',item.sales_contact_requested_at && (item.lead_notified_at?'Primeiro alerta enviado':'A aguardar envio')]
+        ]) {
+          if(!value)continue;
+          element('dt',label,fields);element('dd',value,fields);
         }
-      }else if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
-      const benefit=martaQualification.benefit[item.campaign_choice];
-      const conversation=whatsapp.data?.channel==='web'
-        ? whatsapp.data.paused?'Chat do site · Equipa em atendimento':'Chat do site · Acompanhamento pedido, Marta ativa'
-        : whatsapp.data
-        ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
-        : item.source==='sandrine'?'Chat do site · Pedido de contacto recebido':null;
-      for(const [label,value] of [
-        ['Localização',!profile && item.location_zone],['Carta de condução',!profile && martaQualification.licence[item.license_status]],
-        ['Idade indicada',!profile && item.age_info && item.age_info+' anos'],
-        ['Apoio dos pais ou encarregado de educação',item.age_info && item.age_info<18 && item.parental_support!==null && item.parental_support!==undefined
-          ? item.parental_support?'Confirmado':'Sem apoio indicado pelo cliente':null],
-        ['Modalidade de pagamento',!profile && martaQualification.payment[item.payment_preference]],
-        ['Campanha',benefit && (item.campaign_choice_confirmed?'Escolha confirmada · ':'Interesse indicado · ')+benefit],
-        ['Intenção',martaQualification.intent[item.qualification_intent]],['Conversa',conversation],
-        ['Melhor hora para ligar',item.sales_contact_availability],['Comercial que assumiu a lead',item.assigned_agent_name],
-        ['Alerta à equipa',item.sales_contact_requested_at && (item.lead_notified_at?'Primeiro alerta enviado':'A aguardar envio')]
-      ]) {
-        if(!value)continue;
-        element('dt',label,fields);element('dd',value,fields);
-      }
-      if(!item.qualification_summary) element('p','Ainda sem dados de qualificação.',qualification);
-      if(canManageSales() && item.sales_contact_requested_at && !item.assigned_agent_id) {
-        button('Tentar alertas pendentes',qualification,async()=>{
-          if(!requireClean())return;
-          const result=await salesRequest('/admin/sales-leads/'+id+'/retry','POST');
-          done(result.sent?result.sent+' alerta(s) aceite(s) pela Meta.':'Não foram enviados novos alertas.');
-          await edit(id);
-        });
-      }
+        if(!item.qualification_summary) element('p','Ainda sem dados de qualificação.',qualification);
+        if(canManageSales() && item.sales_contact_requested_at && !item.assigned_agent_id) {
+          button('Tentar alertas pendentes',qualification,async()=>{
+            if(!requireClean())return;
+            const result=await salesRequest('/admin/sales-leads/'+id+'/retry','POST');
+            done(result.sent?result.sent+' alerta(s) aceite(s) pela Meta.':'Não foram enviados novos alertas.');
+            await edit(id);
+          });
+        }
+      };
+      renderQualification();
+      const qualificationColumns='qualification_summary,location_zone,license_status,age_info,parental_support,payment_preference,campaign_choice,campaign_choice_confirmed,qualification_intent,sales_contact_availability,assigned_agent_name,sales_contact_requested_at,lead_notified_at,assigned_agent_id';
+      let qualificationSnapshot=JSON.stringify(qualificationColumns.split(',').map(key=>item[key]));
+      startLiveRefresh({connected:()=>qualification.isConnected,refresh:async current=>{
+        const fresh=await query(db.from('cms_enquiries').select(qualificationColumns).eq('id',id).single());
+        if(!current())return;
+        const snapshot=JSON.stringify(qualificationColumns.split(',').map(key=>fresh[key]));
+        if(snapshot===qualificationSnapshot)return;
+        qualificationSnapshot=snapshot;Object.assign(item,fresh);renderQualification();
+      }});
     }
     const commercialActions=toolbar(commercial);commercialActions.classList.add('lead-commercial-actions');
     if(canManage()) button('Registar venda deste contacto',commercialActions,async()=>{
@@ -2571,40 +2587,20 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
   };
   const initialPage=/^\d{1,5}$/.test(route.pagina || '')?Number(route.pagina):0;
   void paint(initialPage);
-  let listPollBusy=false;
-  const listPoll=setInterval(async()=>{
-    if(!content.isConnected){clearInterval(listPoll);listObserver.disconnect();return;}
-    if(document.hidden || listPollBusy)return;
-    listPollBusy=true;
-    try {
+  const listPoll=startLiveRefresh({connected:()=>content.isConnected,
+    refresh:async current=>{
       const polledVersion=version;
-      const {items,total}=await query(db.rpc('cms_search_referral_leads',params(activeListPage)));
-      if(polledVersion!==version||!content.isConnected)return;
-      const visible=new Map(items.map(item=>[item.id,item]));
-      const rows=[...content.querySelectorAll('[data-lead-id]')];
-      if(!content.contains(document.activeElement) && (rows.length!==items.length || rows.some(node=>!visible.has(node.dataset.leadId)))) {
-        void refreshIndicators();
-        await paint(activeListPage);
-        return;
+      const snapshot=await query(db.rpc('cms_search_referral_leads',params(activeListPage)));
+      if(!current() || polledVersion!==version)return;
+      // Do not replace an open preview, focused control or unsaved inline edit.
+      if(JSON.stringify({items:snapshot.items,total:snapshot.total})!==listSnapshot && !content.contains(document.activeElement) && !expandedPreview?.isConnected){
+        await paint(activeListPage,snapshot);
       }
-      for(const node of content.querySelectorAll('[data-lead-id]')) {
-        const item=visible.get(node.dataset.leadId);
-        if(!item)continue;
-        node.classList.toggle('needs-attention',!!item.has_unread_team_reply);
-        if(node.tagName==='TR') {
-          node.cells[4].replaceChildren();
-          if(item.has_unread_marta_reply)element('span','Respondeu à Marta',node.cells[4]).className='status-tag status-unread status-reply-marta';
-          if(item.has_unread_team_reply)element('span','Resposta à equipa',node.cells[4]).className='status-tag status-unread status-reply-team';
-        } else {
-          node.querySelectorAll('.status-reply-marta,.status-reply-team').forEach(badge=>badge.remove());
-          if(item.has_unread_marta_reply)element('span','Respondeu à Marta',node).className='status-tag status-unread status-reply-marta';
-          if(item.has_unread_team_reply)element('span','Resposta à equipa',node).className='status-tag status-unread status-reply-team';
-        }
-      }
-    } catch {} finally {listPollBusy=false;}
-  },8000);
+      if(current())await refreshIndicators();
+    },onError:()=>{result.textContent='Atualização automática interrompida. Voltaremos a tentar.';}
+  });
   const listObserver=new MutationObserver(()=>{
-    if(!content.isConnected){clearInterval(listPoll);listObserver.disconnect();}
+    if(!content.isConnected){listPoll.stop();listObserver.disconnect();}
   });
   listObserver.observe(main,{childList:true});
   async function whatsappContactRecoveryPreview() {

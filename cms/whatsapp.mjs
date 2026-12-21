@@ -257,6 +257,11 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
     }));
     let customerName = typeof sync?.contact_name === 'string' ? sync.contact_name : null;
     let contactId = sync?.contact_id;
+    // Persist the inbound qualification even when Marta is paused or sending fails.
+    if(sync?.status!=='ambiguous' && contactId){
+      const stored=await loadProfile(service,contactId);
+      await saveSummary(service,contactId,classify([question || ''],false,stored));
+    }
 
     const claim = valueOf(await service.rpc('luzion_whatsapp_claim_reply', { p_phone: phone, p_message: id }));
     if (claim === 'busy') throw new Error('Another WhatsApp reply is in progress');
@@ -346,6 +351,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       if (internalOnly(answer.reply)) answer = { reply: "Podemos continuar por aqui. Que informação pretende sobre a compra?" };
       const savedProfile=sync?.status==='ambiguous'?{}:await loadProfile(service,contactId);
       const triage = classify(customerMessages,Boolean(answer.salesContact || submission),savedProfile);
+      if(sync?.status!=='ambiguous')await saveSummary(service,contactId,triage);
       const unrelatedProduct = /\b(?:bicicleta|bike|bicycle)\b/i.test(question);
       if (unrelatedProduct && answer.handoff && !/\b(?:humano|pessoa|colaborador|liguem|contactem)\b/i.test(question)) {
         answer = { reply: 'De momento não temos bicicletas no catálogo. Se procura mobilidade elétrica, posso mostrar os microcarros SQ3 e SQ4. Que utilização tem em mente?' };

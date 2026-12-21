@@ -2,6 +2,43 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { storeInboundChatMedia,verifyChatMedia } from '../cms/chat-media.mjs';
 import { crmConversation } from '../cms/crm-conversation.mjs';
+import {whatsappWebhook} from '../cms/whatsapp.mjs';
+import {createHmac} from 'node:crypto';
+import {Readable} from 'node:stream';
+
+test('WhatsApp atualiza a qualificação com Marta pausada, modelo indisponível ou falha de envio',async()=>{
+  for(const mode of ['paused','model-failed','send-failed','ambiguous']){
+    let saved={},writes=0,status;
+    const service={from(table){
+      let updates;
+      const data=()=>table==='cms_enquiries'?{marta_profile:saved.marta_profile || {model:'SQ4'}}:
+        table==='luzion_whatsapp_leads'?{chat_context:{},operator_taken_over_at:mode==='paused'?'now':null}:[];
+      const builder={upsert(){return this;},select(){return this;},eq(){return this;},neq(){return this;},lte(){return this;},order(){return this;},limit(){return this;},is(){return this;},
+        update(value){updates=value;return this;},async single(){return {data:data()};},async maybeSingle(){return {data:data()};},
+        then(resolve,reject){return Promise.resolve().then(()=>{
+          if(table==='cms_enquiries' && updates){saved={...saved,...updates};writes++;}
+          return {data:data()};
+        }).then(resolve,reject);}};
+      return builder;
+    },async rpc(name){return {data:name==='luzion_whatsapp_sync_contact'?{status:mode==='ambiguous'?'ambiguous':'matched',contact_id:'contact'}:
+      name==='luzion_whatsapp_claim_reply'?'claimed':null};}};
+    const handler=whatsappWebhook({service,publicOrigin:'https://example.invalid',
+      settings:{verifyToken:'test',appSecret:'test-secret',phoneNumberId:'test-number'},
+      sales:{registerAgentMessage:async()=>null,flush:async()=>{}},
+      assistant:{answer:async()=>{if(mode==='model-failed')throw Error('offline');return {reply:'Podemos continuar por aqui.',context:{}};}},
+      transport:{available:true,graphRequest:async()=>Response.json({}),sendPayload:async()=>{throw Error('send unavailable');}},
+      send:(_res,code)=>{status=code;}});
+    const raw=JSON.stringify({object:'whatsapp_business_account',entry:[{changes:[{value:{metadata:{phone_number_id:'test-number'},
+      messages:[{from:'351912345678',id:'isolated-message',type:'text',timestamp:String(Math.floor(Date.now()/1000)),
+        text:{body:'Sou de Braga, prefiro financiamento e já tenho carta AM.'}}]}}]}]});
+    const req=Object.assign(Readable.from([Buffer.from(raw)]),{method:'POST',headers:{'content-type':'application/json',
+      'x-hub-signature-256':'sha256='+createHmac('sha256','test-secret').update(raw).digest('hex')}});
+    await handler(req,{});
+    if(mode==='ambiguous'){assert.equal(writes,0);continue;}
+    assert.ok(writes>0,mode);assert.equal(saved.location_zone,'Braga',mode);assert.equal(saved.payment_preference,'finance',mode);
+    assert.equal(saved.marta_profile.model,'SQ4',mode);assert.equal(status,mode==='paused'?200:500);
+  }
+});
 
 const image=Buffer.from('89504e470d0a1a0a00000000','hex');
 const id='00000000-0000-4000-8000-000000000001';

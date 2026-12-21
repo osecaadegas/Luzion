@@ -165,6 +165,47 @@ test('web CRM lead upsert updates the same contact and survives CRM failure', as
   assert.equal(rows[0].details.paymentMethod, 'Financiamento');
   assert.equal(rows[0].details.marketingConsent,false);
   assert.equal((await upsertWebLead(null, { name: 'Joana', contact: '912345678' })).crmSynced, false);
+  assert.equal((await upsertWebLead(service,{contact:'Não indicado'})).skipped,true);
+  assert.equal(rows.length,1);
+});
+
+test('web: primeiro contacto sem nome fica ligado à sessão e qualificado no mesmo turno',async()=>{
+  let lead=null,session=null;
+  const service={from(table){
+    let update,insert;
+    const builder={select(){return this;},limit(){return this;},ilike(){return this;},eq(){return this;},gt(){return this;},is(){return this;},
+      update(value){update=value;return this;},insert(value){insert=value;return this;},
+      async maybeSingle(){
+        if(insert){lead={id:'saved-lead',...insert};return {data:lead};}
+        return {data:table==='cms_enquiries'?lead:session};
+      },then(resolve,reject){return Promise.resolve().then(()=>{
+        if(update)Object.assign(table==='cms_enquiries'?lead:session,update);
+        return {data:null,error:null};
+      }).then(resolve,reject);}};
+    return builder;
+  },async rpc(name,args){
+    if(name==='luzion_marta_active_styles')return {data:[]};
+    assert.equal(name,'luzion_save_web_chat_turn');
+    session={revision:1,history:args.p_history,crm_enquiry_id:null};return {data:true};
+  }};
+  const response=await post(makeHandler({service,fetchImpl:offline}),{
+    sessionId:'00000000-0000-4000-8000-000000000001',message:'Sou de Braga, prefiro pronto pagamento e já tenho carta AM.',
+    context:{contact:'912345678'}
+  });
+  assert.equal(response.status,200);assert.equal(session.crm_enquiry_id,lead.id);
+  assert.equal(lead.name,'Contacto do chat web');assert.equal(lead.location_zone,'Braga');
+  assert.equal(lead.payment_preference,'cash');assert.match(lead.qualification_summary,/Braga/);
+  assert.equal(lead.details.marketingConsent,false);
+});
+
+test('qualificação do CRM repete uma falha transitória e mantém os dados comerciais',async()=>{
+  const {classify,saveSummary}=await import('../cms/marta-triage.mjs');
+  let attempts=0,saved;
+  const service={from:()=>({update:fields=>({eq:async()=>{
+    attempts++;if(attempts===1)return {error:{code:'503'}};saved=fields;return {};
+  }})})};
+  assert.equal(await saveSummary(service,'contact',classify(['Sou de Braga e quero o SQ4. Prefiro financiamento.'])),true);
+  assert.equal(attempts,2);assert.equal(saved.location_zone,'Braga');assert.equal(saved.payment_preference,'finance');
 });
 
 test('the chat sends public catalogue facts and scrubbed recent turns to Gemini', async () => {
