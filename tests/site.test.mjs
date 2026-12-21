@@ -463,8 +463,8 @@ test('published product pages show their own price, documented specs and gallery
   for (const product of publishedProducts) {
     const page = read(`produtos/${product.slug}/index.html`);
     assert.ok(page.includes('data-product-gallery'), product.slug);
-    assert.ok(page.includes(`data-gallery-index="0"`) === (product.images.length > 1), product.slug);
-    assert.ok(page.includes('data-gallery-next') === (product.images.length > 1), product.slug);
+    assert.ok(page.includes(`data-gallery-index="0"`) === (product.images.length > 1 && !['urban','assisted'].includes(product.categoryId)), product.slug);
+    assert.ok(page.includes('data-gallery-next') === (product.images.length > 1 && !['urban','assisted'].includes(product.categoryId)), product.slug);
     const expectedPrice = product.price?.amount != null ? `${new Intl.NumberFormat('de-DE').format(product.price.amount)} €` : 'Sob consulta';
     assert.ok(page.includes(expectedPrice), product.slug);
     const sheet = xiangyuanSpecSheet(product);
