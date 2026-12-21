@@ -10,9 +10,9 @@
 - No site, um contacto válido pode originar ficha antes de o cliente indicar o nome, com a identificação explícita «Contacto do chat web». A sessão fica ligada à ficha criada no próprio turno e recebe a qualificação imediatamente. Atualizações preservam o outro meio de contacto e os detalhes anteriores que não foram substituídos.
 - A tabela permite quebrar as ações em tablet, eliminando a largura excedente encontrada pelo teste a 768 px.
 
-## Acessos: ponto pendente
+## Acessos: leitura partilhada concluída
 
-A base de dados online confirmou que os comerciais só consultam contactos atribuídos a si. A alteração para leitura de todos os contactos/conversas por todos os comerciais ativos foi bloqueada pela revisão automática de segurança, por ampliar acesso a dados pessoais. Foi solicitada autorização explícita. **Nenhuma política RLS nem RPC de autorização foi alterada.** As correções de sincronização respeitam os acessos atuais; não resolvem essa limitação de visibilidade entre atribuições diferentes.
+Após autorização explícita, foi aplicada a leitura de todos os contactos e conversas para comerciais ativos e administradores. As permissões de edição, envio e assunção foram preservadas. A implementação, as verificações online e os testes desta segunda fase estão em [CRM_SHARED_INBOX.md](CRM_SHARED_INBOX.md). A validação abaixo refere-se à primeira fase de gravação e sincronização.
 
 ## Validação
 

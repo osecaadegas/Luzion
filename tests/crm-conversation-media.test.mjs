@@ -118,3 +118,38 @@ test('unchanged conversation polling still refreshes the reply window state',asy
  open=false;const second=await crmConversation({...input,req:{method:'GET',headers:{'x-chat-revision':first.revision}}});
  assert.equal(second.unchanged,true);assert.equal(second.replyState.windowOpen,false);
 });
+
+test('outro vendedor recebe novas mensagens sem ganhar autorização de resposta',async()=>{
+  const calls=[],rows=[{direction:'inbound',body:'Primeira mensagem',received_at:'2026-12-21T12:00:00Z'}];
+  let reads=0,sends=0;
+  const input={res:{},id,identity:{authenticated:{rpc:async name=>{
+    calls.push(name);return name==='cms_shared_conversation_status'
+      ?{data:{channel:'whatsapp',phone:'351912345678',paused:true,canOperate:false,replyWindowOpen:true}}
+      :{error:{code:'42501'}};
+  }}},service:{from(table){reads++;return {select(){return this;},or(){return this;},eq(){return this;},not(){return this;},order(){return this;},
+    limit:async()=>({data:table==='luzion_whatsapp_messages'?rows:[]})};}},
+    transport:{available:true,sendPayload:()=>sends++},json:(_,status,data)=>({status,...data})};
+  const first=await crmConversation({...input,req:{method:'GET',headers:{}}});
+  assert.equal(first.status,200);assert.equal(first.canOperate,false);assert.equal(first.messages.length,1);
+  rows.push({direction:'outbound',body:'Resposta atualizada da Marta',received_at:'2026-12-21T12:01:00Z'});
+  const second=await crmConversation({...input,req:{method:'GET',headers:{'x-chat-revision':first.revision}}});
+  assert.equal(second.status,200);assert.equal(second.messages.at(-1).body,'Resposta atualizada da Marta');
+  assert.notEqual(first.revision,second.revision);
+  const readsBeforePost=reads;
+  const blocked=await crmConversation({...input,req:{method:'POST'}});
+  assert.equal(blocked.status,403);assert.equal(reads,readsBeforePost);assert.equal(sends,0);
+  assert.deepEqual(calls,['cms_shared_conversation_status','cms_shared_conversation_status','cms_whatsapp_conversation_status']);
+});
+
+test('migração em curso conserva a consulta antiga sem recuar após uma recusa de acesso',async()=>{
+  for(const code of ['PGRST202','42501']){
+    const calls=[];
+    const result=await crmConversation({req:{method:'GET'},res:{},id,
+      identity:{authenticated:{rpc:async name=>{calls.push(name);return name==='cms_shared_conversation_status'?{error:{code}}:{data:{channel:'web',canOperate:true}};}}},
+      service:{from:()=>({select(){return this;},eq(){return this;},gt(){return this;},order(){return this;},limit(){return this;},
+        maybeSingle:async()=>({data:{history:[{role:'user',text:'Mensagem do site'}]}})})},
+      json:(_,status,data)=>({status,...data})});
+    assert.equal(result.status,code==='42501'?403:200);assert.equal(calls.length,code==='42501'?1:2);
+    if(result.status===200)assert.equal(result.messages[0].body,'Mensagem do site');
+  }
+});

@@ -48,6 +48,7 @@ function authFixture() {
   const ok=data=>Promise.resolve({data,error:null});
   const auth={
     getUser:()=>ok({user}),
+    getSession:()=>ok({session:user?{access_token:'isolated-browser-token'}:null}),
     signInWithPassword:async ({email,password})=>{
       if(password!=='correct-demo-password')return {data:null,error:{message:'Credenciais inválidas'}};
       const role=email.match(/^role-([a-z_]+)@/)?.[1];
@@ -92,7 +93,7 @@ function authFixture() {
         id:'lead',name:'Ana Exemplo',phone:'+351910000000',source:'whatsapp',status:'new',location_zone:'Braga',
         has_unread_team_reply:true,qualification_summary:'Quer conhecer o SQ4.',...window.martaLeadUpdates
       }]});
-      if(name==='cms_whatsapp_conversation_status')return ok({paused:true,followUp:false});
+      if(['cms_whatsapp_conversation_status','cms_shared_conversation_status'].includes(name))return ok({paused:true,followUp:false,canOperate:true});
       if(name==='cms_customer_reply_notifications')return ok({martaTotal:0,teamTotal:0,items:[]});
       if(name==='cms_set_purchase_order_deleted'){
         const target=items.cms_purchase_orders.find(item=>item.id===args.p_id);
@@ -119,8 +120,16 @@ function authFixture() {
 
 test('admin shell, login, search and order steps work on desktop and a narrow mobile viewport', {skip:!chrome,timeout:60000}, async()=>{
   const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.css':'text/css','.avif':'image/avif','.svg':'image/svg+xml'};
+  let sharedConversationReads=0;
   const server=createServer(async(req,res)=>{
     const pathname=new URL(req.url,'http://localhost').pathname;
+    if(pathname==='/admin/sales-leads/lead/conversation'){
+      assert.equal(req.headers.authorization,'Bearer isolated-browser-token');
+      sharedConversationReads++;res.setHeader('content-type','application/json');
+      return res.end(JSON.stringify({revision:String(sharedConversationReads),canOperate:false,messages:[
+        {author:'customer',body:'Mensagem partilhada '+sharedConversationReads,at:'2026-12-21T12:00:00Z'}
+      ]}));
+    }
     if(pathname==='/admin/config.json'){res.setHeader('content-type','application/json');return res.end('{}');}
     if(pathname==='/admin/supabase.js'){res.setHeader('content-type','text/javascript');return res.end('('+authFixture.toString()+')();');}
     const relative=pathname.startsWith('/assets/')?pathname.slice(1):
@@ -274,6 +283,14 @@ test('admin shell, login, search and order steps work on desktop and a narrow mo
     await waitFor('Boolean(document.querySelector("#admin-dialog .appointment-editor input[type=date]"))');
     await checkLayout('agenda');
     await click('#admin-dialog [aria-label="Fechar painel"]');
+    await click('.lead-inline-trigger');
+    await waitFor('document.querySelector(".lead-inline-preview__messages")?.textContent.includes("Mensagem partilhada 1")');
+    await waitFor('document.querySelector(".lead-inline-preview__messages")?.textContent.includes("Mensagem partilhada 2")');
+    assert.equal(await run('[...document.querySelectorAll(".lead-inline-preview button")].find(b=>b.textContent==="Assumir conversa").hidden'),true);
+    await viewport(360,900);
+    assert.equal(await run('document.documentElement.scrollWidth>innerWidth'),false);
+    await run('[...document.querySelectorAll(".lead-inline-preview button")].find(b=>b.textContent==="Fechar preview").click()');
+    await viewport(1440,900);
     await click('.lead-quick-filters button:first-child');
     await waitFor('document.querySelector("#main").textContent.includes("Sem contactos para os filtros atuais.")');
     await run('[...document.querySelectorAll(".contact-controls .crm-segmented button")].find(b=>b.textContent==="Kanban").click()');

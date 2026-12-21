@@ -11,7 +11,10 @@ const read = result => {
 export async function crmConversation({req,res,id,identity,service,transport,json}) {
   const reply=(status,message,code)=>json(res,status,{message,...(code && {code})});
   if(!salesId.test(id))return reply(404,'Conversa indisponível.');
-  const permission=await identity.authenticated.rpc('cms_whatsapp_conversation_status',{p_enquiry:id});
+  // Reading the shared inbox must not grant the ownership required to reply.
+  let permission=await identity.authenticated.rpc(req.method==='GET'?'cms_shared_conversation_status':'cms_whatsapp_conversation_status',{p_enquiry:id});
+  if(req.method==='GET' && ['PGRST202','42883'].includes(permission.error?.code))
+    permission=await identity.authenticated.rpc('cms_whatsapp_conversation_status',{p_enquiry:id});
   if(permission.error)return reply(permission.error.code==='42501'?403:503,'Não foi possível abrir a conversa.');
   const conversation=permission.data;
   const replyState=conversation && operatorReplyState(conversation);
@@ -20,7 +23,7 @@ export async function crmConversation({req,res,id,identity,service,transport,jso
     if(conversation.channel==='web') {
       const session=read(await service.from('luzion_web_chat_sessions').select('history')
         .eq('crm_enquiry_id',id).gt('expires_at',new Date().toISOString()).order('expires_at',{ascending:false}).limit(1).maybeSingle());
-      return json(res,200,{messages:(session?.history || []).map(turn=>({
+      return json(res,200,{canOperate:conversation.canOperate,messages:(session?.history || []).map(turn=>({
         author:turn.role==='user'?'customer':'marta',body:turn.text
       })).filter(turn=>typeof turn.body==='string')});
     }
@@ -42,11 +45,11 @@ export async function crmConversation({req,res,id,identity,service,transport,jso
       ...read(staff).map(row=>({author:'operator',body:row.media_path && row.body==='[Anexo]'?'':row.body,at:row.sent_at,mediaPath:row.media_path,mediaType:row.media_type}))
     ].sort((a,b)=>a.at.localeCompare(b.at)).slice(-100);
     const revision=createHash('sha256').update(JSON.stringify([Math.floor(Date.now()/3600000),messages])).digest('hex');
-    if(req.headers?.['x-chat-revision']===revision)return json(res,200,{unchanged:true,replyState});
+    if(req.headers?.['x-chat-revision']===revision)return json(res,200,{unchanged:true,replyState,canOperate:conversation.canOperate});
     const paths=[...new Set(messages.map(message=>message.mediaPath).filter(Boolean))];
     const urls=paths.length?read(await service.storage.from(chatMediaBucket).createSignedUrls(paths,7200)):[];
     const byPath=new Map(urls.map(item=>[item.path,item.signedUrl]));
-    return json(res,200,{revision,replyState,messages:messages.map(({mediaPath,mediaType,...message})=>({
+    return json(res,200,{revision,replyState,canOperate:conversation.canOperate,messages:messages.map(({mediaPath,mediaType,...message})=>({
       ...message,media:mediaPath?{type:mediaType,url:byPath.get(mediaPath)}:null
     }))});
   }

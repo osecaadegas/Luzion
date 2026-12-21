@@ -1,7 +1,9 @@
+import {createApiClient} from '../../core/apiClient.js';
+import {startLiveRefresh} from '../../core/liveRefresh.js';
 import {element,field} from '../../components/controls.js';
 import {metricRow,avatar,badge} from '../../components/metrics.js';
 import {formatDay,todayInLisbon,lisbonDateTime} from '../../core/formatters.js';
-import {appointments,contactDay} from '../../services/contacts.js';
+import {appointments,contactDay,conversationStatus} from '../../services/contacts.js';
 import {icon} from '../../../cms/admin.ui.mjs';
 
 const types={visit:'Visita',test_drive:'Test drive'};
@@ -132,13 +134,13 @@ export async function contactPreview({db,item,button,parent,stage,open,submitBut
   const timeline=element('div',null,parent);
   const [activity,conversation]=await Promise.all([
     db.from('cms_lead_activity').select('event,occurred_at').eq('lead_id',item.id).order('occurred_at',{ascending:false}).limit(5),
-    db.rpc('cms_whatsapp_conversation_status',{p_enquiry:item.id})
+    conversationStatus(db,item.id)
   ]);
   if(!timeline.isConnected)return;
   if(conversation.data){
     const paused=conversation.data.paused;
     if(conversation.data.followUp && !paused)badge(attention,'Acompanhamento pedido','attention');
-    button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
+    if(conversation.data.canOperate!==false)button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
       const {error}=await db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id});
       if(error)throw Error('Não foi possível mudar o atendimento. Atualiza a ficha.');
       return open();
@@ -151,28 +153,47 @@ export async function contactPreview({db,item,button,parent,stage,open,submitBut
   if(!activity.data?.length)element('p',activity.error?'Histórico indisponível.':'Ainda sem interações.',timeline);
 }
 
-export async function inlineConversationPreview({parent,item,button,open,onChange}){
+export async function inlineConversationPreview({parent,item,db,button,open,onChange}){
   parent.className='lead-inline-preview';
   const header=element('div',null,parent);header.className='lead-inline-preview__header';
   const title=element('strong','Conversa · '+(item.source==='whatsapp'?'WhatsApp':'Site'),header);
   const state=item.conversation_state || (item.last_actor==='comercial'?'Aguardar resposta do cliente':item.last_actor==='cliente'?'Respondeu à Marta':'Marta ativa');
   element('span',state,header).className='status-tag';
   const actions=element('div',null,header);actions.className='actions';
-  button('Assumir conversa',actions,async()=>{await onChange?.('takeover');});
+  const takeover=button('Assumir conversa',actions,async()=>{await onChange?.('takeover');});
+  takeover.hidden=true;
   const openButton=button('Abrir contacto ↗',actions,open);openButton.className='quiet';
   button('Fechar preview',actions,()=>parent.closest('tr')?.previousElementSibling?.click()).className='quiet';
   const body=element('div',null,parent);body.className='lead-inline-preview__messages';
   body.textContent='A carregar mensagens…';
-  try {
-    const response=await fetch('/admin/sales-leads/'+encodeURIComponent(item.id)+'/conversation',{credentials:'same-origin'});
-    const data=await response.json();
-    body.replaceChildren();
-    for(const message of data.messages||[]) {
-      const bubble=element('article',null,body);bubble.dataset.author=message.author;
-      element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author]||message.author,bubble);
-      if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
-      if(message.body)element('p',message.body,bubble);
-    }
-    if(!data.messages?.length)element('p','Ainda sem mensagens nesta conversa.',body);
-  } catch { body.textContent='Não foi possível carregar a pré-visualização.'; }
+  const request=createApiClient(db);
+  let revision;
+  const live=startLiveRefresh({connected:()=>parent.isConnected,interval:2500,
+    refresh:async current=>{
+      const data=await request('/admin/sales-leads/'+encodeURIComponent(item.id)+'/conversation','GET',null,
+        revision?{'X-Chat-Revision':revision}:{});
+      if(!current())return;
+      takeover.hidden=data.canOperate===false;
+      if(data.unchanged)return;
+      revision=data.revision;
+      const follow=!body.querySelector('article') || body.scrollHeight-body.scrollTop-body.clientHeight<48;
+      const scroll=body.scrollTop;
+      body.replaceChildren();
+      for(const message of data.messages||[]) {
+        const bubble=element('article',null,body);bubble.dataset.author=message.author;
+        element('strong',({customer:'Cliente',marta:'Marta',operator:'Comercial'})[message.author]||message.author,bubble);
+        if(message.at)element('small',lisbonDateTime.format(new Date(message.at)),bubble);
+        if(message.body)element('p',message.body,bubble);
+        if(message.media?.url){
+          const media=element(message.media.type==='video'?'video':'img',null,bubble);
+          media.src=message.media.url;
+          if(media.tagName==='VIDEO'){media.controls=true;media.preload='metadata';}
+          else {media.alt='Fotografia da conversa';media.loading='lazy';}
+        }
+      }
+      if(!data.messages?.length)element('p','Ainda sem mensagens nesta conversa.',body);
+      body.scrollTop=follow?body.scrollHeight:scroll;
+    },onError:()=>{if(!body.querySelector('article'))body.textContent='Não foi possível carregar a pré-visualização. A tentar novamente…';}
+  });
+  await live.refresh();
 }

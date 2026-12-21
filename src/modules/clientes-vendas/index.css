@@ -16,6 +16,7 @@
 .lead-table td:last-child button {font-size:.82rem;padding-inline:.55rem}
 .lead-table .status-tag {font-size:.78rem}
 .lead-preview svg {display:none;width:1.05rem;height:1.05rem}
+.lead-inline-preview__messages :is(img,video) {display:block;max-width:100%;max-height:14rem;object-fit:contain}
 @media(min-width:768px){
   #main .lead-table th {white-space:nowrap}
   #main .lead-table td:last-child {width:1%;white-space:nowrap}

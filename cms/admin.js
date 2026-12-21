@@ -1,3 +1,4 @@
+import {conversationStatus} from '../src/services/contacts.js';
 import {startLiveRefresh} from '../src/core/liveRefresh.js';
 import {operatorReplyState,operatorReplyNotice} from './operator-reply-state.mjs';
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
@@ -2327,7 +2328,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
             tr.after(expanded);
             const panel=element('div',null,cell);
             expandedPreview=expanded;
-            void inlineConversationPreview({parent:panel,item,button,open:()=>edit(item.id),onChange:async action=>{
+            void inlineConversationPreview({parent:panel,item,db,button,open:()=>edit(item.id),onChange:async action=>{
               if(action==='takeover') await query(db.rpc('cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
               await paint(page);
             }});
@@ -2358,7 +2359,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
       query(db.from('cms_lead_activity').select('event,stage,occurred_at').eq('lead_id',id).order('occurred_at',{ascending:false}).limit(50)),
       canManage()?query(db.from('cms_campaigns').select('id,name,archived').order('name').limit(500)):[],
       db.rpc('cms_lead_referral',{p_id:id}),
-      db.rpc('cms_whatsapp_conversation_status',{p_enquiry:id})
+      conversationStatus(db,id)
     ]);
     if(entryURL!==location.href || pendingHistory)return;
     routeDetail('Contactos comerciais',{contacto:id,...(route.proposta==='1' && {proposta:'1'})});
@@ -2383,7 +2384,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
       if(whatsapp.data) {
         const {paused}=whatsapp.data;
         element('strong',paused?(item.assigned_agent_name?'Assumida por '+item.assigned_agent_name:'Equipa em atendimento'):'Marta ativa',actions).className='status-tag';
-        button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
+        if(whatsapp.data.canOperate!==false)button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
           if(!requireClean()) return;
           await query(db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
           done(paused?'A Marta volta a responder às próximas mensagens.':'A equipa ficou responsável pelas próximas mensagens.');
@@ -2850,7 +2851,7 @@ function renderContactChat(overview,id,conversation) {
   element('h2','Conversa · '+(conversation.channel==='web'?'Site':'WhatsApp'),section);
   const windowNotice=element('p',null,section);windowNotice.setAttribute('role','status');
   let replyState=operatorReplyState(conversation),sendButton;
-  const paintReplyState=()=>{windowNotice.textContent=operatorReplyNotice(replyState);windowNotice.hidden=conversation.channel!=='whatsapp'||!windowNotice.textContent;if(sendButton){const blocked=!replyState.paused||replyState.windowOpen===false;sendButton.setAttribute('aria-disabled',String(blocked));sendButton.disabled=sending||blocked;}};
+  const paintReplyState=()=>{windowNotice.textContent=conversation.canOperate===false?'Acesso de leitura. As respostas e alterações mantêm as permissões do responsável.':operatorReplyNotice(replyState);windowNotice.hidden=conversation.channel!=='whatsapp'||!windowNotice.textContent;if(sendButton){const blocked=conversation.canOperate===false||!replyState.paused||replyState.windowOpen===false;sendButton.setAttribute('aria-disabled',String(blocked));sendButton.disabled=sending||blocked;}};
   paintReplyState();
   const history=element('div',null,section);history.className='contact-chat-history';
   history.setAttribute('role','log');
@@ -2871,6 +2872,9 @@ function renderContactChat(overview,id,conversation) {
       const result=await salesRequest(endpoint,'GET',null,revision?{'X-Chat-Revision':revision}:{});
       if(!section.isConnected)return;
       live.textContent='';
+      if(typeof result.canOperate==='boolean')conversation.canOperate=result.canOperate;
+      if(result.replyState)replyState=result.replyState;
+      paintReplyState();
       if(result.unchanged) {
         if(!markedRead) {
           await markRead();
@@ -2919,7 +2923,7 @@ function renderContactChat(overview,id,conversation) {
   const attachments=[];
   observer.observe(main,{childList:true});
 
-  if(conversation.channel!=='whatsapp')return;
+  if(conversation.canOperate===false || conversation.channel!=='whatsapp')return;
   if(!conversation.paused) {element('p','Assume a conversa para poderes responder.',section);return;}
   const composer=element('div',null,section);composer.className='contact-chat-composer';
   const previews=element('div',null,composer);previews.className='contact-chat-previews';

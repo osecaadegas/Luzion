@@ -1,6 +1,14 @@
 import {query} from '../core/apiClient.js';
 import {todayInLisbon} from '../core/formatters.js';
 
+export async function conversationStatus(db,id){
+  const args={p_enquiry:id};
+  const result=await db.rpc('cms_shared_conversation_status',args);
+  // Keep the existing inbox usable while the database migration is being applied.
+  return ['PGRST202','42883'].includes(result.error?.code)
+    ? db.rpc('cms_whatsapp_conversation_status',args):result;
+}
+
 // O formulário antigo guardava a data pretendida como texto livre.
 // Uma data mal preenchida não deve impedir a apresentação do resto da agenda.
 export function legacyAppointments(rows,today){
