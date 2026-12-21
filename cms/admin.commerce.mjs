@@ -1,3 +1,4 @@
+import { cabins, finishesFor, paletteFor } from '../assets/site/vehicle-configurations.mjs';
 import { analyticsPeriod } from './admin.analytics.mjs';
 import { downloadFile,formatDay,lisbonDateTime,loadLibrary,readPreference,writePreference,VAT_RATE,vatAmount,withVat,productNetPrice,productGrossPrice } from './admin.ui.mjs';
 import { inventoryWorkbook } from './admin.procurement-xlsx.mjs';
@@ -338,9 +339,14 @@ export function createCommerce(ui) {
         editor.replaceChildren();
         const form=panel(variant ? configurationLabel(variant) : 'Nova combinação',editor);
         form.oninput=null;
-        const exterior=variant ? null : field(form,'Cor exterior');
-        const interior=variant ? null : field(form,'Interior');
-        if(exterior) for(const input of [exterior,interior]) {input.required=true;input.maxLength=80;}
+        const colourOptions=(labels)=>({'':'Selecionar',...Object.fromEntries(
+          [...new Set(labels.filter(Boolean))].map(label=>[label,label]))});
+        const palette=paletteFor(product.slug,finishesFor(product.slug)[0].id);
+        const exterior=variant ? null : field(form,'Cor exterior','','text',colourOptions([
+          ...palette.map(paint=>paint.label),...variants.map(item=>item.exterior)]));
+        const interior=variant ? null : field(form,'Interior','','text',colourOptions([
+          ...cabins.map(cabin=>cabin.label),...variants.map(item=>item.interior)]));
+        if(exterior) for(const input of [exterior,interior]) input.required=true;
         const units=pricedField(form,'Unidades físicas',variant?.stock_quantity ?? 0,'1');units.required=true;
         submitButton(form,'Guardar combinação',async()=>{
           await query(db.rpc('cms_save_vehicle_configuration',{p_product:product.id,p_id:variant?.id ?? null,
