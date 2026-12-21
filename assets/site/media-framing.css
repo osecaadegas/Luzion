@@ -6,15 +6,15 @@ body:is(.premium-home,.companies-landing,.b2b-page) main [data-media-frame]>img 
 body main [data-media-fit=cover]>img { object-fit:cover!important; }
 body:is(.premium-home,.companies-landing,.b2b-page) main [data-media-fit=preserve]>img { width:auto!important; height:100%!important; left:var(--media-align,70%); right:auto; transform:translateX(calc(-1 * var(--media-align,70%)))!important; object-fit:contain!important; mask-image:linear-gradient(90deg,transparent 0%,#000 13%,#000 97%,transparent 100%),linear-gradient(0deg,transparent 0%,#000 4%,#000 97%,transparent 100%); mask-composite:intersect; }
 /* Heroes fill the whole visual block; their text gradient provides integration. */
-body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame] { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; border:0!important; border-radius:0!important; z-index:-2; }
-body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero) { position:relative; isolation:isolate; aspect-ratio:16/9; width:100%; height:auto!important; min-height:590px!important; display:flex; align-items:center; }
-body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content) { height:auto; min-height:0; padding-block:40px 58px; }
+body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.support-hero-photo)[data-media-frame] { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; border:0!important; border-radius:0!important; z-index:-2; }
+body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero) { position:relative; isolation:isolate; aspect-ratio:auto; width:100%; height:auto!important; min-height:clamp(480px,38vw,580px)!important; max-height:none; display:flex; align-items:flex-start; }
+body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content,.support-hero-content) { height:auto; min-height:0; padding-block:32px; align-self:flex-start; }
 body:is(.premium-home,.companies-landing) main .home-hero::before { inset:0!important; width:100%; height:100%!important; background:linear-gradient(90deg,#050c16 4%,#050c16ed 28%,#050c1688 48%,transparent 76%),linear-gradient(0deg,#050c16a6,transparent 25%)!important; }
-body main :is(.urban-hero,.about-hero,.companies-hero,.construction-hero)::after { background:linear-gradient(90deg,#06111c 3%,#06111ced 28%,#06111c88 48%,transparent 76%),linear-gradient(0deg,#06111c88,transparent 25%)!important; }
+body main :is(.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero)::after { background:linear-gradient(90deg,#06111c 3%,#06111ced 28%,#06111c88 48%,transparent 76%),linear-gradient(0deg,#06111c88,transparent 25%)!important; }
 /* A campaign is one panoramic surface, rather than a copy column beside a box. */
 body:is(.premium-home,.companies-landing) main .home-christmas { padding:0; background:#091422; }
-body:is(.premium-home,.companies-landing) main .home-christmas-grid { display:block; width:100%; max-width:none; min-height:650px; aspect-ratio:16/9; padding:clamp(35px,5vw,85px) var(--public-gutter); border:0; border-radius:0; isolation:isolate; background:#091422; }
-body:is(.premium-home,.companies-landing) main .home-christmas-grid>div:first-child { width:52%; position:relative; z-index:1; padding-top:25px; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid { display:block; width:100%; max-width:none; min-height:0; aspect-ratio:auto; padding:32px var(--public-gutter); border:0; border-radius:0; isolation:isolate; background:#091422; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid>div:first-child { width:52%; position:relative; z-index:1; padding-top:0; }
 body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo[data-media-frame] { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; border:0; border-radius:0; z-index:-2; }
 body:is(.premium-home,.companies-landing) main .home-christmas-grid::after { content:''; position:absolute; inset:0; width:100%; height:100%; z-index:-1; transform:none; background:linear-gradient(90deg,#091422 4%,#091422ed 35%,#09142266 62%,transparent 88%),linear-gradient(0deg,#091422a6,transparent 22%); }
 body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo::after { opacity:.15; }
@@ -23,13 +23,40 @@ body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-phot
 body main :is(.sector-detail-media,.construction-editorial-photo,.construction-application-photo,.category-hero-media)[data-media-frame] { width:100%; height:auto!important; min-height:0!important; aspect-ratio:16/9!important; }
 body main :is(.urban-drive-photo,.companies-cta-visual,.construction-project-photo)[data-media-frame] { position:absolute; inset:0!important; width:100%; height:100%; border:0; border-radius:0; }
 body.about-landing main .about-brand-panel { aspect-ratio:16/9; min-height:0; }
+/* Known hero photographs have measured safe subject bounds. Crop spare sky /
+   reflections with per-asset geometry; never enlarge unknown CMS photographs. */
+body:is(.premium-home,.companies-landing) main [data-media-variant=hero][data-media-subject]>img { width:auto!important; height:min(calc(100% * var(--media-zoom)),var(--media-max-height))!important; max-width:none; max-height:none; top:var(--media-top)!important; bottom:auto; left:var(--media-center)!important; right:auto; transform:translateX(-50%)!important; object-fit:contain!important; mask-image:linear-gradient(90deg,transparent,#000 10%,#000 94%,transparent); mask-composite:add; }
+/* Text starts near the top; default copy fits inside the compact desktop hero. */
+body:is(.premium-home,.companies-landing) main :is(.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero) h1 { font-size:clamp(2.4rem,3.8vw,3.6rem); line-height:1.06; margin-top:0; margin-bottom:16px; }
+body:is(.premium-home,.companies-landing) main .companies-hero-copy { margin-block:0; }
+body:is(.premium-home,.companies-landing) main :is(.companies-hero,.construction-hero) .breadcrumbs { position:static; margin:0 0 18px; }
+body.premium-home main .home-hero-content { display:flex; flex-direction:column; align-items:flex-start; justify-content:flex-start; align-content:start; gap:0; }
+body.premium-home main .home-hero .premium-hero-copy { align-self:flex-start; width:min(46vw,620px); max-width:none; }
+body.premium-home main .home-hero .premium-hero-title { font-size:clamp(2.1rem,3.4vw,3.1rem); line-height:1.05; max-width:18ch; margin-bottom:12px; }
+body.premium-home main .home-hero .premium-hero-lead { font-size:1rem; margin-bottom:10px; }
+body.premium-home main .home-hero .luzion-hero-benefits { margin:10px 0; gap:8px 18px; font-size:.85rem; }
+body.premium-home main .home-hero .hero-campaign-pill { margin:8px 0; padding:7px 10px; font-size:.75rem; line-height:1.4; }
+body.premium-home main .home-hero .premium-actions { margin-top:6px; }
+body.premium-home main .home-hero-actions { align-self:flex-start; width:min(46vw,620px); max-width:none; min-width:0; margin-top:12px; gap:10px; }
+body.premium-home main .home-hero .hero-price-pill { gap:clamp(.5rem,1vw,1rem); padding:12px 16px; font-size:clamp(.72rem,.95vw,.95rem); }
+body.premium-home main .home-hero .hero-price-pill strong { font-size:clamp(1.7rem,3vw,2.4rem); }
+body.premium-home main .home-hero-actions .home-explore-link { display:inline-flex; position:static; inset:auto; align-self:start; justify-self:start; transform:none; min-height:44px; margin:0; font-size:.75rem; }
+body main :is(.support-quick-links,.urban-catalogue,.construction-pillars) { margin-top:0; }
+body.companies-landing main .companies-final-cta { min-height:0; padding-block:32px; }
+@media(min-width:1251px) {
+ body.premium-home main .home-hero-actions .home-explore-link { position:absolute; top:16px; right:var(--public-gutter); left:auto; bottom:auto; white-space:nowrap; font-size:.72rem; }
+}
 @media(max-width:900px) {
- body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero) { aspect-ratio:auto; display:block; min-height:0!important; padding-top:0!important; }
- body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame] { position:relative!important; inset:auto!important; width:100%!important; height:auto!important; aspect-ratio:16/9; z-index:0; }
- body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.winter-photo)[data-media-frame] { --media-align:50%!important; }
- body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame]>img { object-position:center!important; }
- body main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero)::after,body:is(.premium-home,.companies-landing) main .home-hero::before { pointer-events:none; z-index:0; background:linear-gradient(0deg,#06111c 2%,transparent 66%)!important; height:56.25vw!important; bottom:auto!important; }
- body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content) { position:relative; z-index:1; min-height:0; padding-block:20px 38px; }
+ body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero) { aspect-ratio:auto; display:block; min-height:0!important; padding-top:0!important; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.support-hero-photo)[data-media-frame] { position:relative!important; inset:auto!important; width:100%!important; height:auto!important; aspect-ratio:16/9; z-index:0; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.support-hero-photo,.winter-photo)[data-media-frame] { --media-align:50%!important; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.support-hero-photo)[data-media-frame]>img { object-position:center!important; }
+ body main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero)::after,body:is(.premium-home,.companies-landing) main .home-hero::before { pointer-events:none; z-index:0; background:linear-gradient(0deg,#06111c 2%,transparent 66%)!important; height:56.25vw!important; bottom:auto!important; }
+ body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content,.support-hero-content) { position:relative; z-index:1; min-height:0; padding-block:20px 28px; }
+ body.premium-home main .home-hero .premium-hero-copy { max-width:none; width:100%; }
+ body.premium-home main .home-hero-actions { width:100%; }
+ body:is(.premium-home,.companies-landing) main [data-media-variant=hero][data-media-subject]>img { left:var(--media-mobile-center)!important; }
+ body:is(.premium-home,.companies-landing) main :is(.urban-hero,.about-hero,.companies-hero,.construction-hero,.support-hero) h1 { font-size:clamp(2rem,7vw,3.2rem); }
  body:is(.premium-home,.companies-landing) main .premium-hero-copy { max-width:none; width:100%; }
  body:is(.premium-home,.companies-landing) main .companies-hero-copy { max-width:none; }
  body:is(.premium-home,.companies-landing) main .home-christmas-grid { display:flex; flex-direction:column-reverse; aspect-ratio:auto; min-height:0; padding:0; }

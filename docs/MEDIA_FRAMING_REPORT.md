@@ -1,62 +1,56 @@
-# Enquadramento panorâmico Luzion
+# Heroes compactos e enquadramento de media — Luzion
 
-## Implementação
+## Resultado
 
-Heroes de início, mobilidade urbana, Sobre nós, Empresas e Construção usam um bloco visual de largura total e proporção 16:9 em desktop, com altura mínima para preservar o texto. Em ecrãs até 900 px, a imagem 16:9 fica acima do texto. A campanha de Natal passa a uma superfície panorâmica única, com texto e fotografia integrados por gradiente.
+Os heroes de `/`, `/mobilidade-urbana/`, `/sobre-nos/`, `/empresas/`, `/empresas/construcao/` e `/assistencia/` partilham agora altura mínima responsiva entre 480 e 580 px e alinhamento superior. Deixa de existir a proporção 16:9 obrigatória que fazia o hero crescer com a largura do desktop. O conteúdo pode aumentar a altura se necessário, em vez de ficar cortado.
 
-Os destaques editoriais, imagens de aplicações, categorias e setores empresariais usam moldura 16:9. Logótipos, mapa, miniaturas, configuradores e cartões de produto mantêm a geometria apropriada. Não foram alterados assets, emblemas, textos comerciais, consentimento ou transparência IA.
+O texto começa a 32 px do topo em desktop. A 1440 px, os seis heroes medem cerca de 547 px; a 1920 px, 580 px. Na home a 901 px, com todos os links visíveis, a altura é 581 px. Em mobile a fotografia continua separada, numa moldura 16:9, seguida de texto com 20 px de espaçamento inicial e sem alturas mínimas de ecrã inteiro.
 
-## Proporções de origem e exceções
+A campanha de Natal passa a ter altura determinada pelo conteúdo, cerca de 500–505 px em desktop. O CTA final de Empresas mede cerca de 368–386 px. Foram removidas sobreposições dos atalhos/filtros sobre a base das imagens.
 
-| Asset | Resolução | Proporção | Tratamento |
-|---|---:|---:|---|
-| /assets/site/hero-1920.jpg | 1920 × 1405 | 1.367 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/Luzion-carros/luzion-red-city.jpeg | 2400 × 1792 | 1.339 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/campaigns/natal-2026/microcarro-creme.png | 1254 × 1254 | 1.000 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/site/empresas-hero-pickup.png | 1376 × 768 | 1.792 | cover; foco configurado |
-| /assets/configurador-xiangyuan/interior-preto.jpg | 900 × 675 | 1.333 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/mini escavadora/Red Mini Excavator Digging Soil.png | 1254 × 1254 | 1.000 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/mini escavadora/Teal Excavator Digging Rural Field.png | 1254 × 1254 | 1.000 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/mini escavadora/Red Mini Digger Excavating Field Soil.png | 1254 × 1254 | 1.000 | Fotografia inteira com contain e fundo esbatido em cover |
-| /assets/mini escavadora/Mini Excavator Clearing Rural Ground.png | 1672 × 941 | 1.777 | cover; foco configurado |
+## Enquadramento e segurança dos veículos
 
-Os ficheiros quadrados, 4:3 e de proporção próxima não suportam um recorte direto 16:9 sem perder conteúdo. Nesses casos, o fundo é prolongado por uma camada decorativa esbatida da própria fotografia; a camada principal mantém o assunto inteiro, sem stretch. Assets desconhecidos do CMS usam a mesma regra conservadora. O logótipo oficial e o mapa não são tratados como fotografias de campanha. O ponto focal pode ser definido em mediaFrameAttributes.
+As fotografias existentes não foram editadas nem substituídas. O helper `mediaFrameAttributes` admite a variante `hero`, com limites normalizados do assunto e geometria específica para cada asset conhecido:
+
+| Asset | Dimensões | Ajuste do hero |
+|---|---:|---|
+| `/assets/site/hero-1920.jpg` | 1920 × 1405 | Retira céu e reflexo excedentes; limita a ampliação também pela largura disponível |
+| `/assets/Luzion-carros/luzion-red-city.jpeg` | 2400 × 1792 | Sobe a área útil da fotografia, preservando tejadilho, frente e rodas |
+| `/assets/site/empresas-hero-pickup.png` | 1376 × 768 | Foco validado também a 901 px para manter a pickup e a pessoa dentro da moldura |
+
+A escala é uniforme e o fundo da própria fotografia continua prolongado/esbatido com gradiente suave. Nos heroes, assets desconhecidos ou sem limites medidos usam a fotografia inteira em `contain`; não recebem ampliação automática. As molduras editoriais 16:9 e os cartões de catálogo mantêm o comportamento anterior.
+
+A auditoria de imagens verifica os limites protegidos do veículo para as variantes conhecidas, em vez de considerar como erro qualquer remoção de céu ou reflexo. Os restantes assets continuam sujeitos à verificação integral anterior.
+
+O badge «Explorar mobilidade urbana» fica no canto superior direito apenas acima de 1250 px. Nas larguras inferiores passa para o fluxo por baixo do preço. A marcação do preço foi corrigida para manter este link dentro do bloco certo, sem tags de fecho excedentes.
 
 ## Validação
 
-Chrome: início, mobilidade urbana, Sobre nós, Empresas e Construção, a 360, 768 e 1440 px; 15 combinações e 39 molduras verificadas, sem recursos quebrados, transbordo ou modo de ajuste incorreto. Capturas revistas, incluindo a campanha de Natal. Scripts check/check:cms/test executados pelos comandos Node equivalentes porque npm não está disponível no ambiente.
+- Scripts `check`, `check:cms` e `test`: executados pelos equivalentes Node dos comandos npm, porque npm não está disponível no PATH. **151 testes passaram**.
+- Chrome headless, renderer CMS com categorias visíveis: seis páginas × oito larguras (360, 390, 768, 901, 1024, 1250, 1440 e 1920 px), **48 combinações sem problemas**. Medidos altura, início do texto, limites do assunto, visibilidade e sobreposição do badge, texto fora do hero, imagens partidas e overflow horizontal.
+- Teste de geometria dos limites por asset também inclui 2560 px e o fallback para imagens CMS desconhecidas.
+- `node scripts/audit-public.mjs`: **1176 assets, 0 problemas**.
+- Auditoria transversal `node scripts/audit-image-framing.mjs`: **42 páginas, três larguras (360, 768 e 1440 px), 679 imagens verificadas e 0 problemas inesperados**. As três ocorrências da janela decorativa de Braga mantêm a exceção anterior.
+- Capturas de desktop e mobile revistas. Sem envio de formulários ou mensagens reais.
+
+Não foram alterados o logótipo/emblema Z, morada, dados comerciais, formulários, marketing por defeito, política de privacidade ou transparência IA da Marta. A alteração SQL preexistente permanece excluída deste trabalho.
 
 ## Ficheiros alterados
 
-- assets/site/media-framing.css
-- assets/site/site.css
-- docs/MEDIA_FRAMING_REPORT.md
-- empresas/aluguer-de-equipamentos/index.html
-- empresas/autarquias/index.html
-- empresas/construcao/index.html
-- empresas/index.html
-- empresas/instituicoes/index.html
-- empresas/jardinagem-e-agricultura/index.html
-- empresas/transporte-interno/index.html
-- index.html
-- jardinagem/corta-relvas-telecomandados/index.html
-- jardinagem/index.html
-- jardinagem/maquinas-de-rastos/index.html
-- maquinaria/escavadoras/index.html
-- maquinaria/index.html
-- maquinaria/retroescavadoras/index.html
-- mobilidade-assistida/cadeiras-eletricas/index.html
-- mobilidade-assistida/index.html
-- mobilidade-assistida/veiculos-pessoais/index.html
-- mobilidade-urbana/index.html
-- mobilidade-urbana/microcarros/index.html
-- mobilidade-urbana/scooters-eletricas/index.html
-- mobilidade-urbana/veiculos-comerciais/index.html
-- mobilidade-urbana/veiculos-tres-rodas/index.html
-- scripts/render-about-landing.mjs
-- scripts/render-construction-landing.mjs
-- scripts/render-media-frame.mjs
-- scripts/render-site.mjs
-- scripts/render-urban-landing.mjs
-- sobre-nos/index.html
-- tests/site.test.mjs
+1. `assets/site/media-framing.css`
+2. `assets/site/site.css`
+3. `scripts/render-media-frame.mjs`
+4. `scripts/render-site.mjs`
+5. `scripts/render-urban-landing.mjs`
+6. `scripts/render-about-landing.mjs`
+7. `scripts/render-construction-landing.mjs`
+8. `scripts/render-support-landing.mjs`
+9. `scripts/audit-image-framing.mjs`
+10. `tests/site.test.mjs`
+11. `index.html`
+12. `mobilidade-urbana/index.html`
+13. `sobre-nos/index.html`
+14. `empresas/index.html`
+15. `empresas/construcao/index.html`
+16. `assistencia/index.html`
+17. `docs/MEDIA_FRAMING_REPORT.md`

@@ -237,12 +237,10 @@ function home() {
   const equipment = entries.filter(([category]) => equipmentCategories.has(category.id));
   const other = entries.filter(([category]) => category.id !== 'urban' && !equipmentCategories.has(category.id));
   const hero = content.home || {};
-  const heroProduct = publishedProducts.find(product => product.slug === 'xiangyuan-sx-sq4');
   const urbanCategory=getCategory('urban');
   const mobilityShortcuts=(urbanCategory?.subcategories||[]).filter(item=>['microcarros','scooters-eletricas'].includes(item.slug)).map(item=>a(item.path||`${categoryUrl(urbanCategory)}${item.slug}/`,esc(item.name),'text-link')).join('');
   const heroImage = '/assets/site/hero-1920.jpg';
-  const shortHeroSpec = value => String(value || "Sob consulta").split(",")[0].replace(/\s*\([^)]*\)\s*$/, "");
-  const exploreMobility = mobility.length ? a('#categorias', 'Explorar mobilidade urbana', 'button button-outline') : '';
+  const exploreMobility = mobility.length ? a('#categorias', 'Explorar mobilidade urbana', 'button button-outline home-explore-link') : '';
   const priority = product => {
     if (product.slug === 'xiangyuan-sx-sq4') return 6;
     if (productIdentity(product) === 'luzion-tres-rodas') return 5;
@@ -283,7 +281,8 @@ function home() {
     <script type="module" src="/assets/site/finance-dist/finance.js"></script>`;
   const fuelSavings = `<section id="poupanca-combustivel" aria-label="Calculadora de poupança" data-phone="${business.phoneHref.replace(/\D/g, "")}"></section>`;
   const faqSection = `<section class="section premium-trust"><div class="container premium-trust-grid"><div><span class="eyebrow">Luzion · Braga</span><h2>Escolhe com confiança.</h2><p>Fala connosco sobre modelos, documentação, condições comerciais e assistência pós-venda.</p><address>${esc(business.address)}</address><div class="actions">${a('/contactos/', 'Pedir proposta', 'button button-primary')}${a('/assistencia/', 'Apoio ao cliente', 'button button-outline')}</div></div><div class="premium-faq"><h3>Perguntas frequentes</h3><details><summary>Posso conduzir aos 16 anos?</summary><p>Nos modelos aplicáveis, a condução é possível com carta AM. Confirme sempre o modelo e a homologação da unidade proposta.</p></details><details><summary>Como funciona o carregamento?</summary><p>Os modelos aplicáveis podem ser carregados numa tomada normal de 230V. Confirme a configuração concreta com a equipa.</p></details><details><summary>Como funciona a reserva de 2.000 €?</summary><p>O valor é deduzido ao preço da viatura ou ao montante financiado, conforme as condições da campanha e a disponibilidade do lote.</p></details><details><summary>Que documentos são necessários para financiamento?</summary><p>Podem ser solicitados os três últimos recibos de vencimento ou pensão e comprovativo de vínculo laboral, sujeitos à análise do parceiro.</p></details><details><summary>Onde tenho assistência?</summary><p>A equipa Luzion acompanha-o no showroom de Ferreiros, Braga, e confirma as condições de assistência e garantia aplicáveis.</p></details></div></div></section>`;
-  const body = `<section class="home-hero" id="home"><div class="home-hero-media" ${mediaFrameAttributes(heroImage)}><img class="home-hero-image" src="${esc(encodeURI(heroImage))}" alt="Microcarro Luzion preto na cidade à noite" width="1920" height="1405" fetchpriority="high" decoding="async"></div><div class="container home-hero-content"><div class="premium-hero-copy"><span class="eyebrow">Microcarros elétricos Luzion</span><h1 class="premium-hero-title">${esc(hero.heroHeading || 'Conduz com carta AM')}</h1><p class="premium-hero-lead">Mobilidade 100% elétrica, prática e económica para o dia a dia. Condução a partir dos 16 anos com carta AM.</p>${heroBenefits}<p class="hero-offer"><a href="#home-christmas-title">Natal · 15/12/2026 a 15/01/2027 ↗</a><br>Reserva de 2.000 € · Carta AM até 400 € ou entrega em Portugal Continental, conforme a tua habilitação e o stock.</p><div class="premium-actions">${a('/contactos/?tipo=test-drive&categoria=urban', 'Marcar Test Drive', 'button button-primary')}${a('#gama', 'Ver veículos', 'button button-outline')}</div></div><div class="home-hero-actions">${heroProduct ? `<div class="ev-stats-wrapper"><div class="ev-stats"><div class="ev-price"><span class="price-label">${heroProduct.price?.vatIncluded ? "IVA incluído · " : ""}${heroProduct.price?.mode === 'from' ? 'desde' : 'preço'}</span><span class="price-value">${heroProduct.price?.amount != null ? money(heroProduct.price.amount).replace(/\s(?=€)/, '') : 'Sob consulta'}</span></div><div class="ev-icon" aria-hidden="true">⚡</div><div class="stat-group"><div class="stat"><span class="value">${esc(shortHeroSpec(heroProduct.specs.range))}</span><span class="label">autonomia conforme a versão</span></div><div class="stat"><span class="value">45 km/h</span><span class="label">velocidade máxima</span></div></div></div></div>` : ''}${exploreMobility}${socialLinks('hero-social','Redes sociais da Luzion')}</div></div></section>
+  const pricePill = '<div class="hero-price-pill"><span>POR APENAS</span><strong>7.995€</strong><i aria-hidden="true">•</i><span>ou desde 120 €/mês</span></div>';
+  const body = `<section class="home-hero" id="home"><div class="home-hero-media" ${mediaFrameAttributes(heroImage,{variant:'hero'})}><img class="home-hero-image" src="${esc(encodeURI(heroImage))}" alt="Microcarro Luzion preto na cidade à noite" width="1920" height="1405" fetchpriority="high" decoding="async"></div><div class="container home-hero-content"><div class="premium-hero-copy"><span class="eyebrow">Microcarros elétricos Luzion</span><h1 class="premium-hero-title">${esc(hero.heroHeading || 'Conduz com carta AM')}</h1><p class="premium-hero-lead">Mobilidade 100% elétrica, prática e económica para o dia a dia. Condução a partir dos 16 anos com carta AM.</p>${heroBenefits}<p class="hero-offer"><a href="#home-christmas-title">Natal · 15/12/2026 a 15/01/2027 ↗</a><br>Reserva de 2.000 € · Carta AM até 400 € ou entrega em Portugal Continental, conforme a tua habilitação e o stock.</p><div class="premium-actions">${a('/contactos/?tipo=test-drive&categoria=urban', 'Marcar Test Drive', 'button button-primary')}${a('#gama', 'Ver veículos', 'button button-outline')}</div></div><div class="home-hero-actions">${pricePill}${exploreMobility}${socialLinks('hero-social','Redes sociais da Luzion')}</div></div></section>
   ${informationBar}${showroom}
 
   ${mobility.length ? `<section class="section categories-home home-mobility" id="categorias" aria-labelledby="home-mobility-title">
@@ -317,8 +316,7 @@ function home() {
     .replace('<strong>Até 100 km</strong><small>Autonomia conforme a versão</small>', '<strong>45 km/h</strong><small>Velocidade máxima</small>')
     .replace('<strong>Garantia</strong><small>Condições confirmadas na proposta</small>', '<strong>Apoio em Braga</strong><small>Showroom e assistência em Ferreiros</small>')
     .replace('Carregamento em tomada doméstica', 'Tomada normal 230V');
-  const pricePill = '<div class="hero-price-pill"><span>POR APENAS</span><strong>7.995€</strong><i aria-hidden="true">•</i><span>ou desde 120 €/mês</span></div>';
-  const finalBody = refinedBody.replace(/<div class="ev-stats-wrapper">.*?<\/div><\/div>/, pricePill);
+  const finalBody = refinedBody;
   return layout({ path: '/', bodyClass: 'premium-home', assetsVersion: '?v=luzion-noite-3', imageUrl: heroImage, title: 'Microcarros elétricos Luzion SQ3 e Luzion SQ4 em Braga', description: 'Conheça os microcarros e as scooters elétricas da Luzion em Braga. Explore também os equipamentos para empresas e particulares.', body: finalBody, structured: [organizationData()] });
 }
 
@@ -562,7 +560,7 @@ function companiesPage() {
     ['<path d="M4 13v-2a8 8 0 0 1 16 0v2M4 12H2v6h4v-6H4Zm16 0h2v6h-4v-6h2Zm0 6c0 3-3 4-6 4h-2"/>','Acompanhamento dedicado']
   ];
   const body = `<section class="companies-hero" aria-labelledby="companies-title">
-    <div class="companies-hero-visual" ${mediaFrameAttributes(hero)}>${image(hero,'Pickup elétrico verde em apoio a trabalhos de jardinagem numa rua','',true)}</div>
+    <div class="companies-hero-visual" ${mediaFrameAttributes(hero,{variant:'hero'})}>${image(hero,'Pickup elétrico verde em apoio a trabalhos de jardinagem numa rua','',true)}</div>
     <div class="container companies-hero-content">${breadcrumbs(crumbs)}
       <div class="companies-hero-copy"><span class="eyebrow">Luzion para empresas</span>
       <h1 id="companies-title">Mobilidade elétrica para o <span>seu negócio.</span></h1>

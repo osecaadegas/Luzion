@@ -29,10 +29,12 @@ for(const width of [360,768,1440])for(const route of ${JSON.stringify(routes)}){
   const cropped=fit==='cover'&&Number.isFinite(ratio)&&Math.abs(ratio/frameRatio-1)>.035;
   const scale=style.transform.match(/^matrix\\(([^,]+)/)?.[1];
   const parent=img.parentElement, parentBox=parent.getBoundingClientRect(),parentStyle=frame.contentWindow.getComputedStyle(parent);
-  const clipped=/(hidden|clip)/.test(parentStyle.overflow)&& (box.width>parentBox.width+2||box.height>parentBox.height+2);
+  const subject=parent.dataset.mediaSubject?.split(',').map(Number);
+  const protectedBox=subject?.length===4?{left:box.left+subject[0]*box.width,top:box.top+subject[1]*box.height,right:box.left+subject[2]*box.width,bottom:box.top+subject[3]*box.height}:box;
+  const clipped=/(hidden|clip)/.test(parentStyle.overflow)&& (subject?.length===4 ? protectedBox.left<parentBox.left-2||protectedBox.top<parentBox.top-2||protectedBox.right>parentBox.right+2||protectedBox.bottom>parentBox.bottom+2 : box.width>parentBox.width+2||box.height>parentBox.height+2);
   let scrolling=false,ancestor=parent;
   while(ancestor && ancestor!==doc.body){if(/auto|scroll/.test(frame.contentWindow.getComputedStyle(ancestor).overflowX)){scrolling=true;break;}ancestor=ancestor.parentElement;}
-  const viewportClipped=!scrolling && (box.left < -2 || box.right > frame.contentWindow.innerWidth+2);
+  const viewportClipped=!scrolling && (protectedBox.left < -2 || protectedBox.right > frame.contentWindow.innerWidth+2);
   if(cropped||Number(scale)>1.01||clipped||viewportClipped||!img.naturalWidth)results.push({route,width,src:img.getAttribute('src'),parent:parent.className,fit,natural:[img.naturalWidth,img.naturalHeight],box:[Math.round(box.width),Math.round(box.height)],transform:style.transform,cropped,clipped,viewportClipped,broken:!img.naturalWidth});
  }
  document.querySelector('#status').textContent=width+' '+route;

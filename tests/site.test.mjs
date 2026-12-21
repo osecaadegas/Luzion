@@ -678,7 +678,7 @@ test('support landing reuses official contacts, progressive assistance and local
   assert.match(html,/<h1 id="support-title">Estamos aqui<br><em>para ajudar\.<\/em><\/h1>/);
   assert.match(html,/<summary class="active" aria-current="true">Apoio<\/summary>/);
   assert.match(html,/support-header-phone/);
-  assert.match(html,/data-media-frame data-media-fit="preserve"/);
+  assert.match(html,/data-media-frame[^>]*data-media-fit="preserve"/);
   assert.ok(html.includes('/assets/Luzion-carros/luzion-red-city.jpeg'));
   assert.ok(html.includes(business.address));assert.ok(html.includes(business.phone));assert.ok(html.includes(business.email));assert.ok(html.includes(business.hours));
   for(const id of ['pedido','calculadora','form-name','form-email','form-phone','form-type','form-product','form-message','moneySaved','yearSavings','currentCost','luzionCost'])assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
@@ -694,4 +694,30 @@ test('support landing reuses official contacts, progressive assistance and local
  }
  const noChat=(await createRenderer({supportChatEndpoint:null}).getPages()).get('/assistencia/');
  assert.doesNotMatch(noChat,/data-calculator-chat/);assert.match(noChat,/Falar no WhatsApp/);
+});
+
+test('compact heroes protect authored vehicle bounds and fall back safely for other assets',async()=>{
+ const {mediaAssets,mediaFrameAttributes}=await import('../scripts/render-media-frame.mjs');
+ const routes=['/','/mobilidade-urbana/','/sobre-nos/','/empresas/','/empresas/construcao/','/assistencia/'];
+ for(const dynamic of [false,true]){
+  const pages=await createRenderer({dynamic,categories:categories.map(c=>({...c,homepage:true}))}).getPages();
+  for(const route of routes){const html=pages.get(route);assert.match(html,/data-media-variant="hero"/,route);assert.ok(html.includes('/assets/logo.avif'));}
+  const home=pages.get('/');assert.match(home,/class="button button-outline home-explore-link">Explorar mobilidade urbana/);
+  assert.match(home,/<div class="home-hero-actions"><div class="hero-price-pill">[\s\S]*?<\/div><a href="#categorias" class="button button-outline home-explore-link"/);
+ }
+ for(const [src,asset]of Object.entries(mediaAssets).filter(([,a])=>a.hero)){
+  const {subject:[x1,y1,x2,y2],zoom,top,center,mobileCenter,maxHeight}=asset.hero;
+  assert.ok(x1>=0&&y1>=0&&x2<=1&&y2<=1&&x1<x2&&y1<y2,src);
+  const html=mediaFrameAttributes(src,{variant:'hero'});assert.match(html,/data-media-subject="[\d.,]+"/);assert.match(html,/data-media-fit="preserve"/);
+  for(const width of [360,390,768,901,1024,1250,1440,1920,2560]){
+   const mobile=width<=900;const height=mobile?width*9/16:Math.min(580,Math.max(480,width*.38));
+   const imageHeight=Math.min(height*zoom,maxHeight?width*maxHeight/100:Infinity),imageWidth=imageHeight*asset.width/asset.height;
+   const left=width*(mobile?mobileCenter:center)/100-imageWidth/2,offset=height*top/100;
+   assert.ok(left+x1*imageWidth>=-1&&left+x2*imageWidth<=width+1,src+' horizontal '+width);
+   assert.ok(offset+y1*imageHeight>=-1&&offset+y2*imageHeight<=height+1,src+' vertical '+width);
+  }
+ }
+ for(const src of ['/media/custom.webp','/assets/mini escavadora/Mini Excavator Clearing Rural Ground.png']){
+  const html=mediaFrameAttributes(src,{variant:'hero'});assert.match(html,/data-media-fit="preserve"/);assert.doesNotMatch(html,/data-media-subject|--media-zoom/);
+ }
 });
