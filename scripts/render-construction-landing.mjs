@@ -12,12 +12,15 @@ const icon=name=>shapes[name]?`<svg viewBox="0 0 24 24" width="32" height="32" f
 export const constructionPhotos={
  hero:'/assets/construcao/luzion-obra-urbana-hero.webp',
  editorial:'/assets/construcao/luzion-escavadora-em-obra.webp',
- compact:'/assets/construcao/luzion-escavadora-espacos-reduzidos.webp'
+ compact:'/assets/construcao/luzion-escavadora-espacos-reduzidos.webp',
+ applicationCompact:'/assets/construcao/aplicacao-espacos-reduzidos.jpg',
+ applicationGround:'/assets/construcao/aplicacao-preparacao-terrenos.jpg',
+ applicationMaterials:'/assets/construcao/aplicacao-movimentacao-materiais.jpg'
 };
 // Photographs supplied for this page, exported at 1920 × 1080 without changing their content.
 export function renderConstructionLanding({business,esc,image,breadcrumbs,proposal,heroImage}){
  const pillars=[['machine','Equipamentos compactos','Ideais para espaços urbanos e de difícil acesso.'],['layers','Versatilidade em obra','Soluções práticas para diferentes tipos de projeto.'],['support','Acompanhamento comercial','Ajudamos a escolher a solução certa para as suas necessidades.']];
- const applications=[['wall','Obras em espaços reduzidos','Equipamentos compactos e manobráveis, ideais para zonas urbanas e áreas de difícil acesso.',constructionPhotos.compact],['ground','Preparação de terrenos','Escavação, nivelamento e movimentação de terras com eficiência e controlo.',constructionPhotos.editorial],['boxes','Movimentação de materiais','Apoio prático nas tarefas diárias da obra, com soluções robustas e fiáveis.',constructionPhotos.hero]];
+ const applications=[['wall','Obras em espaços reduzidos','Equipamentos compactos e manobráveis, ideais para zonas urbanas e áreas de difícil acesso.',constructionPhotos.applicationCompact],['ground','Preparação de terrenos','Escavação, nivelamento e movimentação de terras com eficiência e controlo.',constructionPhotos.applicationGround],['boxes','Movimentação de materiais','Apoio prático nas tarefas diárias da obra, com soluções robustas e fiáveis.',constructionPhotos.applicationMaterials]];
  const whatsapp='https://wa.me/'+business.phoneHref.replace(/\D/g,'')+'?text='+encodeURIComponent('Olá, gostaria de receber uma proposta para equipamentos de construção.');
  const propose=(label)=>`<button class="button button-primary" type="button" data-b2b-proposal>${esc(label)} <span aria-hidden="true">→</span></button>`;
  return `<link rel="stylesheet" href="/assets/site/construction-landing.css?v=1"><div data-b2b-sector="construcao">

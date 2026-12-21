@@ -1,6 +1,9 @@
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // Measured native sizes. Unknown/CMS assets default to preserving the subject.
 export const mediaAssets={
+ '/assets/construcao/aplicacao-espacos-reduzidos.jpg':{width:1600,height:1200,position:'50% 50%'},
+ '/assets/construcao/aplicacao-preparacao-terrenos.jpg':{width:1600,height:1200,position:'50% 50%'},
+ '/assets/construcao/aplicacao-movimentacao-materiais.jpg':{width:1600,height:1200,position:'50% 50%'},
  '/assets/construcao/luzion-obra-urbana-hero.webp':{width:1920,height:1080,position:'100% 50%'},
  '/assets/construcao/luzion-escavadora-em-obra.webp':{width:1920,height:1080,position:'50% 50%'},
  '/assets/construcao/luzion-escavadora-espacos-reduzidos.webp':{width:1920,height:1080,position:'100% 50%'},

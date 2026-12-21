@@ -9,3 +9,5 @@ Imagens fornecidas pelo utilizador para `/empresas/construcao/`. Exportadas em W
 | `Gemini_Generated_Image_181dc5cff1ef38b8.jpeg` | `luzion-escavadora-espacos-reduzidos.webp` | Espaços reduzidos e banner final |
 
 Os heroes e o banner preservam a fotografia inteira com integração gradual no fundo; os cartões usam molduras 16:9. Dimensões registadas em `scripts/render-media-frame.mjs`.
+
+Cartões de aplicações atualizados com as fotografias fornecidas: passagem estreita (ficheiro (2)), preparação de terrenos (ficheiro (1)) e materiais com dumper (ficheiro sem sufixo). Versões JPEG 1600 × 1200, sem corte do conteúdo, com enquadramento que preserva a máquina.
