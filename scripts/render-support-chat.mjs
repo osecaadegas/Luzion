@@ -2,13 +2,13 @@ import { supportAssistantName } from '../data/site.mjs';
 
 const chatIcon = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2 1.1-4.3A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11.5h8M8 14.5h5"/></svg>';
 
-export function renderSupportChat(endpoint, escape) {
+export function renderSupportChat(endpoint, escape, discloseAI = false) {
   return `<div class="support-chat" data-support-chat="${escape(endpoint)}" hidden>
     <button class="support-chat__launcher" type="button" data-chat-open aria-haspopup="dialog" aria-controls="support-chat-dialog">${chatIcon}<span>Apoio ao cliente</span></button>
     <dialog class="support-chat__dialog" id="support-chat-dialog" aria-labelledby="support-chat-title">
       <header class="support-chat__header">
         <img class="support-chat__avatar" src="/assets/site/support-assistant.jpg" width="44" height="44" alt="" decoding="async">
-        <div><h2 id="support-chat-title">${escape(supportAssistantName)}</h2><p>Apoio ao cliente</p></div>
+        <div><h2 id="support-chat-title">${escape(supportAssistantName)}</h2><p>${discloseAI ? 'Assistente virtual com IA' : 'Apoio ao cliente'}</p></div>
         <button class="support-chat__close" type="button" data-chat-close aria-label="Fechar chat" autofocus>×</button>
       </header>
       <div class="support-chat__body" data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0">

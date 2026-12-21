@@ -1,3 +1,4 @@
+import {renderUrbanLanding} from './render-urban-landing.mjs';
 import {bragaSection} from './braga.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -80,6 +81,7 @@ const breadcrumbs = items => `<nav class="breadcrumbs" aria-label="Navegação e
 const breadcrumbData = items => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items.map((item, i) => ({ '@type': 'ListItem', position: i + 1, name: item.name, ...(item.url ? { item: canonical(item.url) } : {}) })) });
 
 function header(path) {
+  const urbanLanding = path === '/mobilidade-urbana/';
   const active = path.startsWith('/produtos/') || categories.some(category => path.startsWith(categoryUrl(category))) ? '/produtos/' : path.startsWith('/empresas/') ? '/empresas/' : path;
   const categoryLinks = categories.filter(category => category.navigation !== false).map(category => `<li>${a(categoryUrl(category), `<strong>${esc(category.name)}</strong><span>${esc(category.description)}</span>`)}</li>`).join('');
   const navItem = ([url, name]) => {
@@ -93,9 +95,9 @@ function header(path) {
     ${a('/', `${image('/assets/logo.avif', 'Luzion', 'brand-logo', true)}<span class="brand-copy">Mobilidade, Tecnologia e Soluções.</span>`, 'brand')}
     <button class="menu-toggle" id="menu-toggle" type="button" aria-controls="primary-nav" aria-expanded="false" aria-label="Abrir menu"><span></span><span></span><span></span></button>
     <nav class="primary-nav" id="primary-nav" aria-label="Navegação principal"><ul class="main-menu">
-      ${mainRoutes.filter(([url]) => url !== '/' && url !== '/contactos/' && url !== '/assistencia/').map(navItem).join('')}<li>${a('/#financiamento', 'Financiamento')}</li><li>${a('/assistencia/', 'Apoio')}</li>
+      ${urbanLanding ? [navItem(['/produtos/','Veículos']),`<li>${a('/empresas/','Empresas')}</li>`,`<li>${a('/sobre-nos/','Sobre nós')}</li>`,`<li>${a('/#financiamento','Financiamento')}</li>`,`<li>${a('/contactos/','Contactar')}</li>`].join('') : mainRoutes.filter(([url]) => url !== '/' && url !== '/contactos/' && url !== '/assistencia/').map(navItem).join('')}${urbanLanding ? '' : `<li>${a('/#financiamento', 'Financiamento')}</li><li>${a('/assistencia/', 'Apoio')}</li>`}
     </ul></nav>
-    <div class="header-actions"><a class="header-phone" href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
+    <div class="header-actions">${urbanLanding ? a('/contactos/','Contacte-nos','button button-primary urban-contact') : `<a class="header-phone" href="tel:${esc(business.phoneHref)}">${esc(business.phone)}</a><a class="premium-whatsapp" href="https://wa.me/${business.phoneHref.replace(/\D/g, '')}" aria-label="Falar com a Luzion no WhatsApp"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 1a11 11 0 0 0-9.6 16.4L1 23l5.8-1.5A11 11 0 1 0 12 1Zm0 2a9 9 0 1 1-4.9 16.55l-3.3.85.8-3.25A9 9 0 0 1 12 3Z"/><path d="M8 6.7c.5 0 .7.1.9.6l1 2.2c.2.5-.3 1-.9 1.7 1 1.8 2.1 2.7 3.9 3.5l1.1-1.3c.3-.4.5-.4 1-.2l2.2 1.1c.6.3.3 1.6-.2 2.2-1.2 1.3-2.7 1.1-4.7.3-2.7-1.1-5.8-4.2-6.1-6.9-.2-1.5.8-3.2 1.8-3.2Z"/></svg><span>Falar no WhatsApp</span></a>`}${dynamic ? '<a href="/account/" class="header-login" data-luzion-account>Iniciar sessão</a><a href="/admin/" class="header-admin" data-admin-link hidden>Administração</a>' : ''}</div>
   </div></header>`;
 }
 
@@ -150,7 +152,7 @@ function layout({ path, title, description, body, assetsVersion = '', noindex = 
     specificationLabels
   })}</script>` : '';
   const fullTitle = title.endsWith(' | Luzion') ? title : `${title} | Luzion`;
-  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc) : '';
+  const supportChat = path !== '/404.html' && supportChatEndpoint ? renderSupportChat(supportChatEndpoint, esc, path === '/mobilidade-urbana/') : '';
   const supportChatStyle = supportChat ? '<link rel="stylesheet" href="/assets/site/support-chat.css?v=3">' : '';
   const activeVendors=vendors.ga4Tag || vendors.adsTag || vendors.metaPixel || vendors.tiktokPixel;
   const allowTraffic = (trafficEnabled || activeVendors || (dynamic && enquiryEndpoint)) && path !== '/404.html' && /^\/([a-z0-9-]+\/){0,12}$/.test(path);
@@ -338,6 +340,9 @@ function cataloguePage() {
 }
 
 function categoryPage(category, subcategory = null) {
+  if(category.id==='urban' && !subcategory) return layout({path:categoryUrl(category),title:category.seoTitle || category.name,description:category.seoDescription || `${category.name} na Luzion. Consulte produtos e peça aconselhamento comercial em Braga.`,noindex:!publishedProducts.some(p=>p.categoryId==='urban'),
+    bodyClass:'premium-home urban-landing',body:renderUrbanLanding({products:publishedProducts.filter(p=>p.categoryId==='urban'),esc,image,productImage}),
+    imageUrl:'/assets/Luzion-carros/luzion-red-city.jpeg',structured:[breadcrumbData([{name:'Início',url:'/'},{name:category.name}])],trafficCategory:category.id});
   const products = publishedProducts.filter(p => p.categoryId === category.id && (!subcategory || p.subcategory === subcategory.slug || p.subcategory?.startsWith(subcategory.slug + '/') || p.additionalSubcategories?.includes(subcategory.slug)));
   const heroImage = subcategory?.image || category.image;
   const heroImageAlt = subcategory?.imageAlt || category.imageAlt;

@@ -569,3 +569,34 @@ test('Cargo Refrigerado maps each supplied colour photo and enquiry label indepe
  }
  assert.equal(paintPhotoFor(slug,'999',false,'luzion'),null);
 });
+
+
+test('urban landing uses official assets, four existing product routes and the existing private test-drive flow',async()=>{
+ for(const dynamic of [false,true]) {
+  const renderer=createRenderer({dynamic});const html=(await renderer.getPages()).get('/mobilidade-urbana/');
+  assert.match(html,/Mobilidade urbana, <br><em>sem<\/em> complicações/);
+  assert.match(html,/assets\/logo.avif/);
+  assert.match(html,/Ferreiros, Braga/);
+  assert.match(html,/Assistente virtual com IA/);
+  assert.equal((html.match(/class="urban-product-card"/g)||[]).length,4);
+  for(const slug of ['xiangyuan-sx-sq4','raider-s4','luzion-tres-rodas','xiangyuan-sq4-pickup'])assert.ok(html.includes('/produtos/'+slug+'/'));
+  assert.match(html,/tipo=test-drive&amp;categoria=urban#enquiry-form/);
+  assert.doesNotMatch(html,/name="email"|70 km/);
+  assert.match(html,/href="\/politica-privacidade\/"/);
+  assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/mobilidade-urbana\/"/);
+ }
+ const limited=(await createRenderer({publishedProducts:publishedProducts.filter(p=>p.slug!=='xiangyuan-sx-sq4')}).getPages()).get('/mobilidade-urbana/');
+ assert.ok(!limited.includes('data-slug="xiangyuan-sx-sq4"'));
+});
+
+test('urban filters hide unmatched cards, restore all and expose one pressed button',async()=>{
+ const {mountUrbanFilters}=await import('../assets/site/urban-landing.mjs');
+ const buttons=['all','microcarros','scooters','comerciais'].map(value=>({dataset:{urbanFilter:value},textContent:value,attrs:{},addEventListener(_,fn){this.click=fn;},setAttribute(key,value){this.attrs[key]=value;}}));
+ const cards=['microcarros','scooters','microcarros','comerciais'].map(value=>({dataset:{urbanCategory:value},hidden:false}));
+ const status={};mountUrbanFilters({querySelectorAll:selector=>selector==='[data-urban-filter]'?buttons:cards,querySelector:()=>status});
+ for(const [index,count] of [[1,2],[2,1],[3,1],[0,4]]){
+  buttons[index].click();assert.equal(cards.filter(c=>!c.hidden).length,count);
+  assert.equal(buttons.filter(b=>b.attrs['aria-pressed']==='true').length,1);
+  assert.match(status.textContent,new RegExp('^'+count+' '));
+ }
+});
