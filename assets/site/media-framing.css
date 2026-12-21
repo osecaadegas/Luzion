@@ -1,0 +1,42 @@
+/* Shared large/medium photograph framing. Product cutouts and the official logo
+   deliberately keep their independent contain-based frames. */
+[data-media-frame] { position:relative; isolation:isolate; overflow:hidden; background:#0a1a28; }
+[data-media-frame]::before { content:''; position:absolute; inset:-24px; z-index:-1; background-image:var(--media-source); background-size:cover; background-position:var(--media-position,70% 50%); filter:blur(24px) brightness(.55) saturate(.8); }
+body:is(.premium-home,.companies-landing,.b2b-page) main [data-media-frame]>img { display:block; position:absolute; inset:0; width:100%!important; height:100%!important; min-width:0; min-height:0; max-width:100%; max-height:100%; aspect-ratio:auto!important; object-position:var(--media-position,70% 50%)!important; transform:none!important; background:transparent!important; }
+body main [data-media-fit=cover]>img { object-fit:cover!important; }
+body:is(.premium-home,.companies-landing,.b2b-page) main [data-media-fit=preserve]>img { width:auto!important; height:100%!important; left:var(--media-align,70%); right:auto; transform:translateX(calc(-1 * var(--media-align,70%)))!important; object-fit:contain!important; mask-image:linear-gradient(90deg,transparent 0%,#000 13%,#000 97%,transparent 100%),linear-gradient(0deg,transparent 0%,#000 4%,#000 97%,transparent 100%); mask-composite:intersect; }
+/* Heroes fill the whole visual block; their text gradient provides integration. */
+body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame] { position:absolute!important; inset:0!important; width:100%!important; height:100%!important; border:0!important; border-radius:0!important; z-index:-2; }
+body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero) { position:relative; isolation:isolate; aspect-ratio:16/9; width:100%; height:auto!important; min-height:590px!important; display:flex; align-items:center; }
+body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content) { height:auto; min-height:0; padding-block:40px 58px; }
+body:is(.premium-home,.companies-landing) main .home-hero::before { inset:0!important; width:100%; height:100%!important; background:linear-gradient(90deg,#050c16 4%,#050c16ed 28%,#050c1688 48%,transparent 76%),linear-gradient(0deg,#050c16a6,transparent 25%)!important; }
+body main :is(.urban-hero,.about-hero,.companies-hero,.construction-hero)::after { background:linear-gradient(90deg,#06111c 3%,#06111ced 28%,#06111c88 48%,transparent 76%),linear-gradient(0deg,#06111c88,transparent 25%)!important; }
+/* A campaign is one panoramic surface, rather than a copy column beside a box. */
+body:is(.premium-home,.companies-landing) main .home-christmas { padding:0; background:#091422; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid { display:block; width:100%; max-width:none; min-height:650px; aspect-ratio:16/9; padding:clamp(35px,5vw,85px) var(--public-gutter); border:0; border-radius:0; isolation:isolate; background:#091422; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid>div:first-child { width:52%; position:relative; z-index:1; padding-top:25px; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo[data-media-frame] { position:absolute; inset:0; width:100%; height:100%; aspect-ratio:auto; border:0; border-radius:0; z-index:-2; }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid::after { content:''; position:absolute; inset:0; width:100%; height:100%; z-index:-1; transform:none; background:linear-gradient(90deg,#091422 4%,#091422ed 35%,#09142266 62%,transparent 88%),linear-gradient(0deg,#091422a6,transparent 22%); }
+body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo::after { opacity:.15; }
+/* Medium editorial photographs always get a 16:9 frame. Non-panoramic sources
+   use the preserve mode with an extended, blurred background. */
+body main :is(.sector-detail-media,.construction-editorial-photo,.construction-application-photo,.category-hero-media)[data-media-frame] { width:100%; height:auto!important; min-height:0!important; aspect-ratio:16/9!important; }
+body main :is(.urban-drive-photo,.companies-cta-visual,.construction-project-photo)[data-media-frame] { position:absolute; inset:0!important; width:100%; height:100%; border:0; border-radius:0; }
+body.about-landing main .about-brand-panel { aspect-ratio:16/9; min-height:0; }
+@media(max-width:900px) {
+ body:is(.premium-home,.companies-landing) main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero) { aspect-ratio:auto; display:block; min-height:0!important; padding-top:0!important; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame] { position:relative!important; inset:auto!important; width:100%!important; height:auto!important; aspect-ratio:16/9; z-index:0; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo,.winter-photo)[data-media-frame] { --media-align:50%!important; }
+ body main :is(.home-hero-media,.urban-hero-photo,.about-hero-photo,.companies-hero-visual,.construction-hero-photo)[data-media-frame]>img { object-position:center!important; }
+ body main :is(.home-hero,.urban-hero,.about-hero,.companies-hero,.construction-hero)::after,body:is(.premium-home,.companies-landing) main .home-hero::before { pointer-events:none; z-index:0; background:linear-gradient(0deg,#06111c 2%,transparent 66%)!important; height:56.25vw!important; bottom:auto!important; }
+ body:is(.premium-home,.companies-landing) main :is(.home-hero-content,.urban-hero-content,.about-hero-content,.companies-hero-content,.construction-hero-content) { position:relative; z-index:1; min-height:0; padding-block:20px 38px; }
+ body:is(.premium-home,.companies-landing) main .premium-hero-copy { max-width:none; width:100%; }
+ body:is(.premium-home,.companies-landing) main .companies-hero-copy { max-width:none; }
+ body:is(.premium-home,.companies-landing) main .home-christmas-grid { display:flex; flex-direction:column-reverse; aspect-ratio:auto; min-height:0; padding:0; }
+ body:is(.premium-home,.companies-landing) main .home-christmas-grid>div:first-child { width:100%; padding:28px var(--public-gutter) 38px; }
+ body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo[data-media-frame] { position:relative; inset:auto; width:100%; height:auto; aspect-ratio:16/9; z-index:0; }
+ body:is(.premium-home,.companies-landing) main .home-christmas-grid::after { display:none; }
+ body:is(.premium-home,.companies-landing) main .home-christmas-grid .winter-photo>img { object-position:center!important; }
+ body.construction-landing main .construction-hero .breadcrumbs { position:static; margin-bottom:22px; }
+}
+@media(prefers-reduced-motion:reduce) { [data-media-frame] { scroll-behavior:auto; } }

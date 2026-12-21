@@ -77,7 +77,7 @@ test('company sectors have photographed cards and pages with published solutions
     assert.ok(companies.includes(`href="${path}"`));
     const page = pages.get(path);
     assert.ok(page && page.includes(slug==='construcao'?'Equipamentos para <em>a sua obra':'Escolha a solução para a tarefa'));
-    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"><img src="\/assets\//:/class="sector-detail-media"><img src="\/assets\//);
+    assert.match(page,slug==='construcao'?/class="construction-editorial-photo"[^>]*><img src="\/assets\//:/class="sector-detail-media"[^>]*><img src="\/assets\//);
     assert.match(page, /data-b2b-proposal/);
     assert.match(page, /href="\/empresas\/"/);
     assert.ok(renderer.sitemapFor(pages).sitemap.includes(path));
@@ -643,4 +643,16 @@ test('construction landing keeps the shared proposal flow, official contacts and
   assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/empresas\/construcao\/"/);
   assert.doesNotMatch(html,/alt="(?:A |Fotografia da )?equipa.*capacete/i);
  }
+});
+
+
+test('panoramic media chooses cover only for compatible assets and preserves square vehicles',async()=>{
+ const {mediaAssets,mediaFrameAttributes}=await import('../scripts/render-media-frame.mjs');
+ assert.match(mediaFrameAttributes('/assets/site/empresas-hero-pickup.png'),/data-media-fit="cover"/);
+ for(const source of ['/assets/site/hero-1920.jpg','/assets/Luzion-carros/luzion-red-city.jpeg','/assets/campaigns/natal-2026/microcarro-creme.png','/media/custom.webp'])assert.match(mediaFrameAttributes(source),/data-media-fit="preserve"/);
+ assert.equal(mediaAssets['/assets/campaigns/natal-2026/microcarro-creme.png'].width,1254);
+ const pages=await createRenderer().getPages();for(const route of ['/','/mobilidade-urbana/','/sobre-nos/','/empresas/'])assert.match(pages.get(route),/data-media-frame/);
+ assert.match(pages.get('/'),/class="home-hero-media" data-media-frame/);
+ assert.match(pages.get('/'),/class="winter-photo" data-media-frame data-media-fit="preserve"/);
+ assert.doesNotMatch(mediaFrameAttributes('/assets/a" onclick="alert(1).png'),/ onclick="/);
 });
