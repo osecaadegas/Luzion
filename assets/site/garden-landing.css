@@ -8,3 +8,13 @@
 .garden-application-grid figure{aspect-ratio:16/9}
 
 .garden-sector-page{background:#05121c;color:#f6f9fc}.garden-sector-page main{background:#05121c}.garden-landing .garden-specs,.garden-landing .garden-variants,.garden-featured .b2b-product-actions label{color:#e2ebf3}.garden-featured .b2b-comparison{background:#102333;color:#f6f9fc;border-color:#ffffff24}.garden-featured .b2b-comparison th,.garden-featured .b2b-comparison td{color:#e2ebf3;border-color:#ffffff24}
+
+/* Reuse the approved alpha mask; keep the original equipment and remote pixels. */
+.garden-sector-page .garden-featured .b2b-product-image img{mask-image:url('/assets/site/product-masks/86ab39400cda6c935373.png');mask-mode:alpha;mask-size:contain;mask-position:center;mask-repeat:no-repeat;object-fit:contain;object-position:center;background:transparent}
+.garden-sector-page .garden-featured :is(h2,h3,h3 a,dt,dd,.b2b-product-price,.b2b-product-actions label){color:#f6f9fc}
+.garden-sector-page .garden-featured .b2b-product-copy>p{color:#d4e1ed}
+.garden-sector-page .garden-featured .b2b-product-copy>.b2b-product-price{color:#fff;font-size:1.25rem;font-weight:750}
+.garden-sector-page .garden-featured .b2b-product-actions .button-primary{background:#007cf0;border-color:#169fff;color:#fff}
+.garden-sector-page .garden-featured .b2b-product-actions .button-outline{background:#102d43;border-color:#55beff;color:#fff}
+.garden-sector-page .garden-featured .b2b-product-actions .button:hover{background:#005fbf;color:#fff}
+.garden-sector-page .garden-featured .b2b-product-actions .button:focus-visible{outline:3px solid #8bd5ff;outline-offset:3px}
