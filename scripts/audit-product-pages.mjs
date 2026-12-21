@@ -69,7 +69,7 @@ try {
       }
       if (process.env.LUZION_AUDIT_SCREENSHOT_DIR && [360,1280].includes(width) && ['xiangyuan-sx-sq4','corta-relvas-amd'].some(slug=>route.includes('/'+slug+'/'))) {
         await mkdir(process.env.LUZION_AUDIT_SCREENSHOT_DIR,{recursive:true});
-        await page.locator('.product-finish-layout').screenshot({path:resolve(process.env.LUZION_AUDIT_SCREENSHOT_DIR,route.split('/')[2]+'-'+width+'.png')});
+        await page.locator('.product-hero-grid').screenshot({path:resolve(process.env.LUZION_AUDIT_SCREENSHOT_DIR,route.split('/')[2]+'-'+width+'.png')});
       }
       checks++;
       console.log(`OK ${width}px ${route}`);

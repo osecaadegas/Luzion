@@ -1050,3 +1050,5 @@ body{overflow-x:clip;background:#071321}
 @media (max-width: 900px) {
   .product-detail-page .product-media-column { order: -2; }
 }
+
+.product-media-column > .product-tech-inline { margin-top: 1rem; min-width: 0; }
