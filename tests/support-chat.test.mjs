@@ -9,7 +9,7 @@ import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
-const martaOpening = 'Olá! Sou a Marta da Luzion, em Braga.\n';
+const martaOpening = 'Olá! Sou a Marta da Luzion, em Braga (assistente virtual).\n';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
 const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
@@ -231,7 +231,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /O teu nome é Marta/);
   assert.match(system.text, /Responde na primeira pessoa, com uma apresentação breve/);
-  assert.match(system.text, /Menciona que és a assistente virtual da Luzion apenas quando o cliente perguntar diretamente/);
+  assert.match(system.text, /Identifica-te como assistente virtual na apresentação inicial/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
@@ -323,7 +323,7 @@ test('only approved handoffs open the same-origin CRM form behind the public API
   assert.equal(supportLinkHref('//example.com/contactos/', endpoint, origin), null);
 });
 
-test('Marta discloses her name alone unless asked whether the service is virtual', async () => {
+test('Marta keeps her named introduction and answers identity questions honestly', async () => {
   const handler = makeHandler({ fetchImpl: offline });
   const nameQuestions = [
     ['Como se chama?', 'Sou a Marta.'],
