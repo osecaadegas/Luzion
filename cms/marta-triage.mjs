@@ -58,6 +58,7 @@ export function classify(messages, requested = false, saved = {}) {
       prompt=t.split('?').slice(-2).join('?').split(/[.!\n]/).at(-1) || t;
       continue;
     }
+    const previousTiming=profile.timing;
     recordProfile(profile,raw,prompt);
     prompt='';
     const docs = documentState(t,prior);
@@ -66,6 +67,9 @@ export function classify(messages, requested = false, saved = {}) {
     else if (explicitHumanRequest(t) || /liguem-me|contactem-me/.test(t)) step='contacto comercial solicitado';
     else if (wantsTestDrive(t) || /(?:quero|pretendo|gostava de) (?:marcar |agendar )?(?:uma )?visita/.test(t)) step='combinar visita';
     else if (/\b(?:quero|pretendo|vamos|vou|gostava de) (?:avancar com (?:a )?reserva|reservar|comprar)\b/.test(t)) step='avançar com a reserva ou compra';
+    else if (/\b(?:quero|pretendo|vamos|vou|gostava de) avancar\b/.test(t) && !/\bnao\b/.test(t)) step='avançar com a reserva ou compra';
+    else if (/\b(?:quero|pretendo|preciso de|gostava de) (?:pedir |um |o )?(?:financiamento|credito)\b/.test(t) && !/\bnao\b/.test(t)) step='preparar simulação';
+    else if (profile.timing && (profile.timing!==previousTiming || /\b(?:quero|pretendo|preciso|comprar|reservar|marcar|agendar)\b/.test(t)) && !/\bnao\b/.test(t)) step='confirmar disponibilidade para o prazo pretendido';
     else if (docs==='ready') step='validar comprovativos declarados';
     else if (/\b(?:quero|pretendo|gostava de) (?:pedir |uma )?simulacao\b/.test(t)) step='preparar simulação';
     else if (/\b(?:quero|pretendo|preciso de) (?:uma )?(?:proposta|orcamento|encomendar)\b/.test(t)) step='preparar proposta';

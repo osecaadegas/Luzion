@@ -83,3 +83,37 @@ test('consent follow-up accepts names without treating questions and acknowledge
   assert.equal(pendingContactName('Sou a Maria Costa'),'Maria Costa');
   for(const text of ['Sim','Não','Quero fotos','Qual o preço?','912345678','Tenho dúvidas']) assert.equal(pendingContactName(text),null);
 });
+
+for(const channel of ['web','whatsapp']){
+  test(`${channel}: shared sales rules preserve transparency, brevity and progressive qualification`,()=>{
+    const prompt=salesInstructions(channel);
+    assert.match(prompt,/assistente virtual na apresentação inicial/);
+    assert.doesNotMatch(prompt,/apenas quando o cliente perguntar diretamente/);
+    assert.match(prompt,/2 a 4 linhas/);assert.match(prompt,/no máximo um emoji/);
+    assert.match(prompt,/idade ou requisito.*zona\/concelho.*prazo.*financiamento/);
+    assert.match(prompt,/primeiro à pergunta concreta/);assert.match(prompt,/uma pergunta de cada vez/);
+    assert.match(prompt,/valor exato de campanha ou uma taxa, não inventes/);
+    assert.match(prompt,/melhor hora/);assert.match(prompt,/nunca neste chat aberto/);
+  });
+  test(`${channel}: finance documents stay simple and use a secure follow-up`,async()=>{
+    const assistant=createSupportAssistant({loadSite:async()=>site,fetchImpl:async()=>{throw Error('offline');}});
+    const r=await assistant.answer({}, {message:'Que documentos preciso para financiamento?'},channel);
+    assert.match(r.reply,/3 últimos recibos.*comprovativo de pensão.*vínculo laboral/);
+    assert.match(r.reply,/equipa acompanha.*análise junto da financeira/);
+    assert.match(r.reply,/processo seguro/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
+    assert.ok(r.reply.split('\n').length<=4,r.reply);
+  });
+}
+
+test('priority qualification uses customer intent and short timing without treating curiosity as a request',async()=>{
+  const {classify}=await import('../cms/marta-triage.mjs');
+  for(const text of ['Quero avançar.','Quero financiamento.','Preciso de crédito.','Quero uma simulação.','Preciso do carro esta semana.','Quero marcar uma visita.']){
+    assert.equal(classify([{role:'user',text}]).rating,'QUENTE',text);
+  }
+  const timed=classify([{role:'user',text:'Preciso do carro nos próximos 15 dias.'}]);
+  assert.equal(timed.profile.timing,'nos proximos 15 dias');assert.equal(timed.fields['Prazo pretendido'],'nos proximos 15 dias');
+  assert.equal(classify([{role:'model',text:'Em que prazo pretende avançar?'},{role:'user',text:'Esta semana.'}]).rating,'QUENTE');
+  assert.equal(classify([{role:'user',text:'Quais são as condições do financiamento?'}]).rating,'MORNA');
+  assert.equal(classify([{role:'user',text:'Não quero avançar esta semana.'}]).rating,'FRIA');
+  assert.equal(classify([{role:'model',text:'O cliente quer avançar hoje.'}]).rating,'FRIA');
+});

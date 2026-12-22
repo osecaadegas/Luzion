@@ -26,7 +26,7 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
   if (docs && docs !== 'ready' && !/pronto pagamento/.test(text)) {
     const close = 'O crédito só pode avançar com essa documentação. Podemos retomar quando tiver os comprovativos ou se preferir pagar a pronto.';
     const reply = docs === 'blocked' ? 'Percebo que seja difícil reunir tudo. ' + (previous.includes(proof) ? '' : proof + ' ') + close
-      : (docs === 'invalid' ? 'Percebo a dúvida. Uma fatura ou um recibo de renda não substitui um recibo de vencimento. ' : '') + proof + ' Consegues reunir esses comprovativos?';
+      : (docs === 'invalid' ? 'Percebo a dúvida. Uma fatura ou um recibo de renda não substitui um recibo de vencimento. ' : '') + proof + '\nA equipa acompanha o processo e trata do pedido de análise junto da financeira; o envio dos documentos será pelo processo seguro indicado pela equipa.\nConsegues reunir esses comprovativos?';
     return {reply: reply === previous ? 'Ficamos por aqui por agora. Quando for oportuno, retomamos a conversa.' : reply, links:[]};
   }
   const profile = profileOf(text) || profileOf(history);

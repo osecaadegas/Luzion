@@ -23,6 +23,8 @@ export function recordProfile(p,raw,prior='') {
     /\b(?:quero|prefiro|preciso de|pretendo) (?:pagar em prestacoes|credito|financiar)\b/.test(t)?'finance':
     /indecis[oa]|ainda nao (?:sei|decidi)/.test(t) && /financ|pagamento|pronto|prestac/.test(t+' '+prior)?'unsure':null);
   if(pay)p.payment=pay;
+  const timing=t.match(/\b(?:hoje|amanha|esta semana|na proxima semana|este mes|nos proximos (?:[1-9]|[12]\d|30) dias)\b/);
+  if(timing && (/\b(?:quero|pretendo|preciso|avancar|comprar|reservar|marcar|agendar|receber)\b/.test(t) || (/prazo|quando|em que altura/.test(prior) && timing[0]===t.replace(/[.!]$/,''))) && !/\bnao\b/.test(t))p.timing=timing[0];
   if(/\b(?:quero|pretendo|vou|vamos) (?:avancar com (?:a )?reserva|reservar)\b/.test(t) && !/nao quero/.test(t))p.reserve=true;
   if(/nao quero reservar|desisti da reserva/.test(t))p.reserve=false;
   const child=t.match(/\b(?:meu filho|minha filha|sou (?:o |a )?(?:pai|mae)|para (?:o |a )?filh[oa])\b/);
@@ -84,6 +86,7 @@ export function profileFields(p,rating,step){
     'Interlocutor':[adult,p.role||(adult===unknown?'':unknown),p.role!=='Próprio' && licenceLabels[p.speakerLicence]].filter(Boolean).join(' · '),
     'Condutor / Utilizador final':driver.filter(Boolean).join(' · '),
     'Região':p.zone || unknown,
+    ...(p.timing?{'Prazo pretendido':p.timing}:{}),
     'Carta AM':licence,
     'Pagamento':[paymentLabels[p.payment],p.reserve && 'Interesse em reserva'].filter(Boolean).join(' · ') || unknown,
     'Dor e solução do catálogo':[p.need,p.model].filter(Boolean).join(' · ') || unknown,
