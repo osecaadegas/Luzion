@@ -7,21 +7,36 @@ const paymentLabels={cash:'Pronto pagamento',finance:'Financiamento',unsure:'Ind
 const band=age=>age ? (age<18?'Menor':'Adulto')+' ('+age+' anos)' : '';
 const ageOf=value=>Number(value)>0 && Number(value)<=125 ? Number(value) : undefined;
 
-function locality(raw,prior) {
+export function profileLocality(raw,prior='') {
   const clean=raw.trim().replace(/[.!]$/,'');
-  const value=statedLocality(clean.replace(/^(?:somos de|moramos em|vivemos em|preciso (?:do carro|da entrega) em|entrega em|resido em) /i,'Moro em '));
-  if(value)return value;
-  if(/^(?:braga|vila verde|santarem|caldas da rainha|porto|lisboa|arouca)$/.test(normaliseQuestion(clean)))return clean;
-  if(/zona|localidade|onde (?:mora|vive|reside)|regiao/.test(prior) &&
-    /^[\p{L}][\p{L} '-]{1,60}$/u.test(clean) && !/^(?:sim|nao|ok|obrigad[oa]|tenho|quero|prefiro|financiamento|pronto|ainda)\b/.test(normaliseQuestion(clean)))return clean;
+  const question=normaliseQuestion(prior);
+  const geographic=/zona|localidade|onde (?:mora|vive|reside)|regiao|concelho|de onde/.test(question);
+  const explicit=clean.replace(/\b(?:somos de|moramos em|vivemos em|resido em|preciso (?:do carro|da entrega) em|entrega em|na zona de|no concelho de)\s+/iu,'Moro em ');
+  const value=statedLocality(explicit);
+  const candidate=value || clean.replace(/^(?:de|em)\s+/iu,'');
+  if(!value && !geographic && candidate===clean)return undefined;
+  const norm=normaliseQuestion(candidate);
+  if(/^[\p{L}][\p{L} .'-]{1,60}$/u.test(candidate) &&
+      !/^(?:sim|nao|ok|obrigad[oa]|tenho|quero|preciso|prefiro|financiamento|credito|simulacao|duvidas?|casa|trabalho|espera|contacto|pronto|ainda|documentos?|recibos?|pensao|contrato)\b/.test(norm) &&
+      !/\b(?:e|ou)\b/.test(norm))return candidate;
+}
+
+export function profilePayment(text,prior='') {
+  const t=normaliseQuestion(text),context=t+' '+normaliseQuestion(prior);
+  if(/indecis[oa]|ainda nao (?:sei|decidi)/.test(t) && /financ|pagamento|pronto|prestac/.test(context))return 'unsure';
+  if(t.includes('?'))return undefined;
+  const cash=/\b(?:pagar|pago|prefiro|quero) (?:a )?pronto\b|^a pronto$/.test(t) && !/\bnao (?:pago|quero|prefiro|pretendo) (?:pagar )?(?:a )?pronto/.test(t);
+  if(cash)return 'cash';
+  if(/\bnao (?:quero|preciso|pretendo|prefiro)|\bsem (?:credito|financiamento)/.test(t))return undefined;
+  const finance=/\b(?:quero|prefiro|preciso de|pretendo|gostava de) (?:pedir |fazer |avancar com )?(?:um |uma |o |a )?(?:pagar em prestacoes|credito|financiar|financiamento|simulacao)\b/.test(t);
+  if(finance || (/\b(?:tenho|consigo reunir)\b/.test(t) && /recibos|comprovativos|pensao/.test(t) && /financ|credito|simulacao/.test(context)))return 'finance';
+  return statedPayment(t);
 }
 
 export function recordProfile(p,raw,prior='') {
   const t=normaliseQuestion(raw.trim());
-  p.zone=locality(raw,prior) || p.zone;
-  const pay=statedPayment(t) || (/\b(?:pagar|pago|prefiro|quero) (?:a )?pronto\b|^a pronto$/.test(t)?'cash':
-    /\b(?:quero|prefiro|preciso de|pretendo) (?:pagar em prestacoes|credito|financiar)\b/.test(t)?'finance':
-    /indecis[oa]|ainda nao (?:sei|decidi)/.test(t) && /financ|pagamento|pronto|prestac/.test(t+' '+prior)?'unsure':null);
+  p.zone=profileLocality(raw,prior) || p.zone;
+  const pay=profilePayment(t,prior);
   if(pay)p.payment=pay;
   const timing=t.match(/\b(?:hoje|amanha|esta semana|na proxima semana|este mes|nos proximos (?:[1-9]|[12]\d|30) dias)\b/);
   if(timing && (/\b(?:quero|pretendo|preciso|avancar|comprar|reservar|marcar|agendar|receber)\b/.test(t) || (/prazo|quando|em que altura/.test(prior) && timing[0]===t.replace(/[.!]$/,''))) && !/\bnao\b/.test(t))p.timing=timing[0];

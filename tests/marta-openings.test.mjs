@@ -117,3 +117,64 @@ test('priority qualification uses customer intent and short timing without treat
   assert.equal(classify([{role:'user',text:'Não quero avançar esta semana.'}]).rating,'FRIA');
   assert.equal(classify([{role:'model',text:'O cliente quer avançar hoje.'}]).rating,'FRIA');
 });
+
+test('localidades livres exigem contexto geográfico e não corrompem a intenção financeira',async()=>{
+  const {recordProfile,profileLocality}=await import('../cms/marta-profile.mjs');
+  for(const zone of ['Ponte da Barca','Freixo de Espada à Cinta','São Brás de Alportel','Vila Nova de Cerveira']){
+    assert.equal(profileLocality(zone,'Em que concelho reside?'),zone);
+    assert.equal(profileLocality('Moro em '+zone),zone);
+  }
+  assert.equal(profileLocality('Preciso de financiamento.'),undefined);
+  assert.equal(profileLocality('Estou em dúvida.'),undefined);
+  assert.equal(profileLocality('Tenho recibos de vencimento.'),undefined);
+  const p={zone:'Ponte da Barca',model:'SQ4',role:'Próprio',speakerAge:40,speakerLicence:'am',consent:true};
+  recordProfile(p,'Quero uma simulação.');assert.equal(p.payment,'finance');assert.equal(p.zone,'Ponte da Barca');assert.equal(p.licence,'am');assert.equal(p.model,'SQ4');assert.equal(p.consent,true);
+  recordProfile(p,'Quais as condições do financiamento?');assert.equal(p.payment,'finance');
+  recordProfile(p,'Ainda não sei se quero financiamento.');assert.equal(p.payment,'unsure');
+});
+
+test('memória web partilha a leitura de zona e pagamento sem transformar perguntas em decisões',async()=>{
+  const {webMemory}=await import('../cms/marta-triage.mjs');
+  const saved={zone:'Ponte da Barca',name:'Joana',contact:'joana@example.invalid',consent:true,payment:'Pronto pagamento'};
+  const unchanged=webMemory([{role:'user',text:'Como funciona o financiamento?'}],saved);
+  assert.deepEqual(unchanged,saved);
+  const updated=webMemory([{role:'model',text:'Em que concelho reside?'},{role:'user',text:'São Brás de Alportel'},{role:'user',text:'Quero pedir uma simulação.'}],saved);
+  assert.equal(updated.zone,'São Brás de Alportel');assert.equal(updated.payment,'Financiamento');assert.equal(updated.contact,saved.contact);assert.equal(updated.consent,true);
+});
+
+test('documentos distinguem declaração, dúvida, alternativa e disponibilidade recuperada',async()=>{
+  const {documentState}=await import('../cms/marta-triage.mjs');
+  for(const [text,prior,expected] of [
+    ['Tenho os três recibos de vencimento e contrato de trabalho.','','ready'],
+    ['Tenho comprovativo de pensão.','','ready'],
+    ['Não tenho recibos, mas tenho comprovativo de pensão.','','ready'],
+    ['Tenho recibos de vencimento, mas não tenho vínculo laboral.','','explain'],
+    ['Tenho recibos verdes.','','invalid'],['Tenho recibos de renda.','','invalid'],
+    ['Que documentos são precisos?','','explain'],['Se eu não tenho recibos, posso financiar?','','explain'],
+    ['Não tenho.','Consegue reunir esses comprovativos?','blocked'],
+    ['Consigo reunir.','Consegue reunir os recibos de vencimento e o vínculo laboral?','ready'],
+    ['Sim.','Quer conhecer os documentos?','explain'],
+    ['Não quero reservar.','',''],['Quero marcar uma visita.','Não tenho recibos.','']
+  ])assert.equal(documentState(text,prior),expected,text);
+});
+
+test('a triagem recupera de etapas antigas quando o cliente pede uma ação concreta',async()=>{
+  const {classify}=await import('../cms/marta-triage.mjs');
+  for(const [text,expected] of [['Quero pedir uma simulação.','preparar simulação'],['Quero marcar uma visita.','combinar visita'],['Quero reservar o SQ4.','avançar com a reserva ou compra']]){
+    const result=classify([{role:'user',text}],false,{step:'sem avanço',model:'SQ4',zone:'Freixo de Espada à Cinta'});
+    assert.equal(result.rating,'QUENTE');assert.equal(result.profile.step,expected);assert.equal(result.profile.zone,'Freixo de Espada à Cinta');
+  }
+  const recovered=classify([{role:'user',text:'Já tenho os recibos de vencimento e vínculo laboral.'}],false,{step:'sem viabilidade de crédito por falta de comprovativos'});
+  assert.equal(recovered.rating,'QUENTE');assert.equal(recovered.profile.step,'validar comprovativos declarados');
+  assert.equal(classify([{role:'user',text:'Obrigado.'}],false,{step:'combinar visita',model:'SQ4'}).profile.step,'combinar visita');
+});
+
+for(const channel of ['web','whatsapp'])test(`${channel}: o primeiro pedido sobre AM recebe resposta imediata e identificação virtual`,async()=>{
+  const assistant=createSupportAssistant({apiKey:'test',now:()=>new Date('2026-12-21T12:00Z'),loadSite:async()=>site,
+    fetchImpl:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({reply:'Olá! Pode escrever aqui o que pretende saber?',paths:[]})}]}}]})});
+  const r=await assistant.answer({}, {message:'Preciso da carta AM. Como funciona a oferta.'},channel);
+  assert.match(r.reply,/Marta.*assistente virtual/);assert.match(r.reply,/400 €.*impostos incluídos.*diretamente à escola/);
+  assert.match(r.reply,/zona.*escola/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
+  assert.doesNotMatch(r.reply,/Pode escrever|Como posso ajudar|NIF|envie.*document|telefone|email/i);
+  assert.ok(r.reply.split('\n').length<=4);assert.equal(r.handoff,undefined);
+});

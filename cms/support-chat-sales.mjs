@@ -23,6 +23,7 @@ export function directSalesReply(text, campaign, followUp, previous = '', priorP
     return {reply,links:[]};
   }
   const proof = 'A financeira pede os 3 últimos recibos de vencimento ou um comprovativo de pensão, além do comprovativo de vínculo laboral.';
+  if(docs==='invalid' && /recibos verdes/.test(text))return {reply:'Para rendimentos de trabalho independente, a equipa terá de confirmar os comprovativos aceites pela financeira. Não envie documentos nem NIF neste chat. Pretende que a equipa confirme quais os comprovativos necessários?',links:[]};
   if (docs && docs !== 'ready' && !/pronto pagamento/.test(text)) {
     const close = 'O crédito só pode avançar com essa documentação. Podemos retomar quando tiver os comprovativos ou se preferir pagar a pronto.';
     const reply = docs === 'blocked' ? 'Percebo que seja difícil reunir tudo. ' + (previous.includes(proof) ? '' : proof + ' ') + close
