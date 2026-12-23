@@ -611,7 +611,7 @@ test('about landing preserves official identity, four areas and showroom contact
   for(const path of ['/mobilidade-urbana/','/jardinagem/','/maquinaria/','/mobilidade-assistida/'])assert.ok(html.includes('href="'+path+'"'));
   assert.match(html,/Cadeiras de mobilidade/);assert.doesNotMatch(html,/Cadeiraa/);
   assert.match(html,/class="active" aria-current="page">Sobre nós/);
-  assert.match(html,/<summary>Empresas<\/summary>/);assert.match(html,/<a href="\/assistencia\/">Apoio<\/a>/);
+  assert.match(html,/<summary>Empresas<\/summary>/);assert.match(html,/<summary>Apoio<\/summary>/);
   assert.ok(html.includes(business.address));assert.ok(html.includes(business.hours));
   assert.ok(html.includes('tel:'+business.phoneHref));assert.ok(html.includes('https://wa.me/'+business.phoneHref.replace(/\D/g,'')));
   assert.ok(html.includes('destination='+encodeURIComponent(business.address)));
@@ -638,7 +638,7 @@ test('construction landing keeps the shared proposal flow, official contacts and
   for(const id of ['form-business-sector','form-business-simulation','form-privacy','form-marketing'])assert.ok(html.includes('id="'+id+'"'));
   const marketing=html.match(/<input[^>]+id="form-marketing"[^>]*>/)[0];assert.doesNotMatch(marketing,/checked/);
   assert.match(html,/href="\/politica-privacidade\/"/);assert.match(html,/Assistente virtual com IA/);
-  assert.match(html,/<summary class="active" aria-current="true">Empresas/);assert.match(html,/<a href="\/assistencia\/">Apoio/);
+  assert.match(html,/<summary class="active" aria-current="true">Empresas/);assert.match(html,/<summary>Apoio<\/summary>/);
   assert.ok(html.includes('https://wa.me/'+business.phoneHref.replace(/\D/g,'')));assert.ok(html.includes(business.address));
   assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/empresas\/construcao\/"/);
   assert.doesNotMatch(html,/alt="(?:A |Fotografia da )?equipa.*capacete/i);
@@ -678,7 +678,7 @@ test('support landing reuses official contacts, progressive assistance and local
   const html=pages.get('/assistencia/');
   assert.match(html,/class="premium-home support-landing"/);
   assert.match(html,/<h1 id="support-title">Estamos aqui<br><em>para ajudar\.<\/em><\/h1>/);
-  assert.match(html,/<a href="\/assistencia\/" class="active" aria-current="page">Apoio<\/a>/);
+  assert.match(html,/<summary class="active" aria-current="true">Apoio<\/summary>/);
   assert.doesNotMatch(html,/support-header-phone/);
   assert.match(html,/data-media-frame[^>]*data-media-fit="preserve"/);
   assert.ok(html.includes('/assets/Luzion-carros/luzion-red-city.jpeg'));
