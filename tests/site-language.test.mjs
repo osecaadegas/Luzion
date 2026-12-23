@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {countryLanguage,requestLanguage,martaLanguageCopy} from '../assets/site/languages.mjs';
-import {publicTranslationTexts,validateTranslations,translatePublicTexts} from '../cms/site-language.mjs';
+import {publicTranslationTexts,validateTranslations,translatePublicTexts,protectTranslationValues} from '../cms/site-language.mjs';
 import {conversationLanguage} from '../cms/support-chat-policy.mjs';
 import {createRenderer} from '../scripts/render-site.mjs';
 const turns=text=>[{role:'user',parts:[{text}]}];
@@ -20,9 +20,19 @@ test('translation extracts public copy but excludes scripts, customer input and 
  assert.throws(()=>validateTranslations(['Até 100 km — 45 km/h'],['Up to 200 km — 45 km/h']));assert.throws(()=>validateTranslations(['A','B'],['A']));assert.deepEqual(validateTranslations(['Preço 100 €'],['Price 100 €']),['Price 100 €']);
 });
 test('public translation uses structured output and reuses a complete cached result',async()=>{
- let calls=0;const options={apiKey:'test',fetchImpl:async(url,request)=>{calls++;assert.ok(!request.body.includes('customer private'));return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({translations:['Price test 123 €']})}]}}]})};}};
+ let calls=0;const options={apiKey:'test',fetchImpl:async(url,request)=>{calls++;assert.ok(!request.body.includes('customer private'));return {ok:true,json:async()=>({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({translations:[JSON.parse(JSON.parse(request.body).contents[0].parts[0].text)[0].replace('Preço teste','Price test')]})}]}}]})};}};
  const first=await translatePublicTexts(['Preço teste 123 €'],'en',options);const second=await translatePublicTexts(['Preço teste 123 €'],'en',options);assert.equal(calls,1);assert.deepEqual(first,second);
 });
 test('all public pages provide a manual language selector without exposing withdrawn parts',async()=>{
  const renderer=createRenderer();const pages=await renderer.getPages();for(const [path,page] of pages){if(!page.includes('http-equiv="refresh"'))assert.ok(page.includes('data-site-language-select'),path);assert.ok(!page.includes('href="/pecas/'),path);}assert.equal(renderer.routes().has('/pecas/'),false);
+});
+
+test('price punctuation and technical values remain exact even in French translations',()=>{
+ const original='Desde 7.995 € · SQ4 · até 100 km/h · IVA 23%';
+ const masked=protectTranslationValues(original);
+ assert.ok(!masked.text.includes('7.995'));
+ const restored=masked.restore(masked.text.replace('Desde','À partir de').replace('até','jusqu’à'));
+ assert.equal(restored,'À partir de 7.995 € · SQ4 · jusqu’à 100 km/h · IVA 23%');
+ assert.throws(()=>masked.restore(masked.text.replace('__LZ_0__','7 995')));
+ assert.throws(()=>masked.restore(masked.text+' __LZ_0__'));
 });
