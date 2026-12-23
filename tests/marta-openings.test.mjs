@@ -194,8 +194,8 @@ test('saudação natural mantém a identificação no aviso do WhatsApp e na int
 for(const channel of ['web','whatsapp'])test(`${channel}: brincadeira sobre a cozinha esclarece o carregamento sem fechar a conversa`,async()=>{
   const assistant=assistantFor('Entendido. Que outras dúvidas tem?');
   const r=await assistant.answer({}, {message:'Não me cabe na cozinha.',history:[{role:'user',text:'Como carrego o SQ4?'},{role:'model',text:'O SQ4 pode carregar numa tomada doméstica adequada.'}]},channel);
-  assert.match(r.reply,/cozinha fica para os cozinhados/);assert.match(r.reply,/tomada doméstica adequada.*garagem.*pátio abrigado/);
-  assert.match(r.reply,/Onde pensa carregar no dia a dia\?/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
+  assert.match(r.reply,/cozinha fica para os cozinhados/);assert.match(r.reply,/garagem comum.*trabalho.*posto público.*compatibilidade/);
+  assert.match(r.reply,/Tem acesso a algum destes locais\?/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
   assert.doesNotMatch(r.reply,/Entendido|outras dúvidas|Como posso ajudar/i);assert.equal(r.handoff,undefined);assert.deepEqual(r.links,[]);
 });
 
@@ -205,4 +205,15 @@ test('o reconhecimento da brincadeira não substitui dúvidas sobre medidas nem 
   assert.equal(chargingObjectionReply('Não me cabe na cozinha.','Como carregar?','scooter'),null);
   const known=chargingObjectionReply('Não me cabe na cozinha.','Pode carregar em casa.','sq4','Tenho uma garagem.');
   assert.match(known.reply,/Tem uma tomada acessível na garagem\?/);assert.doesNotMatch(known.reply,/Onde pensa carregar/);
+});
+
+for(const channel of ['web','whatsapp'])test(`${channel}: apartamento e escadas levam a alternativas reais de carregamento`,async()=>{
+  const assistant=assistantFor('Subir escadas não é viável. Que outras dúvidas tem?');
+  for(const message of ['Não consigo subir as escadas para o 3.º andar.','Não posso levar o carro para dentro de casa.','Vivo num apartamento e não tenho garagem nem tomada à porta.']){
+    const r=await assistant.answer({}, {message,history:[{role:'user',text:'Como carrego o SQ4?'},{role:'model',text:'É preciso um local com tomada adequada.'}]},channel);
+    assert.match(r.reply,/garagem comum.*trabalho.*posto público.*compatibilidade/);
+    assert.match(r.reply,/autorização.*tomada adequada/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
+    assert.doesNotMatch(r.reply,/Entendido|não é viável|não pode subir|bateria removível|adaptador|outras dúvidas/i);
+    assert.equal(r.handoff,undefined);assert.deepEqual(r.links,[]);
+  }
 });

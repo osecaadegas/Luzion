@@ -29,15 +29,20 @@ export function shortOpening(result, {question, previous = [], language = 'pt', 
 // Keep a literal charging joke on topic, without turning a real fault into humour.
 export function chargingObjectionReply(question,previous='',subject='',customerPrevious='') {
   const text=normaliseQuestion(question);
-  if(!/\bcozinha\b/.test(text) || !/\b(?:nao (?:me )?(?:cabe|entra)|(?:meter|por|levar).{0,30}cozinha|cozinha.{0,30}carregar)\b/.test(text))return null;
+  const kitchen=/\bcozinha\b/.test(text) && /\b(?:nao (?:me )?(?:cabe|entra)|(?:meter|por|levar).{0,30}cozinha|cozinha.{0,30}carregar)\b/.test(text);
+  const upstairs=/\b(?:nao (?:consigo|posso|vou|da para).{0,35}(?:subir|levar|meter|por).{0,45}(?:escadas|andar|apartamento|casa)|(?:carro|microcarro).{0,40}(?:escadas|andar|dentro de casa))\b/.test(text);
+  const apartment=/apartamento|\bandar\b|\bpredio\b/.test(text) && /(?:sem|nao tenho).{0,25}(?:garagem|tomada)/.test(text);
+  if(!kitchen && !upstairs && !apartment)return null;
   if(/reclam|avaria|incendio|fumo|queim|choque|nao funciona|comprimento|largura|dimens|medidas|preco|valor|financi|carta|oferta/.test(text))return null;
-  if(/scooter|relvas|jardinagem|pick[ -]?up|cargo/.test(subject))return null;
-  const context=normaliseQuestion(previous+' '+subject);
-  if(subject && !/microcarro|carro|sq ?[34]|carregar|carregamento|tomada/.test(context))return null;
+  if(/scooter|relvas|jardinagem|pick[ -]?up|cargo|cadeira/.test(subject))return null;
+  const context=normaliseQuestion(question+' '+previous+' '+subject);
+  const vehicle=/microcarro|carro|sq ?[34]|carregar|carregamento|tomada/.test(context);
+  if((subject || !kitchen) && !vehicle)return null;
   const stated=normaliseQuestion(customerPrevious);
-  const knownPlace=!/nao (?:tenho|carrego)/.test(stated) && stated.match(/\b(?:tenho (?:uma? )?|(?:carrego|carregar) n[oa] (?:minha |meu )?)(garagem|patio|exterior)\b/)?.[1];
-  const next=knownPlace ? 'Tem uma tomada acessível '+({garagem:'na garagem',patio:'no pátio',exterior:'nesse local exterior'}[knownPlace])+'?' : 'Onde pensa carregar no dia a dia?';
-  return {reply:'A cozinha fica para os cozinhados.\nO microcarro carrega numa tomada doméstica adequada ao carregador, por exemplo na garagem ou num pátio abrigado.\n'+next,links:[]};
+  const knownPlace=!/nao (?:tenho|carrego)/.test(stated) && !/(?:sem|nao tenho).{0,20}(?:garagem|tomada)/.test(text) && stated.match(/\b(?:tenho (?:uma? )?|(?:carrego|carregar) n[oa] (?:minha |meu )?)(garagem|patio|exterior)\b/)?.[1];
+  const light=kitchen?'A cozinha fica para os cozinhados.':upstairs?'Vamos poupar-lhe essas escadas.':'Nesse caso, vamos procurar uma alternativa.';
+  if(knownPlace)return {reply:light+'\nPode carregar nesse local numa tomada adequada ao carregador e à instalação.\nTem uma tomada acessível '+({garagem:'na garagem',patio:'no pátio',exterior:'nesse local exterior'}[knownPlace])+'?',links:[]};
+  return {reply:light+'\nSe não tem garagem ou tomada junto de onde estaciona, podemos avaliar uma garagem comum ou o trabalho, com autorização e tomada adequada, ou um posto público após confirmar a compatibilidade com o veículo e carregador.\nTem acesso a algum destes locais?',links:[]};
 }
 
 export const internalOnly = value => /lead[_ ]?id\s*[:=]|crm[_ ]?enquiry[_ ]?id|qualification_summary|marta_profile|notas? (?:internas?|crm)\s*:|teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
