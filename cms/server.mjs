@@ -533,6 +533,10 @@ export async function handleRequest(req,res,rewrittenPath) {
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));
     }
+    // Temporarily withdrawn while retail prices are reviewed. Block direct URLs too.
+    if (path === '/pecas' || path.startsWith('/pecas/')) {
+      return send(res,404,'Página indisponível.','text/plain; charset=utf-8',{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'});
+    }
     const partImage=/^\/pecas\/imagens\/([a-f0-9-]{36})[.]jpg$/.exec(path);
     if(partImage){
       const image=await loadPublicPartImage(service,partImage[1]);

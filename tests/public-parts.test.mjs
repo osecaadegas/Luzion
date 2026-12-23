@@ -28,12 +28,10 @@ test('public loader paginates and filters unpublished parts',async()=>{
  const service={from(){return {select(fields){assert.ok(!fields.split(',').includes('price'));return this;},eq(){return this;},order(){return this;},async range(start){calls++;return {data:start===0?Array.from({length:200},()=>({...publishedParts[0],retail_price:10})): [{id:'unpublished',retail_price:10}]};}};}};
  const parts=await loadPublicParts(service);assert.equal(calls,2);assert.equal(parts.length,200);assert.equal(parts[0].price,12.3);
 });
-test('catalogue renders all references with honest missing image and price states',async()=>{
- const page=await createRenderer().routes().get('/pecas/')();
- assert.ok(page);
- assert.equal((page.match(/data-part data-reference=/g)||[]).length,256);
- assert.equal((page.match(/Imagem por disponibilizar/g)||[]).length,45);
- assert.equal((page.match(/Sob consulta/g)||[]).length,6);
- assert.match(page,/confirmar versão para SQ3/);
- assert.doesNotMatch(page,/luzion-procurement|supplier_id|retail_price/);
+test('withdrawn catalogue has no public page, sitemap entry or navigation links',async()=>{
+ const renderer=createRenderer();
+ assert.equal(renderer.routes().has('/pecas/'),false);
+ const pages=await renderer.getPages();
+ for(const [path,page] of pages)assert.ok(!page.includes('href="/pecas/'),path);
+ assert.ok(!renderer.sitemapFor(pages).sitemap.includes('/pecas/'));
 });
