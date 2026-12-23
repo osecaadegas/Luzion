@@ -1,0 +1,2050 @@
+[
+  {
+    "id": "4a5008d6-2138-4b1c-8828-4437f9088834",
+    "name": "Conjunto do chassi",
+    "price": null,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-1"
+  },
+  {
+    "id": "a150c784-6729-40e2-9980-fb76c3a39462",
+    "name": "Conjunto do braço oscilante traseiro - esquerdo",
+    "price": 58.12,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-10"
+  },
+  {
+    "id": "55f7fe32-8b61-477d-be0f-a31b8e546ba0",
+    "name": "Pastilha de freio dianteira",
+    "price": 7.27,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-100"
+  },
+  {
+    "id": "ffccdc2e-2b66-42b0-b71b-5ec2ef48fde2",
+    "name": "Pastilha de freio traseira",
+    "price": 10.7,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-101"
+  },
+  {
+    "id": "d91a1c37-4eb3-45ed-9035-96eafd13dd29",
+    "name": "Cabo da bateria",
+    "price": 14.54,
+    "category": "Baterias",
+    "hasImage": true,
+    "reference": "SQ4-102"
+  },
+  {
+    "id": "5abe890f-4d46-4750-8c85-a46bcc11b359",
+    "name": "Soquete de carregamento",
+    "price": 25.42,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-103"
+  },
+  {
+    "id": "63628c6d-3f51-4663-a827-60d9a7d8e257",
+    "name": "Conversor CC",
+    "price": 43.58,
+    "category": "Controladores",
+    "hasImage": true,
+    "reference": "SQ4-104"
+  },
+  {
+    "id": "183d5978-b772-4433-8c90-76b50ebc71af",
+    "name": "Buzina elétrica",
+    "price": 7.27,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-105"
+  },
+  {
+    "id": "02af14e8-3f13-4118-9d6f-e42809a25692",
+    "name": "Interruptor do pedal de freio",
+    "price": 7.27,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-106"
+  },
+  {
+    "id": "72781ae6-f816-4dac-91da-5c839fe41615",
+    "name": "Disjuntor",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-107"
+  },
+  {
+    "id": "3a357e2c-4179-4f5c-be6d-051db422ba85",
+    "name": "Disjuntor",
+    "price": 18.15,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-108"
+  },
+  {
+    "id": "f8993e49-eb38-4127-a3e0-576f5d178340",
+    "name": "Máquina do vidro elétrico da porta esquerda",
+    "price": 58.12,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-109"
+  },
+  {
+    "id": "bea800e3-bb68-426c-9858-dadb72d7e862",
+    "name": "Conjunto do braço oscilante traseiro - direito",
+    "price": 58.12,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-11"
+  },
+  {
+    "id": "10433621-0041-4a92-bf37-c6c9f94a8798",
+    "name": "Máquina do vidro elétrico da porta direita",
+    "price": 58.12,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-110"
+  },
+  {
+    "id": "a1e11162-0865-44ca-8cc5-377141470c86",
+    "name": "Interruptor do vidro elétrico",
+    "price": 7.27,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-111"
+  },
+  {
+    "id": "f38ed771-b94a-41f5-abbd-520fbbc3e0b2",
+    "name": "Interruptor de marcha",
+    "price": 65.39,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-112"
+  },
+  {
+    "id": "d021cebb-412e-4f7e-ae61-92660a0cb92d",
+    "name": "Interruptor combinado do painel esquerdo",
+    "price": 36.35,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-113"
+  },
+  {
+    "id": "80177c04-00b5-4468-a26c-11a365baa6be",
+    "name": "Interruptor combinado do painel direito",
+    "price": 36.35,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-114"
+  },
+  {
+    "id": "85d236d5-7e82-468e-819c-b9ce2074b365",
+    "name": "Botão ECO",
+    "price": 43.58,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-115"
+  },
+  {
+    "id": "7416cb36-26ff-4025-9d7f-b137ed65c921",
+    "name": "Módulo de controle da partida sem chave",
+    "price": 173.58,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-116"
+  },
+  {
+    "id": "b986ad40-b867-48fb-a2ea-235a7b7cfd6a",
+    "name": "Conjunto do aquecedor",
+    "price": 72.66,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-117"
+  },
+  {
+    "id": "be251e33-83f7-4582-b63a-c83ac0671293",
+    "name": "Duto de ventilação",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-118"
+  },
+  {
+    "id": "f944fc09-4e41-4ce2-8769-f6bcc1a30977",
+    "name": "Motor do limpador",
+    "price": 43.58,
+    "category": "Motores",
+    "hasImage": true,
+    "reference": "SQ4-119"
+  },
+  {
+    "id": "614dfb53-dbc5-460b-9528-b5cb5a7fa2a0",
+    "name": "Conjunto da coluna de direção para guiador",
+    "price": 69,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-12"
+  },
+  {
+    "id": "2bbecf35-5007-4615-aedd-3a5dfca5bb7b",
+    "name": "Braço do limpador sem armação",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-120"
+  },
+  {
+    "id": "b5e42e4c-f1e8-4610-9301-aece8d18a071",
+    "name": "Palheta do limpador sem armação",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-121"
+  },
+  {
+    "id": "19d3a8da-806b-4d7e-840c-ef1b71e268ae",
+    "name": "Reservatório do lavador de para-brisa",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-122"
+  },
+  {
+    "id": "1491f1f0-3482-4165-90cc-b3dbd320a6b5",
+    "name": "Alto-falante",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-123"
+  },
+  {
+    "id": "6d3e7ccb-b0b2-4b1f-8edc-375d00d1493c",
+    "name": "Painel de controle central 60 V",
+    "price": 345.05,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-124"
+  },
+  {
+    "id": "86fb674d-79cc-405e-b2f9-2b54ed919654",
+    "name": "Painel de controle central 72 V",
+    "price": 377.78,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-125"
+  },
+  {
+    "id": "f4a85316-33fd-49ec-aa0f-94de1aaafdfd",
+    "name": "Cabo da câmera",
+    "price": 32.69,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-126"
+  },
+  {
+    "id": "658dd5b7-db2d-4cd8-98c2-8854e3e30e0a",
+    "name": "Câmera",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-127"
+  },
+  {
+    "id": "133a100a-505b-41ae-9f81-e1792e481664",
+    "name": "Chicote elétrico da porta - esquerdo",
+    "price": 25.42,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-128"
+  },
+  {
+    "id": "c9673da0-2afb-4f71-83e7-2a87e47c6e0f",
+    "name": "Chicote elétrico da porta - direito",
+    "price": 25.42,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-129"
+  },
+  {
+    "id": "b8fdaeb4-a804-4319-8b0a-72c8451bacb8",
+    "name": "Conjunto da manga de eixo dianteira",
+    "price": 141.66,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-13"
+  },
+  {
+    "id": "07336488-4ecf-4ab6-9fee-546329733716",
+    "name": "Chicote elétrico superior",
+    "price": null,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-130"
+  },
+  {
+    "id": "7fb83f79-a741-450c-a39b-6626c92daa25",
+    "name": "Lanterna de neblina traseira",
+    "price": 20.33,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-131"
+  },
+  {
+    "id": "21f461b2-86b4-47cf-a538-d6b793b41500",
+    "name": "Luz da placa traseira",
+    "price": 10.89,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-132"
+  },
+  {
+    "id": "611a5b25-94a7-467c-bd6e-97d1be6ec3da",
+    "name": "Lanterna traseira - esquerda",
+    "price": 72.66,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-133"
+  },
+  {
+    "id": "26521cf8-40c2-41c0-8813-2a98941077f6",
+    "name": "Lanterna traseira - direita",
+    "price": 72.66,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-134"
+  },
+  {
+    "id": "7ded9daa-d380-4311-ade6-e34b1936324a",
+    "name": "Farol dianteiro - esquerdo",
+    "price": 105.35,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-135"
+  },
+  {
+    "id": "d3e95498-53f1-4c9c-bcc5-c57c753759db",
+    "name": "Farol dianteiro - direito",
+    "price": 105.35,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-136"
+  },
+  {
+    "id": "3419ceb6-4d10-4128-a6dc-cf467aead320",
+    "name": "Luz dianteira",
+    "price": 65.39,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-137"
+  },
+  {
+    "id": "aab77d0f-1034-4f32-901d-3a653a12132c",
+    "name": "Luz traseira",
+    "price": 58.12,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-138"
+  },
+  {
+    "id": "51bb65c8-93ea-4e71-b06c-985113287b0f",
+    "name": "Saída de ar",
+    "price": 13.1,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-139"
+  },
+  {
+    "id": "4aa458a8-dcea-4997-b8c4-16dcdd21f91d",
+    "name": "Barra de direção com rótula do guidão",
+    "price": 25.42,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-14"
+  },
+  {
+    "id": "c64f8460-3c1b-413a-8717-b9aa92908268",
+    "name": "this is handle no Steering wheel spare part",
+    "price": 13.76,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-140"
+  },
+  {
+    "id": "b938b3e6-af9c-410c-bc6c-71062c850904",
+    "name": "this is handle no Steering wheel spare part",
+    "price": 11.44,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-141"
+  },
+  {
+    "id": "1431c8f9-1efb-4343-9fc1-8c17fdd39679",
+    "name": "this is handle no Steering wheel spare part",
+    "price": 30.52,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-142"
+  },
+  {
+    "id": "90b82e1f-6a2d-4d8f-8437-fa755576beb6",
+    "name": "this is handle no Steering wheel spare part",
+    "price": 7.64,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-143"
+  },
+  {
+    "id": "48c5b46c-c59c-4dec-9fcc-c32d82306ce8",
+    "name": "Cobertura do interruptor combinado",
+    "price": 7.27,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-144"
+  },
+  {
+    "id": "b651b8cf-3a37-45d5-8703-70fd899973f2",
+    "name": "Apoio para os pés do assento dianteiro",
+    "price": 52.32,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-145"
+  },
+  {
+    "id": "d0bb74bf-f1e4-4d86-899a-64b4d3abc96a",
+    "name": "Caixa de montagem do freio de mão",
+    "price": 7.27,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-146"
+  },
+  {
+    "id": "d038231b-5899-4cd4-873d-e208a065403a",
+    "name": "Para-barro traseiro - esquerdo",
+    "price": 19.08,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-147"
+  },
+  {
+    "id": "2d71c2bf-a8c6-4f30-a18c-2e176d1c331d",
+    "name": "Para-barro traseiro - direito",
+    "price": 19.08,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-148"
+  },
+  {
+    "id": "d099067f-b5e4-4953-b6ab-73f24b28d19b",
+    "name": "Cobertura do vidro dianteiro",
+    "price": 15.28,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-149"
+  },
+  {
+    "id": "e9ba443c-0928-4a01-a52b-9f9a28aed593",
+    "name": "Suporte do assento traseiro",
+    "price": 7.27,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-15"
+  },
+  {
+    "id": "7e1042d5-81bf-4803-8be7-19b5fd5c7435",
+    "name": "Placa inferior do vidro dianteiro",
+    "price": 51.88,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-150"
+  },
+  {
+    "id": "563fb345-1966-4312-9a03-d2b652334c63",
+    "name": "Triângulo da coluna A - esquerdo",
+    "price": 13.76,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-151"
+  },
+  {
+    "id": "923c9d3a-d226-49f5-a839-4d339277625f",
+    "name": "Triângulo da coluna A - direito",
+    "price": 13.76,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-152"
+  },
+  {
+    "id": "a49ba84e-a941-4129-a8f5-dba1067dfd17",
+    "name": "Presilha do bocal de combustível",
+    "price": 3.65,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-153"
+  },
+  {
+    "id": "831f3078-939b-4b72-8d8d-907abddb1d6f",
+    "name": "Parede corta-fogo dianteira (4 rodas)",
+    "price": 74.8,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-154"
+  },
+  {
+    "id": "6567c5c9-6dda-44f2-9c2e-5a0ac83ed582",
+    "name": "Cobertura inferior da parede corta-fogo dianteira",
+    "price": 26.68,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-155"
+  },
+  {
+    "id": "f363cb1d-707c-4b3e-9434-997a50391d44",
+    "name": "Cobertura da parede corta-fogo dianteira (4 rodas)",
+    "price": 11.44,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-156"
+  },
+  {
+    "id": "f73d6ba2-fd6b-4a74-8a60-3666a8bf0919",
+    "name": "Pequena cobertura da parede corta-fogo dianteira (4 rodas)",
+    "price": 7.64,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-157"
+  },
+  {
+    "id": "1f395ff2-e132-4be8-b378-9746ab05860e",
+    "name": "Assoalho de apoio para os pés traseiro",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-158"
+  },
+  {
+    "id": "e3e9ed5a-e073-4259-be70-3277e5485294",
+    "name": "Parede traseira interna",
+    "price": 39.96,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-159"
+  },
+  {
+    "id": "6e0398e2-e669-452a-85e1-ba5a6e1ca889",
+    "name": "Suporte do retrovisor",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-16"
+  },
+  {
+    "id": "d9227225-40ad-4ff0-af69-e35a9be1204e",
+    "name": "Painel lateral interno traseiro (esquerdo)",
+    "price": 36.35,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-160"
+  },
+  {
+    "id": "29cdb959-8c42-4da3-913a-27cdbb02511e",
+    "name": "Painel lateral interno traseiro (direito)",
+    "price": 36.35,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-161"
+  },
+  {
+    "id": "d4098bd2-1802-47f5-806c-f343b9c733da",
+    "name": "Coluna A interna - esquerda",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-162"
+  },
+  {
+    "id": "c6b071ad-27b9-499e-8e4e-1bb8d1b3816f",
+    "name": "Coluna A interna - direita",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-163"
+  },
+  {
+    "id": "fddab786-d2d2-4e3f-a454-5ef9d435cabc",
+    "name": "Painel de instrumentos",
+    "price": 23.25,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-164"
+  },
+  {
+    "id": "7f4b4f28-1330-4e8a-967f-bffb9dc5b134",
+    "name": "Caixa de arrumação do painel interno da porta - esquerda",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-165"
+  },
+  {
+    "id": "7166a289-821c-40f8-ab6b-10b72168047b",
+    "name": "Caixa de arrumação do painel interno da porta - direita",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-166"
+  },
+  {
+    "id": "e87d024d-627b-487a-9019-7a67a03048e8",
+    "name": "Caixa de arrumação",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-167"
+  },
+  {
+    "id": "5b65bcf3-d505-470f-89d7-3e7cf1e032ed",
+    "name": "Placa inferior do chassi",
+    "price": 36.35,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-168"
+  },
+  {
+    "id": "8bf26990-d750-4faa-84d7-b1e03a47dc0c",
+    "name": "Saída de desembaçamento do painel",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-169"
+  },
+  {
+    "id": "b4507296-a4c5-4d6b-ad08-729eb5146fba",
+    "name": "Chapa de fixação da bateria (eixo rígido)",
+    "price": 14.54,
+    "category": "Baterias",
+    "hasImage": true,
+    "reference": "SQ4-17"
+  },
+  {
+    "id": "47fc7d55-da4a-4aa4-8250-97137526983a",
+    "name": "Moldura externa da borda da porta dianteira - esquerda",
+    "price": 22.91,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-170"
+  },
+  {
+    "id": "22f749c0-a707-40db-8a0e-66c1591c63ca",
+    "name": "Moldura externa da borda da porta dianteira - direita",
+    "price": 22.91,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-171"
+  },
+  {
+    "id": "55d3df38-ba32-4e47-80e9-04043996ec21",
+    "name": "Painel de acabamento do painel de instrumentos",
+    "price": 19.08,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-172"
+  },
+  {
+    "id": "bff66bf1-da14-43f8-ad5b-d81035f36d44",
+    "name": "Apoio de braço interno da porta - esquerdo",
+    "price": 29.08,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-173"
+  },
+  {
+    "id": "fb909bbd-2e05-41d8-b71a-8c3360c8c302",
+    "name": "Apoio de braço interno da porta - direito",
+    "price": 29.08,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-174"
+  },
+  {
+    "id": "6ba2210c-1246-4e8c-8886-2b7be17767f0",
+    "name": "Placa inferior do apoio de braço interno da porta - esquerda",
+    "price": 10.89,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-175"
+  },
+  {
+    "id": "fae1f6e4-6ad2-4d34-af53-2b83f8ea6753",
+    "name": "Placa inferior do apoio de braço interno da porta - direita",
+    "price": 10.89,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-176"
+  },
+  {
+    "id": "9789f6e2-717a-4103-b609-e95370b6605f",
+    "name": "Painel de revestimento do apoio de braço interior da porta – esquerdo",
+    "price": 15.28,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-177"
+  },
+  {
+    "id": "6ce5d94a-7060-4247-b123-8fcf831ef46b",
+    "name": "Painel de revestimento do apoio de braço interior da porta – direito",
+    "price": 15.28,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-178"
+  },
+  {
+    "id": "f7b360cf-2045-49d5-9309-881225f22cce",
+    "name": "Placa de montagem do interruptor do vidro – esquerda",
+    "price": 7.64,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-179"
+  },
+  {
+    "id": "bfad3ab2-3c87-4ddf-a8e9-dec8e901cf57",
+    "name": "Suporte do freio de mão",
+    "price": 7.27,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-18"
+  },
+  {
+    "id": "63900e9c-a5b0-4444-902d-fe654fbf29a6",
+    "name": "Placa de montagem do interruptor do vidro – lado direito",
+    "price": 7.64,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-180"
+  },
+  {
+    "id": "21aa1c5d-413d-4435-95c8-afa17d0973c5",
+    "name": "Cobertura de acesso da porta - esquerda",
+    "price": 3.84,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-181"
+  },
+  {
+    "id": "00f1d592-b34c-402b-b349-8c8307095da4",
+    "name": "Cobertura de acesso da porta - direita",
+    "price": 3.84,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-182"
+  },
+  {
+    "id": "7bde93fc-1870-4f1a-8a9f-0d7adc6cd7b0",
+    "name": "Revestimento da parede lateral traseira (esquerdo)",
+    "price": 171.66,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-183"
+  },
+  {
+    "id": "db05f753-c2f5-421d-a516-944fe7e39c48",
+    "name": "Revestimento da parede lateral traseira (direito)",
+    "price": 171.66,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-184"
+  },
+  {
+    "id": "8d4b3032-6ba9-463d-b267-5c23b6629e25",
+    "name": "exterior traseiro",
+    "price": 164.02,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-185"
+  },
+  {
+    "id": "80613b29-a2b1-4b52-ae9e-0cd194cc5e31",
+    "name": "Para-choque traseiro",
+    "price": 68.67,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-186"
+  },
+  {
+    "id": "4514638c-8b63-43b2-a504-b4e5ad7327d3",
+    "name": "Soleira - Esquerda",
+    "price": 61.03,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-187"
+  },
+  {
+    "id": "5034dc22-2673-4481-9141-9ba58da80104",
+    "name": "Limiar - Direita",
+    "price": 61.03,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-188"
+  },
+  {
+    "id": "96d5824b-08b7-4a25-988e-755d310ef399",
+    "name": "Tampa da porta de carregamento integrada",
+    "price": 14.54,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-189"
+  },
+  {
+    "id": "7b4aa446-70ef-4bd7-9fd6-eab781ae48ba",
+    "name": "Suporte do pedal de freio",
+    "price": 21.59,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-19"
+  },
+  {
+    "id": "b3b39f97-1cb2-4a00-b900-658d0f659252",
+    "name": "Cobertura externa da tomada de carregamento",
+    "price": 10.81,
+    "category": "Carregadores",
+    "hasImage": true,
+    "reference": "SQ4-190"
+  },
+  {
+    "id": "a32735d1-4496-4f51-8d31-e69373d79830",
+    "name": "Suporte da dobradiça da tampa de carregamento",
+    "price": 3.65,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-191"
+  },
+  {
+    "id": "7f3ac53c-6274-4d30-b905-cfe52deb20fe",
+    "name": "Teto exterior",
+    "price": 282.25,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-192"
+  },
+  {
+    "id": "2a6b6e56-083b-4f3c-abc2-28cf8f72ebce",
+    "name": "Pilar A exterior – esquerdo",
+    "price": 57.56,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-193"
+  },
+  {
+    "id": "a04ea41e-5e1f-40e6-9e30-d96c6fdd4e46",
+    "name": "Pilar A exterior – direito",
+    "price": 57.56,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-194"
+  },
+  {
+    "id": "0e346329-0c7f-41f0-8466-6c1ea68f8187",
+    "name": "Guarda-lamas (lado esquerdo)",
+    "price": 100.7,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-195"
+  },
+  {
+    "id": "a484bb7a-8392-4b17-8c6a-ec2470fafff1",
+    "name": "Guarda-lamas (direito)",
+    "price": 100.7,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-196"
+  },
+  {
+    "id": "e9c1eba8-4cce-4afc-ab16-665a05142c35",
+    "name": "Para-choques dianteiro para veículo 4x4",
+    "price": 196.82,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-197"
+  },
+  {
+    "id": "e802d2c1-fb1a-4064-b2f9-99e75ab18a76",
+    "name": "Guarnição do para-choques dianteiro",
+    "price": 26.68,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-198"
+  },
+  {
+    "id": "75a623e7-f91f-403e-8a1e-869b7a378740",
+    "name": "Embelezador lateral da grade do para-choque dianteiro (esquerdo)",
+    "price": 7.64,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-199"
+  },
+  {
+    "id": "17b86c78-0a67-4ff0-b6eb-9f1b039660a7",
+    "name": "Estrutura do painel interno da porta - esquerda",
+    "price": 145.31,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-2"
+  },
+  {
+    "id": "05ba20f0-7bdf-4a13-bf90-a0d603123a43",
+    "name": "Guiador",
+    "price": 36.35,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-20"
+  },
+  {
+    "id": "3d5acf0f-c61c-4266-8279-bed432986020",
+    "name": "Embelezador lateral da grade do para-choque dianteiro (direito)",
+    "price": 7.64,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-200"
+  },
+  {
+    "id": "6860634b-bda5-46b7-a400-01c18bfa1a36",
+    "name": "Grade do para-choque dianteiro (4 rodas)",
+    "price": 72.47,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-201"
+  },
+  {
+    "id": "dc4cf11f-4071-4c02-9970-d2438d588d9e",
+    "name": "cobertura para quatro rodas",
+    "price": 82.36,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-202"
+  },
+  {
+    "id": "efb22428-ae12-47e1-a9df-f072d45f4039",
+    "name": "Para-barro dianteiro (esquerdo)",
+    "price": 45.76,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-203"
+  },
+  {
+    "id": "10e928bd-665e-4f90-bc2a-4b093667b55e",
+    "name": "Para-barro dianteiro (direito)",
+    "price": 45.76,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-204"
+  },
+  {
+    "id": "5278c3f4-1b69-400d-bb61-2f48ba5ebbb5",
+    "name": "Cobertura da dobradiça do teto solar",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-205"
+  },
+  {
+    "id": "c3c3978a-67fb-43bd-8e19-02bba7b79e66",
+    "name": "Guarnição da porta (esquerda)",
+    "price": 267.01,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-206"
+  },
+  {
+    "id": "efef46db-cbc7-4044-a097-be2a2a0978a4",
+    "name": "Guarnição da porta (direita)",
+    "price": 267.01,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-207"
+  },
+  {
+    "id": "e67b797b-17af-4484-98da-4bce809eab8b",
+    "name": "Suporte da vedação interna do painel da porta",
+    "price": 18.15,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-208"
+  },
+  {
+    "id": "f60b6a64-e4d0-4907-af46-3b207a839e80",
+    "name": "Estrutura superior da porta - esquerda",
+    "price": 57.2,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-209"
+  },
+  {
+    "id": "78460824-c975-4fb6-b160-6064d7ff09e2",
+    "name": "Suporte do assento traseiro em couro sintético",
+    "price": 7.27,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-21"
+  },
+  {
+    "id": "dc0f76a0-5997-432f-bd1a-e132f6e51834",
+    "name": "Estrutura superior da porta - direita",
+    "price": 57.2,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-210"
+  },
+  {
+    "id": "26f4e2bd-3542-460c-8658-9bd9e8880364",
+    "name": "Guarnição da porta (esquerda)",
+    "price": 98.08,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-211"
+  },
+  {
+    "id": "b6697877-9c31-47a6-afa6-e37e273233ad",
+    "name": "Guarnição da porta (direita)",
+    "price": 98.08,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-212"
+  },
+  {
+    "id": "b7402d53-6df9-4e03-b053-844bb71316ed",
+    "name": "Tampa cega estampada",
+    "price": 3.65,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-213"
+  },
+  {
+    "id": "86d3f340-2750-4f12-a913-7ce8ee5556ab",
+    "name": "Anel de borracha para passagem de cabos da caixa da bateria",
+    "price": 0.74,
+    "category": "Baterias",
+    "hasImage": true,
+    "reference": "SQ4-214"
+  },
+  {
+    "id": "a96766ab-6d01-4480-9937-c7677cdde4ed",
+    "name": "Placa de identificação traseira",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-215"
+  },
+  {
+    "id": "2a869cdc-6e04-4b0a-967a-3e9882af9729",
+    "name": "Manual",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-216"
+  },
+  {
+    "id": "7d6e200e-91f4-44c6-be94-3e829ca4896b",
+    "name": "Adesivo da porta esquerda",
+    "price": 21.81,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-217"
+  },
+  {
+    "id": "93fc066a-e7b0-4620-a8d3-ac20e59ee44f",
+    "name": "Adesivo da porta direita",
+    "price": 21.81,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-218"
+  },
+  {
+    "id": "3b5bcd2d-e290-4367-9c34-ca7210a37e71",
+    "name": "Etiqueta da tomada de carregamento HS",
+    "price": 7.27,
+    "category": "Carregadores",
+    "hasImage": true,
+    "reference": "SQ4-219"
+  },
+  {
+    "id": "8a32efdf-fed7-4649-a7e7-460f0ead1883",
+    "name": "Amortecedor dianteiro",
+    "price": 87.19,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-22"
+  },
+  {
+    "id": "59ec5fa5-e913-43eb-88bd-d953fa4d7113",
+    "name": "Etiqueta de modelo personalizada, cromado brilhante",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-220"
+  },
+  {
+    "id": "519aa95e-1444-4918-afcd-923abb0a921f",
+    "name": "Diferencial",
+    "price": 94.46,
+    "category": "Motores",
+    "hasImage": false,
+    "reference": "SQ4-221"
+  },
+  {
+    "id": "b9794525-3e00-428e-9b37-055b5706692f",
+    "name": "Rear brake lower pump",
+    "price": 61.77,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-222"
+  },
+  {
+    "id": "a04b5f1c-6c66-47e7-b09e-8cb158da25e8",
+    "name": "Rear brake lower pump",
+    "price": 79.89,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-223"
+  },
+  {
+    "id": "ac25cddc-f99f-46ff-9ccc-690439e0df1c",
+    "name": "(é necessário escrever cima, baixo, esquerda e direita)",
+    "price": 39.96,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-224"
+  },
+  {
+    "id": "ab8f3452-46c8-4f92-bc54-2bc5cc4bbb1b",
+    "name": "Disco de freio traseiro",
+    "price": 72.66,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-225"
+  },
+  {
+    "id": "9b899e8b-884e-4102-bd25-408a470edc72",
+    "name": "Conjunto disco de freio traseiro + cubo",
+    "price": 79.89,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-226"
+  },
+  {
+    "id": "706cfcf6-cc58-41cd-9265-44f93244635a",
+    "name": "Carregador 60 V 58 Ah, chumbo-ácido",
+    "price": 123.5,
+    "category": "Carregadores",
+    "hasImage": false,
+    "reference": "SQ4-227"
+  },
+  {
+    "id": "155dd19a-0db0-4127-8b43-0d9bb3ba63d7",
+    "name": "Carregador 60 V 80 Ah, chumbo-ácido",
+    "price": 178.01,
+    "category": "Carregadores",
+    "hasImage": false,
+    "reference": "SQ4-228"
+  },
+  {
+    "id": "ebadf90e-4090-444f-a4dd-b411a5276b07",
+    "name": "Carregador",
+    "price": 283.32,
+    "category": "Carregadores",
+    "hasImage": false,
+    "reference": "SQ4-229"
+  },
+  {
+    "id": "6f793462-db06-4885-97d7-7487277626ba",
+    "name": "Amortecedor traseiro",
+    "price": 36.35,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-23"
+  },
+  {
+    "id": "072e1990-3b05-4e81-b50b-d38cb852f029",
+    "name": "Carregador interno",
+    "price": 363.24,
+    "category": "Carregadores",
+    "hasImage": true,
+    "reference": "SQ4-230"
+  },
+  {
+    "id": "10450138-e2a8-49d8-a688-7349a84474b9",
+    "name": "Carregador",
+    "price": 319.66,
+    "category": "Carregadores",
+    "hasImage": true,
+    "reference": "SQ4-231"
+  },
+  {
+    "id": "3a1fb813-bb0f-44d8-aea8-e15bb8c8c973",
+    "name": "Carregador interno - lítio",
+    "price": 490.36,
+    "category": "Carregadores",
+    "hasImage": false,
+    "reference": "SQ4-232"
+  },
+  {
+    "id": "e777fcc9-85c1-460e-a7f5-f920e0c32e57",
+    "name": "Carregador externo - lítio",
+    "price": 159.81,
+    "category": "Carregadores",
+    "hasImage": false,
+    "reference": "SQ4-233"
+  },
+  {
+    "id": "69997063-bd7c-4169-80e2-5cc04a6b8673",
+    "name": "Porta (com vidro)",
+    "price": 871.76,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-234"
+  },
+  {
+    "id": "b0d5d904-1c69-49f4-a172-1f1248c4a972",
+    "name": "Caixa de direção",
+    "price": 109,
+    "category": "Suspensão e direção",
+    "hasImage": false,
+    "reference": "SQ4-235"
+  },
+  {
+    "id": "def15b5c-b7e0-4250-b506-e40d370cbe99",
+    "name": "Eixo inferior da coluna de direção",
+    "price": 25.42,
+    "category": "Suspensão e direção",
+    "hasImage": false,
+    "reference": "SQ4-236"
+  },
+  {
+    "id": "122b16b2-973e-4ba3-bc9c-dcb45892cb74",
+    "name": "Tubo superior da coluna de direção",
+    "price": 54.46,
+    "category": "Suspensão e direção",
+    "hasImage": false,
+    "reference": "SQ4-237"
+  },
+  {
+    "id": "efcf6ae4-8c5d-4997-b41c-2ae536577480",
+    "name": "Barra de direção com rótula tipo disco (volante)",
+    "price": 11.62,
+    "category": "Suspensão e direção",
+    "hasImage": false,
+    "reference": "SQ4-238"
+  },
+  {
+    "id": "b93d80b7-dd27-47b4-94be-36fa5d9cefdd",
+    "name": "Conjunto do pedal de freio",
+    "price": 21.81,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-239"
+  },
+  {
+    "id": "1aefe6c9-7727-4fde-b2b7-4914bc123980",
+    "name": "Pneu",
+    "price": 79.93,
+    "category": "Jantes e pneus",
+    "hasImage": true,
+    "reference": "SQ4-24"
+  },
+  {
+    "id": "98a4488b-afc4-4d74-b59a-a914cfd629e7",
+    "name": "Volante",
+    "price": 50.89,
+    "category": "Suspensão e direção",
+    "hasImage": false,
+    "reference": "SQ4-240"
+  },
+  {
+    "id": "cafd6cf0-b3ad-43e3-8c1c-3fc347e5f2a3",
+    "name": "Logotipo (LOGO)",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-241"
+  },
+  {
+    "id": "34062e4c-a0f2-4925-bae8-99edd25697f8",
+    "name": "Base do logotipo",
+    "price": 3.65,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-242"
+  },
+  {
+    "id": "86449f8b-13f8-49bf-9ec5-1f8ba4c54c62",
+    "name": "Cabo principal de alta configuração 1500 W",
+    "price": 334.17,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-243"
+  },
+  {
+    "id": "76487354-b6f6-4b00-9101-9980fb168ae0",
+    "name": "Cabo principal de alta configuração 2000 W",
+    "price": 348.71,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-244"
+  },
+  {
+    "id": "9c59ce0f-a096-410c-acb7-b8265da7ee2f",
+    "name": "Controlador 2000 W",
+    "price": 428.63,
+    "category": "Controladores",
+    "hasImage": true,
+    "reference": "SQ4-245"
+  },
+  {
+    "id": "7b3403b6-7d2d-4013-80f1-9df9d04da874",
+    "name": "Painel de controle central",
+    "price": 381.44,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-246"
+  },
+  {
+    "id": "63fbcafc-59ff-46d2-9e07-ab6f17219851",
+    "name": "Extensor de autonomia",
+    "price": 1416.63,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-247"
+  },
+  {
+    "id": "ef1206dc-01db-4128-83d3-793db9215827",
+    "name": "Para-choque do extensor de autonomia",
+    "price": 109,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-248"
+  },
+  {
+    "id": "bd08a297-4495-4a76-918b-16539208fc00",
+    "name": "Caixa de proteção do extensor de autonomia",
+    "price": 145.31,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-249"
+  },
+  {
+    "id": "7c472651-c670-4152-bf77-9e8e23904e03",
+    "name": "Válvula de ar do pneu",
+    "price": 3.65,
+    "category": "Jantes e pneus",
+    "hasImage": true,
+    "reference": "SQ4-25"
+  },
+  {
+    "id": "c32b4c40-79c2-408f-886f-527525c90141",
+    "name": "Relé",
+    "price": 10.81,
+    "category": "Componentes elétricos",
+    "hasImage": false,
+    "reference": "SQ4-250"
+  },
+  {
+    "id": "9a26ee14-9e56-4a41-9ef7-5e5be390fed9",
+    "name": "Bocal do lavador",
+    "price": 3.69,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-251"
+  },
+  {
+    "id": "5073c832-0fa5-4508-9233-286b75300ec6",
+    "name": "Botão de partida/parada",
+    "price": 36.35,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-252"
+  },
+  {
+    "id": "0220fe70-bd1a-40c8-ad11-a3a525bc2390",
+    "name": "Bloqueio do volante",
+    "price": 36.79,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-253"
+  },
+  {
+    "id": "226d0b29-aa1e-4864-929b-f0b8492fff75",
+    "name": "Capa de borracha do pedal de freio",
+    "price": 7.38,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-254"
+  },
+  {
+    "id": "8372e266-242a-4f0b-9875-57ebf4d0f66f",
+    "name": "Bagageiro traseiro",
+    "price": 129.15,
+    "category": "Acessórios",
+    "hasImage": false,
+    "reference": "SQ4-255"
+  },
+  {
+    "id": "52ff127e-cf39-4840-8c6a-b80cb288d265",
+    "name": "Porta-bagagens de teto",
+    "price": 321.03,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-256"
+  },
+  {
+    "id": "6e6c310d-de4c-4b83-9ae5-46e7751e59c1",
+    "name": "jante de alumínio (preta/prateada)",
+    "price": 83.54,
+    "category": "Jantes e pneus",
+    "hasImage": true,
+    "reference": "SQ4-26"
+  },
+  {
+    "id": "1ac22202-f36c-4bdd-a56c-5163391b5613",
+    "name": "tampão de roda em alumínio",
+    "price": 4.8,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-27"
+  },
+  {
+    "id": "85218096-1518-4622-85a4-9b6e341ddec4",
+    "name": "Corpo da fechadura da porta - esquerda",
+    "price": 43.58,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-28"
+  },
+  {
+    "id": "c156a886-9eec-4f51-92f1-8fb088b4f2bb",
+    "name": "Corpo da fechadura da porta - direita",
+    "price": 43.58,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-29"
+  },
+  {
+    "id": "2bcfa868-3d32-4ce6-aa10-3d21cc938f8c",
+    "name": "Estrutura do painel interno da porta - direita",
+    "price": 145.31,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-3"
+  },
+  {
+    "id": "ab5e3995-6bbd-4d89-ad53-9283906348bb",
+    "name": "Maçaneta interna - esquerda",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-30"
+  },
+  {
+    "id": "54ee77ae-f771-436e-b5ab-f3250d8fd7cb",
+    "name": "Maçaneta interna - direita",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-31"
+  },
+  {
+    "id": "e3581177-a9b2-4ebc-95a5-0d5be6aeeb3f",
+    "name": "Maçaneta externa - esquerda",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-32"
+  },
+  {
+    "id": "83977390-d1b4-4959-93d3-2cb6453903d2",
+    "name": "Maçaneta externa - direita",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-33"
+  },
+  {
+    "id": "f4b6473a-eec4-4cb5-b270-7ec52de62500",
+    "name": "Cabo de abertura da porta",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-34"
+  },
+  {
+    "id": "2ad9339b-dc11-4b8f-b27b-14d5e0e81b9e",
+    "name": "Cabo de travamento da porta",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-35"
+  },
+  {
+    "id": "ba1730cb-0165-43e2-8a1a-025881605ed9",
+    "name": "Conjunto da dobradiça superior da porta dianteira",
+    "price": 10.89,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-36"
+  },
+  {
+    "id": "d9a9ae8f-2d92-48a7-9a4e-01fc616b7893",
+    "name": "Conjunto da dobradiça inferior da porta dianteira",
+    "price": 10.89,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-37"
+  },
+  {
+    "id": "afe3968a-9f44-4e3f-9334-f6e585e2e868",
+    "name": "Fechadura da porta",
+    "price": 3.65,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-38"
+  },
+  {
+    "id": "ad2f9441-3284-475f-922a-3ac0cb342bb5",
+    "name": "Batente curto da trava do teto solar",
+    "price": 0.74,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-39"
+  },
+  {
+    "id": "f198502b-6df5-4179-a88a-6834fab41bc2",
+    "name": "Conjunto do quadro superior",
+    "price": null,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-4"
+  },
+  {
+    "id": "224cf8f9-bdb7-4c5c-a411-5603c137caad",
+    "name": "Anel de vedação (após alteração do molde pela Dayang)",
+    "price": 0.41,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-40"
+  },
+  {
+    "id": "62eb6c69-889d-409b-848c-7a9555593662",
+    "name": "Anel de vedação do furo do vidro",
+    "price": 0.41,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-41"
+  },
+  {
+    "id": "2ec75a52-3d83-4016-8631-576a269d247d",
+    "name": "Almofada de borracha da dobradiça do teto solar",
+    "price": 0.41,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-42"
+  },
+  {
+    "id": "b4bbbcdb-ff21-494b-b63e-00615e2d7202",
+    "name": "Dobradiça do vidro do teto solar",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-43"
+  },
+  {
+    "id": "468bccf6-ff26-429e-816a-762eed85e35c",
+    "name": "Interruptor da trava do teto solar",
+    "price": 7.27,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-44"
+  },
+  {
+    "id": "c9c61e74-f491-45ca-b860-2242300549c2",
+    "name": "Trilho do banco - esquerdo",
+    "price": null,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-45"
+  },
+  {
+    "id": "dcdf87ef-0f27-4c0d-95f6-c5e27e446321",
+    "name": "Trilho do banco - direito",
+    "price": null,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-46"
+  },
+  {
+    "id": "42f0dcfc-75ed-410f-8b15-ef71b7eeee83",
+    "name": "Bancos dianteiros em pele sintética (preto/bege)",
+    "price": 392.28,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-47"
+  },
+  {
+    "id": "9af85f34-9dd5-48ee-9776-493217a51f96",
+    "name": "assento rotativo (preto/bege)",
+    "price": 642.95,
+    "category": "Interior",
+    "hasImage": false,
+    "reference": "SQ4-48"
+  },
+  {
+    "id": "54ec6116-f372-4afa-980b-a6f3f752918f",
+    "name": "Dispositivo giratório (mecanismo giratório: chassi e trilhos)",
+    "price": 295.2,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-49"
+  },
+  {
+    "id": "e12e55c5-d6c8-4570-8f6f-a162ea2e13bb",
+    "name": "Placa de reforço da dobradiça da janela traseira - esquerda",
+    "price": 10.89,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-5"
+  },
+  {
+    "id": "466b4c57-a525-4a05-b7fc-cfc1ed23bc40",
+    "name": "Almofada para Banco Traseiro em Pele Sintética (preto/bege)",
+    "price": 72.66,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-50"
+  },
+  {
+    "id": "09196609-eaab-4fbe-aa08-3f17b6675991",
+    "name": "Encosto em imitação de pele (preto/bege)",
+    "price": 27.64,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-51"
+  },
+  {
+    "id": "57212209-a3cd-4635-bcb2-ec97dded9839",
+    "name": "Trilho do vidro - longo",
+    "price": 8.71,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-52"
+  },
+  {
+    "id": "a29016a4-78b9-4e6b-aa85-6761517a3f4c",
+    "name": "Trilho do vidro - curto",
+    "price": 5.83,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-53"
+  },
+  {
+    "id": "9720dada-3154-45b5-8093-83bf01bb0ae4",
+    "name": "Membrana impermeável dianteira e traseira da porta esquerda",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-54"
+  },
+  {
+    "id": "06bc046e-e900-4d36-9bd9-e613b02aa7f6",
+    "name": "Membrana impermeável dianteira e traseira da porta direita",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-55"
+  },
+  {
+    "id": "543c192e-96cb-4b80-b571-ea1854abf42c",
+    "name": "Para-brisa dianteiro",
+    "price": 105.35,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-56"
+  },
+  {
+    "id": "5b1f4fe9-299f-4341-826d-11a399e4d95e",
+    "name": "Vidro do teto solar",
+    "price": 29.08,
+    "category": "Carroçaria",
+    "hasImage": false,
+    "reference": "SQ4-57"
+  },
+  {
+    "id": "461b9fa8-0b4c-4c96-9c33-d51c178ba24e",
+    "name": "Vidro da janela traseira",
+    "price": 29.08,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-58"
+  },
+  {
+    "id": "3bcac989-12db-4334-97ac-0dbb0d5fe3f7",
+    "name": "Vidro da janela lateral - esquerda",
+    "price": 21.81,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-59"
+  },
+  {
+    "id": "faaa9afb-0976-4904-ac04-247077e21c3a",
+    "name": "Placa de reforço da dobradiça da janela traseira - direita",
+    "price": 10.89,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-6"
+  },
+  {
+    "id": "7b266260-94e2-4720-a1b3-70233b427c52",
+    "name": "Vidro da janela lateral - direita",
+    "price": 21.81,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-60"
+  },
+  {
+    "id": "d725f698-80a2-4e3f-942a-2e486b94cc0c",
+    "name": "Vidro da porta esquerda",
+    "price": 43.58,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-61"
+  },
+  {
+    "id": "4b073e65-c82b-4555-9f50-0a55b42b8b6c",
+    "name": "Vidro da porta direita",
+    "price": 43.58,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-62"
+  },
+  {
+    "id": "e65fd6eb-ec4b-4518-9ee5-be0be7c23fe1",
+    "name": "calha de lama (indicar esquerda/direita)",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-63"
+  },
+  {
+    "id": "ecbaa5e7-19ee-4827-93cc-4ba853c7f7b2",
+    "name": "Vedação da abertura da porta",
+    "price": 25.42,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-64"
+  },
+  {
+    "id": "411b27a8-2818-4af9-b8ac-fe09f1ba7b2a",
+    "name": "Vedação do teto solar",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-65"
+  },
+  {
+    "id": "4422c3e2-72c8-4d32-af44-1e578b192f43",
+    "name": "Vedação da janela traseira",
+    "price": 14.54,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-66"
+  },
+  {
+    "id": "a13f8bf9-09b8-49e1-84d1-492fc4db2f78",
+    "name": "Vedação interna do vidro da porta",
+    "price": 7.27,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-67"
+  },
+  {
+    "id": "59454a74-4c85-45d7-a11d-720daf67bdf4",
+    "name": "Vedação externa do vidro da porta",
+    "price": 8.71,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-68"
+  },
+  {
+    "id": "89babbe8-f1d1-47b7-b3b5-43883dd690ec",
+    "name": "Vedação superior",
+    "price": 7.27,
+    "category": "Outras peças",
+    "hasImage": false,
+    "reference": "SQ4-69"
+  },
+  {
+    "id": "c18996b7-8baa-4a4d-9e76-574bf2341ac0",
+    "name": "Suporte sobre o chassi",
+    "price": null,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-7"
+  },
+  {
+    "id": "10add3e6-7e95-41d1-b658-c5998a98d684",
+    "name": "Forro do teto interno",
+    "price": 56.68,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-70"
+  },
+  {
+    "id": "6f4f8b65-0f15-459a-b3bd-72e1f005a2f2",
+    "name": "Tapete",
+    "price": 39.96,
+    "category": "Interior",
+    "hasImage": true,
+    "reference": "SQ4-71"
+  },
+  {
+    "id": "be67284a-de97-4418-87d7-dc6485d7b6d7",
+    "name": "brake system assembly",
+    "price": 272.43,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-72"
+  },
+  {
+    "id": "ef7ea5ee-9d1a-4249-855b-ccddac086b57",
+    "name": "Conjunto do sistema de travagem (2000 W)",
+    "price": 366.86,
+    "category": "Travões",
+    "hasImage": false,
+    "reference": "SQ4-73"
+  },
+  {
+    "id": "56e00527-c92d-4df7-a482-2dd47e9cb725",
+    "name": "Conjunto de travagem dianteira",
+    "price": 119.89,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-74"
+  },
+  {
+    "id": "c8ff2800-e8ec-49b7-8698-5396b77f148d",
+    "name": "Cabo do freio de mão",
+    "price": 21.81,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-75"
+  },
+  {
+    "id": "270eb391-ce58-4743-8772-4a9ada69c81b",
+    "name": "Alavanca do freio de mão",
+    "price": 21.81,
+    "category": "Travões",
+    "hasImage": true,
+    "reference": "SQ4-76"
+  },
+  {
+    "id": "47e6544f-0a8c-4df5-9007-e7471f286232",
+    "name": "Interruptor combinado do guidão esquerdo",
+    "price": 10.89,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-77"
+  },
+  {
+    "id": "05c8983e-55e2-48d9-926f-8a8b89c2ea7b",
+    "name": "Punho esquerdo",
+    "price": 3.65,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-78"
+  },
+  {
+    "id": "4d1836c6-7189-488f-b205-11d21ffcc5af",
+    "name": "Interruptor combinado do guidão direito",
+    "price": 20.33,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-79"
+  },
+  {
+    "id": "4ab7a99e-f6ee-449a-b506-6664b4a32826",
+    "name": "Conjunto do braço oscilante dianteiro - esquerdo",
+    "price": 43.58,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-8"
+  },
+  {
+    "id": "ea44d537-89a5-4881-8ca4-e27a6c5ff013",
+    "name": "Interruptor combinado",
+    "price": 45.05,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-80"
+  },
+  {
+    "id": "0003d27e-0242-4eeb-89a8-1270637d1802",
+    "name": "Cabo adaptador do interruptor combinado",
+    "price": 21.81,
+    "category": "Componentes elétricos",
+    "hasImage": true,
+    "reference": "SQ4-81"
+  },
+  {
+    "id": "d25b7696-efd0-497e-a018-67eec9c0cc8a",
+    "name": "Cola para vidro",
+    "price": 14.54,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-82"
+  },
+  {
+    "id": "4878184b-24e6-4061-966f-75fbd0f108de",
+    "name": "Espelho Retrovisor - Esquerdo (indicar a cor)",
+    "price": 47.23,
+    "category": "Carroçaria",
+    "hasImage": true,
+    "reference": "SQ4-83"
+  },
+  {
+    "id": "e71cb88b-7b6b-446e-b997-f5562e9f0b46",
+    "name": "（left and right is one set）",
+    "price": 47.23,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-84"
+  },
+  {
+    "id": "30a3ed8b-c259-4fc8-897b-33235a3c04a1",
+    "name": "Refletor traseiro",
+    "price": 3.65,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-85"
+  },
+  {
+    "id": "f85947c9-e0a1-42fc-bcdb-68422ed02c30",
+    "name": "Refletor lateral",
+    "price": 3.65,
+    "category": "Iluminação",
+    "hasImage": true,
+    "reference": "SQ4-86"
+  },
+  {
+    "id": "4a2f2178-6dbf-49f4-9817-1a16db7b722f",
+    "name": "Motor 1500 W",
+    "price": 388.67,
+    "category": "Motores",
+    "hasImage": true,
+    "reference": "SQ4-87"
+  },
+  {
+    "id": "57952048-05a9-40c2-9e91-7040c734b94d",
+    "name": "Eixo traseiro 1500 W",
+    "price": 323.28,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-88"
+  },
+  {
+    "id": "eb6b1f71-f8b6-46bf-b7ef-339a862542ae",
+    "name": "Controlador 1500 W",
+    "price": 286.93,
+    "category": "Controladores",
+    "hasImage": true,
+    "reference": "SQ4-89"
+  },
+  {
+    "id": "40921a09-a2c4-4640-9407-a9f029051c50",
+    "name": "Conjunto do braço oscilante dianteiro - direito",
+    "price": 43.58,
+    "category": "Suspensão e direção",
+    "hasImage": true,
+    "reference": "SQ4-9"
+  },
+  {
+    "id": "119b3340-0b08-4f18-9373-63789a84b60a",
+    "name": "Cabo principal de alta configuração 1500 W",
+    "price": 297.86,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-90"
+  },
+  {
+    "id": "13c6cd5d-3b9f-41fd-a7bb-8d20a4ee1202",
+    "name": "Motor 2000 W",
+    "price": 653.83,
+    "category": "Motores",
+    "hasImage": true,
+    "reference": "SQ4-91"
+  },
+  {
+    "id": "71d607c7-0f4d-4f0b-adb6-f22af32a0ffe",
+    "name": "Eixo traseiro 2000 W",
+    "price": 980.77,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-92"
+  },
+  {
+    "id": "a8d50cce-8667-41f6-9859-2db409825b91",
+    "name": "Controlador 2000 W",
+    "price": 392.28,
+    "category": "Controladores",
+    "hasImage": true,
+    "reference": "SQ4-93"
+  },
+  {
+    "id": "d47fd5f9-dd05-4564-a051-f57a9b740bd4",
+    "name": "Cabo principal de alta configuração 2000 W",
+    "price": 312.4,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-94"
+  },
+  {
+    "id": "624d009c-f4ad-40e6-9c55-f93eeff59ec0",
+    "name": "Cabo principal de alta configuração 2000 W",
+    "price": 348.71,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-95"
+  },
+  {
+    "id": "f91196dd-789a-43cd-989e-7772a6892de5",
+    "name": "Motor síncrono de ímã permanente CC sem escovas 3000 W",
+    "price": 799.11,
+    "category": "Motores",
+    "hasImage": true,
+    "reference": "SQ4-96"
+  },
+  {
+    "id": "ff23b706-18e3-4104-acbd-4c90fa8201dc",
+    "name": "Controlador 3000 W",
+    "price": 450.4,
+    "category": "Controladores",
+    "hasImage": true,
+    "reference": "SQ4-97"
+  },
+  {
+    "id": "257d5d5d-2e06-4824-b36b-feead3fc4753",
+    "name": "Caixa redutora",
+    "price": 138.04,
+    "category": "Motores",
+    "hasImage": false,
+    "reference": "SQ4-98"
+  },
+  {
+    "id": "c661f8bb-ce96-42f8-a8bc-b8830000f671",
+    "name": "Acelerador",
+    "price": 21.81,
+    "category": "Outras peças",
+    "hasImage": true,
+    "reference": "SQ4-99"
+  }
+]

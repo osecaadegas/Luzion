@@ -1,3 +1,4 @@
+import {loadPublicParts,loadPublicPartImage} from './public-parts.mjs';
 import { enquiryContext, contextFields } from './enquiry-context.mjs';
 import { classify, saveSummary } from './marta-triage.mjs';
 import { createServer } from 'node:http';
@@ -66,7 +67,12 @@ const service = secret ? dbClient(url, secret) : null;
 const trafficEnabled = Boolean(service && process.env.LUZION_TRAFFIC_ENABLED === 'true' &&
   (!preview || process.env.LUZION_TRAFFIC_PREVIEW_ENABLED === 'true'));
 const formConfig = JSON.parse(await readFile(resolve(root,'data/site-config.json'),'utf8'));
-let publicCache, publicLoad;
+let publicCache, publicLoad, partsCache, partsLoad;
+async function publicParts(){
+ if(partsCache?.expires>Date.now())return partsCache.data;
+ partsLoad??=loadPublicParts(service).then(data=>{partsCache={data,expires:Date.now()+10000};return data;}).finally(()=>{partsLoad=null;});
+ return partsLoad;
+}
 async function publicSite() {
   if (process.env.VERCEL_ENV!=='production') return loadSite(db);
   if(publicCache?.expires>Date.now()) return publicCache.data;
@@ -527,6 +533,11 @@ export async function handleRequest(req,res,rewrittenPath) {
       if (decoded.includes('\\') || decoded.split('/').some(part => part === '..' || part.startsWith('.'))) return send(res,404,'Não encontrado.');
       return await serveFile(res,decoded.slice(1));
     }
+    const partImage=/^\/pecas\/imagens\/([a-f0-9-]{36})[.]jpg$/.exec(path);
+    if(partImage){
+      const image=await loadPublicPartImage(service,partImage[1]);
+      return image?send(res,200,image.body,image.type,{'Cache-Control':'public, max-age=3600'}):send(res,404,'Imagem indisponível.');
+    }
     if (path === '/robots.txt') return send(res,200,preview ? 'User-agent: *\nDisallow: /\n' : publicRobots,'text/plain; charset=utf-8');
     const config = await publicSite();
     const categoryAlias=/^\/categorias\/([a-z0-9-]+)\/?$/.exec(path);
@@ -540,7 +551,12 @@ export async function handleRequest(req,res,rewrittenPath) {
     const vendors=preview?{}:{...config.vendors,
       ...(config.vendors.metaPixel && metaConversionsConfigured() && service?{metaConversions:true}:{})};
     const chatEnquiry = Boolean(service && path === '/contactos/' && new URL(req.url,PUBLIC_ORIGIN).searchParams.get('origem') === 'sandrine');
-    const renderer = createRenderer({...config,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true,chatEnquiry});
+    let partsData={};
+    if(path==='/pecas/' || path==='/pecas'){
+      try{partsData={spareParts:await publicParts()};}
+      catch{partsData={spareParts:[],partsUnavailable:true};}
+    }
+    const renderer = createRenderer({...config,...partsData,business,vendors,enquiryEndpoint:service || preview ? '/api/enquiries' : null,trafficEnabled,dynamic:true,chatEnquiry});
     if (path === '/sitemap.xml') return send(res,200,renderer.sitemapFor(await renderer.getPages()).sitemap,'application/xml; charset=utf-8');
     const pages = renderer.routes();
     const oldProduct=/^\/produtos\/([a-z0-9-]{1,100})\/?$/.exec(path);
