@@ -1,3 +1,4 @@
+import {requestLanguage} from '../assets/site/languages.mjs';
 import {redact,stripInternalNotes,modelContext,modelConversation} from './support-chat-privacy.mjs';
 import {rememberParticipants} from './support-chat-participants.mjs';
 export {redact} from './support-chat-privacy.mjs';
@@ -357,7 +358,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (!contents) return null;
       const context = validatedContext(payload.context);
       const text = normaliseQuestion(contents.at(-1).parts[0].text);
-      const detectedLanguage = conversationLanguage(contents, context) || responseLanguage;
+      const detectedLanguage = conversationLanguage(contents, context) || responseLanguage || (channel==='web' && req?.headers ? requestLanguage(req,process.env.VERCEL==='1') : undefined);
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';

@@ -1,3 +1,4 @@
+import {martaLanguageCopy,supportedLanguage} from './languages.mjs';
 import { chatEnquirySessionStorage, supportEnquiryPath, supportLinkHref } from './support-chat-links.mjs';
 
 export function remainingReplyDelay(reply, elapsedMs) {
@@ -29,6 +30,24 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   let available = false;
   let checking = false;
   let sending = false;
+  let initialLanguage=supportedLanguage(document.documentElement.dataset.siteLanguage)||'pt';
+  try { initialLanguage=supportedLanguage(sessionStorage.getItem('luzion-site-language'))||initialLanguage; } catch {}
+  let copy=martaLanguageCopy[initialLanguage];
+  function localizeChat(language){
+    copy=martaLanguageCopy[supportedLanguage(language)||'pt'];
+    launcher.querySelector('span').textContent=copy.launcher;
+    root.querySelector('.support-chat__header p').textContent=copy.virtual;
+    const notice=root.querySelector('.support-chat__privacy small');
+    notice.firstChild.textContent=copy.privacy+' ';
+    notice.querySelector('a').textContent=copy.privacyLink;
+    close.setAttribute('aria-label',copy.close);
+    form.querySelector('label').textContent=copy.question;input.placeholder=copy.placeholder;send.textContent=copy.send;
+    intro.textContent=copy.greeting;
+  }
+  document.addEventListener('luzion:language',event=>{
+    if(history.length || visibleHistory.some(entry=>entry.role==='user'))return;
+    initialLanguage=supportedLanguage(event.detail?.language)||'pt';context={...context,language:initialLanguage};localizeChat(initialLanguage);
+  });
 
   function saveState() {
     try { sessionStorage.setItem(chatStateKey, JSON.stringify({ sessionId, context, history, visibleHistory: visibleHistory.slice(-30), open: dialog.open })); } catch {}
@@ -52,6 +71,9 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     }
   } catch {}
 
+  context={language:initialLanguage,...context};
+  localizeChat(context.language);
+
   function scrollToLatest() {
     body.scrollTop = body.scrollHeight;
   }
@@ -74,7 +96,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   }
 
   function showContactOption() {
-    const link = actionLink(supportEnquiryPath('informacao'), 'Contactar a Luzion');
+    const link = actionLink(supportEnquiryPath('informacao'), copy.contact);
     if (link) status.append(' ', link);
   }
 
@@ -99,7 +121,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   async function checkAvailability() {
     if (available || checking) return;
     checking = true;
-    status.textContent = 'A ligar ao assistente…';
+    status.textContent = copy.connecting;
     try {
       const response = await fetch(endpoint, { credentials: 'same-origin', signal: AbortSignal.timeout(6000) });
       available = response.ok && (await response.json()).available === true;
@@ -107,7 +129,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       available = false;
     } finally {
       checking = false;
-      status.textContent = available ? '' : 'O chat está temporariamente indisponível. Tente novamente mais tarde.';
+      status.textContent = available ? '' : copy.unavailable;
       if (!available) showContactOption();
       form.hidden = !available;
       intro.hidden = !available || history.length > 0;
@@ -124,7 +146,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
     intro.hidden = true;
     const pending = addMessage('user', text);
     input.value = '';
-    status.textContent = 'A preparar a resposta…';
+    status.textContent = copy.preparing;
     scrollToLatest();
     try {
       const response = await fetch(endpoint, {
@@ -140,6 +162,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       const followLatest = isNearLatest();
       status.textContent = '';
       addMessage('model', answer.reply, Array.isArray(answer.links) ? answer.links : []);
+      if (answer.context?.language) localizeChat(answer.context.language);
       if (answer.context && typeof answer.context === 'object' && !Array.isArray(answer.context)) context = answer.context;
       if (history.length === 0) document.dispatchEvent(new Event('luzion:marta-conversation'));
       history.push({ role: 'user', text }, { role: 'model', text: answer.reply });
@@ -153,8 +176,8 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
       pending.remove();
       input.value = text;
       status.textContent = error.message === '429'
-        ? 'Foram enviadas várias perguntas. Aguarde um momento antes de tentar novamente.'
-        : 'Não foi possível responder agora. Tente novamente.';
+        ? copy.limit
+        : copy.error;
       if (error.message !== '429') showContactOption();
       if (followLatest) scrollToLatest();
     } finally {

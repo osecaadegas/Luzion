@@ -1,3 +1,5 @@
+import {requestLanguage,supportedLanguage} from '../assets/site/languages.mjs';
+import {publicTranslationTexts,translatePublicTexts} from './site-language.mjs';
 import {loadPublicParts,loadPublicPartImage} from './public-parts.mjs';
 import { enquiryContext, contextFields } from './enquiry-context.mjs';
 import { classify, saveSummary } from './marta-triage.mjs';
@@ -466,6 +468,25 @@ async function reportIntegration(req,res,provider) {
 export async function handleRequest(req,res,rewrittenPath) {
   try {
     const path = rewrittenPath ?? new URL(req.url,PUBLIC_ORIGIN).pathname;
+    if (path === '/api/site-language') {
+      if (req.method !== 'GET') return json(res,405,{error:'Method not allowed'});
+      const params=new URL(req.url,PUBLIC_ORIGIN).searchParams;
+      const language=supportedLanguage(params.get('lang'));
+      const page=params.get('page');
+      if(!language || !page || !/^\/([a-z0-9-]+\/){0,12}$/.test(page)) return json(res,400,{error:'Invalid language or page'});
+      const config=await publicSite();
+      const renderer=createRenderer({...config,dynamic:true,trafficEnabled:true,enquiryEndpoint:'/api/enquiries'});
+      const render=renderer.routes().get(page);
+      if(!render) return json(res,404,{error:'Page unavailable'});
+      if(!acceptAttempt('translations-all',rate,30,60000)) return json(res,429,{error:'Please try later'});
+      const source=publicTranslationTexts(await render());
+      if(source.length>1800 || source.join('').length>150000) return json(res,503,{error:'Translation unavailable'});
+      try {
+        const translations=await translatePublicTexts(source,language,{apiKey:process.env.GEMINI_API_KEY,model:process.env.GEMINI_CHAT_MODEL || undefined,
+          gatewayToken:process.env.VERCEL==='1' && process.env.VERCEL_ENV==='production'?req.headers['x-vercel-oidc-token']:'',gatewayModel:process.env.GEMINI_CHAT_GATEWAY_MODEL || undefined});
+        return send(res,200,JSON.stringify({language,source,translations}),'application/json; charset=utf-8',{'Cache-Control':'public, max-age=300, s-maxage=3600'});
+      } catch { return json(res,503,{error:'Translation temporarily unavailable'}); }
+    }
     if (path === '/api/support-chat') return await supportChat(req, res);
     if (path==='/admin/sales-agents' || path.startsWith('/admin/sales-agents/') || path.startsWith('/admin/sales-leads/'))
       return await salesAdmin(req,res,path);
@@ -576,7 +597,9 @@ export async function handleRequest(req,res,rewrittenPath) {
     if (!path.endsWith('/') && !path.startsWith('//') && pages.has(path+'/')) {
       res.writeHead(308,{Location:path+'/'+new URL(req.url,PUBLIC_ORIGIN).search});return res.end();
     }
-    return send(res,pages.has(path)?200:404,await (pages.get(path) || renderer.notFoundPage)(),'text/html; charset=utf-8',{'Cache-Control':'no-cache'});
+    const html=await (pages.get(path) || renderer.notFoundPage)();
+    const localized=html.replace('<html lang="pt-PT"','<html lang="pt-PT" data-site-language="'+requestLanguage(req,process.env.VERCEL==='1')+'"');
+    return send(res,pages.has(path)?200:404,localized,'text/html; charset=utf-8',{'Cache-Control':'private, no-cache','Vary':'Accept-Language, X-Vercel-IP-Country'});
   } catch (error) {
     console.error('CMS request failed:',error.code || error.name || 'unknown');
     return send(res,503,'Serviço temporariamente indisponível.','text/plain; charset=utf-8');
