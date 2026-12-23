@@ -14,7 +14,7 @@ for (const channel of ['web','whatsapp']) {
   test(`${channel}: short named greeting, no links and no repeated presentation`,async()=>{
     const assistant = assistantFor('Compreendo perfeitamente o seu entusiasmo. Veja https://example.test e todos os nossos modelos.');
     const first = await assistant.answer({}, {message:'Olá'},channel);
-    assert.match(first.reply,/Olá! Sou a Marta da Luzion, em Braga/);
+    assert.match(first.reply,/Olá! Sou a Marta, da Luzion, em Braga/);
     assert.ok(first.reply.split('\n').length<=3);
     assert.equal((first.reply.match(/\?/g)||[]).length,1);
     assert.doesNotMatch(first.reply,/http|entusiasmo|modelos/);
@@ -87,7 +87,7 @@ test('consent follow-up accepts names without treating questions and acknowledge
 for(const channel of ['web','whatsapp']){
   test(`${channel}: shared sales rules preserve transparency, brevity and progressive qualification`,()=>{
     const prompt=salesInstructions(channel);
-    assert.match(prompt,/assistente virtual na apresentação inicial/);
+    assert.match(prompt,/site mostra a identificação como assistente virtual/);
     assert.doesNotMatch(prompt,/apenas quando o cliente perguntar diretamente/);
     assert.match(prompt,/2 a 4 linhas/);assert.match(prompt,/no máximo um emoji/);
     assert.match(prompt,/idade ou requisito.*zona\/concelho.*prazo.*financiamento/);
@@ -169,12 +169,24 @@ test('a triagem recupera de etapas antigas quando o cliente pede uma ação conc
   assert.equal(classify([{role:'user',text:'Obrigado.'}],false,{step:'combinar visita',model:'SQ4'}).profile.step,'combinar visita');
 });
 
-for(const channel of ['web','whatsapp'])test(`${channel}: o primeiro pedido sobre AM recebe resposta imediata e identificação virtual`,async()=>{
+for(const channel of ['web','whatsapp'])test(`${channel}: o primeiro pedido sobre AM recebe resposta imediata e apresentação natural`,async()=>{
   const assistant=createSupportAssistant({apiKey:'test',now:()=>new Date('2026-12-21T12:00Z'),loadSite:async()=>site,
     fetchImpl:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({reply:'Olá! Pode escrever aqui o que pretende saber?',paths:[]})}]}}]})});
   const r=await assistant.answer({}, {message:'Preciso da carta AM. Como funciona a oferta.'},channel);
-  assert.match(r.reply,/Marta.*assistente virtual/);assert.match(r.reply,/400 €.*impostos incluídos.*diretamente à escola/);
+  assert.match(r.reply,/Sou a Marta, da Luzion/);assert.match(r.reply,/400 €.*impostos incluídos.*diretamente à escola/);
   assert.match(r.reply,/zona.*escola/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
   assert.doesNotMatch(r.reply,/Pode escrever|Como posso ajudar|NIF|envie.*document|telefone|email/i);
   assert.ok(r.reply.split('\n').length<=4);assert.equal(r.handoff,undefined);
+});
+
+test('saudação natural mantém a identificação no aviso do WhatsApp e na interface do site',async()=>{
+  const first=await assistantFor('Olá!').answer({}, {message:'Olá'},'whatsapp');
+  assert.match(first.reply,/^Olá! Sou a Marta, da Luzion, em Braga\./);
+  assert.doesNotMatch(first.reply,/assistente virtual|\bIA\b|\bbot\b/);
+  const sent=[];
+  await sendConversationReply({answer:first,question:'Olá',previousReply:'',phone:'test',publicOrigin:'https://www.luzion.pt',reply:first.reply,discloseAI:true,sendPayload:async(_,payload)=>{sent.push(payload);return 'test-id';}});
+  assert.match(sent[0].text.body,/^Marta · assistente virtual com IA\nOlá! Sou a Marta, da Luzion, em Braga\./);
+  const {readFile}=await import('node:fs/promises');
+  const ui=await readFile(new URL('../scripts/render-support-chat.mjs',import.meta.url),'utf8');
+  assert.match(ui,/Está a conversar com uma assistente virtual com IA/);
 });

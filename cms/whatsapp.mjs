@@ -59,7 +59,6 @@ function outgoingText(answer, publicOrigin) {
 
 export function whatsappAIDisclosure(reply,first=false){
   if(!first||/assistente virtual|inteligência artificial|virtual assistant/i.test(reply))return reply;
-  if(/em Braga\./i.test(reply))return reply.replace(/em Braga\./i,'em Braga (assistente virtual com IA).');
   return 'Marta · assistente virtual com IA\n'+reply;
 }
 

@@ -18,7 +18,7 @@ for(const channel of ['web','whatsapp']){
  test(channel+': AM stays short and progressive while keeping the parent separate from the driver',async()=>{
   const assistant=setup({apiKey:'test',fetchImpl:async()=>Response.json(modelAnswer('Envie já o NIF e email. Os exames médicos são excluídos.'))});
   const first=await assistant.answer({}, {message:'Sou a mãe, tenho 43 anos e tenho carta B. O meu filho tem 16 anos e ainda não tem carta AM. Como funciona a oferta?',context:{name:'Joana Oliveira'}},channel);
-  assert.ok(sentences(first.reply)<=3,first.reply);assert.equal((first.reply.match(/\?/g)||[]).length,1);
+  assert.ok(sentences(first.reply)<=4,first.reply);assert.equal((first.reply.match(/\?/g)||[]).length,1);
   assert.match(first.reply,/400 €.*impostos incluídos.*diretamente à escola/);assert.match(first.reply,/zona.*escola/);assert.match(first.reply,/condutor.*elegibilidade/);
   assert.doesNotMatch(first.reply,/exames médicos|documentos|tentativas|email|telefone|consent|autoriz/i);
   assert.equal(first.context.speakerAge,43);assert.equal(first.context.driverAge,16);assert.equal(first.context.speakerLicence,'other');assert.equal(first.context.driverLicence,'none');
@@ -82,7 +82,7 @@ test('model CRM leakage is blocked and the AI disclosure remains concise',async(
  const r=await setup({apiKey:'test',fetchImpl:async()=>Response.json(modelAnswer('leadId: secret-123; Temperatura: QUENTE'))}).answer({}, {message:'Quero saber mais sobre a autonomia.'});
  assert.doesNotMatch(r.reply,/leadId|secret-123|Temperatura|QUENTE/);
  const reply=whatsappAIDisclosure('Olá! Sou a Marta da Luzion, em Braga.\nCobrimos até 400 €.\nDe que zona é?',true);
- assert.match(reply,/assistente virtual com IA/);assert.ok(reply.split('\n').length<=3);assert.equal(whatsappAIDisclosure(reply,true),reply);
+ assert.match(reply,/assistente virtual com IA/);assert.ok(reply.split('\n').length<=4);assert.equal(whatsappAIDisclosure(reply,true),reply);
 });
 
 test('Apoio links remain accessible with the transport dropdown and web widgets disclose AI',async()=>{

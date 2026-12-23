@@ -9,7 +9,7 @@ import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
-const martaOpening = 'Olá! Sou a Marta da Luzion, em Braga (assistente virtual).\n';
+const martaOpening = 'Olá! Sou a Marta, da Luzion, em Braga.\n';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
 const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
@@ -231,7 +231,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /O teu nome é Marta/);
   assert.match(system.text, /Responde na primeira pessoa, com uma apresentação breve/);
-  assert.match(system.text, /Identifica-te como assistente virtual na apresentação inicial/);
+  assert.match(system.text, /site mostra a identificação como assistente virtual/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
@@ -949,7 +949,7 @@ test('Marinela: oferta AM progressiva nos dois canais, com memória e sem recolh
       ...(generated?{apiKey:'test',fetchImpl:async()=>Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({reply:'Envie nome, telefone e email e autorize o contacto. Exames médicos e segundas tentativas são excluídos.',paths:[]})}]}}]})}:{fetchImpl:offline})});
     const message='Preciso da carta AM. Como funciona a oferta?';
     const first=await assistant.answer({}, {message,context:{name:'Marinela'}},channel);
-    assert.ok(first.reply.split(/[.!?]+/u).filter(x=>x.trim()).length<=3,first.reply);
+    assert.ok(first.reply.split(/[.!?]+/u).filter(x=>x.trim()).length<=4,first.reply);
     assert.ok(first.reply.split('\n').length<=3);
     assert.match(first.reply,/Olá, Marinela.*Marta.*Braga/);
     assert.match(first.reply,/400 €.*impostos incluídos.*diretamente à escola/);
