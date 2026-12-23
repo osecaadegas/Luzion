@@ -3,7 +3,7 @@ import {rememberParticipants} from './support-chat-participants.mjs';
 export {redact} from './support-chat-privacy.mjs';
 import { amOfferInstructions, rememberAmOffer, progressiveAmOffer } from './support-chat-am-offer.mjs';
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
-import { internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
+import { chargingObjectionReply, internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { classify, loadProfile, saveSummary, documentState, webMemory } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -407,6 +407,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
       const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
       const amResponse = language==='pt' ? progressiveAmOffer(text, context, campaign, channel, contents) : null;
+      const chargingObjection=language==='pt' ? chargingObjectionReply(text,previousText,subject,userTurns.at(-2)) : null;
+      if(chargingObjection)return withContext(chargingObjection);
       const captureUpdate = !inWhatsApp && (webContactUpdate(text) || webConsentUpdate(text));
       const humanContact = /(?:impaciente|numero|n[uú]mero|contacto|contactar|falar|pessoa|humano|equipa).{0,55}(?:equipa|pessoa|humano|telefone|whatsapp|numero|n[uú]mero)|\bhumano\b/.test(text);
       const identityQuestion = /\b(?:como se chama|com quem estou|es humana|assistente virtual|falar com uma pessoa)\b/.test(text);

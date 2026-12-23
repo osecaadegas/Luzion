@@ -26,6 +26,20 @@ export function shortOpening(result, {question, previous = [], language = 'pt', 
   return result;
 }
 
+// Keep a literal charging joke on topic, without turning a real fault into humour.
+export function chargingObjectionReply(question,previous='',subject='',customerPrevious='') {
+  const text=normaliseQuestion(question);
+  if(!/\bcozinha\b/.test(text) || !/\b(?:nao (?:me )?(?:cabe|entra)|(?:meter|por|levar).{0,30}cozinha|cozinha.{0,30}carregar)\b/.test(text))return null;
+  if(/reclam|avaria|incendio|fumo|queim|choque|nao funciona|comprimento|largura|dimens|medidas|preco|valor|financi|carta|oferta/.test(text))return null;
+  if(/scooter|relvas|jardinagem|pick[ -]?up|cargo/.test(subject))return null;
+  const context=normaliseQuestion(previous+' '+subject);
+  if(subject && !/microcarro|carro|sq ?[34]|carregar|carregamento|tomada/.test(context))return null;
+  const stated=normaliseQuestion(customerPrevious);
+  const knownPlace=!/nao (?:tenho|carrego)/.test(stated) && stated.match(/\b(?:tenho (?:uma? )?|(?:carrego|carregar) n[oa] (?:minha |meu )?)(garagem|patio|exterior)\b/)?.[1];
+  const next=knownPlace ? 'Tem uma tomada acessível '+({garagem:'na garagem',patio:'no pátio',exterior:'nesse local exterior'}[knownPlace])+'?' : 'Onde pensa carregar no dia a dia?';
+  return {reply:'A cozinha fica para os cozinhados.\nO microcarro carrega numa tomada doméstica adequada ao carregador, por exemplo na garagem ou num pátio abrigado.\n'+next,links:[]};
+}
+
 export const internalOnly = value => /lead[_ ]?id\s*[:=]|crm[_ ]?enquiry[_ ]?id|qualification_summary|marta_profile|notas? (?:internas?|crm)\s*:|teste concluido|modo de teste|simulacao de teste|sem (?:o )?enviar (?:a equipa|alertas)|classificacao\s*:|temperatura\s*:|interlocutor\s*:|condutor\s*\/\s*utilizador final\s*:|dor e solucao do catalogo\s*:|perfil e dor\s*:|proximo passo\s*:|minuta para validacao/.test(normaliseQuestion(value));
 export function guardPrivateFollowUp(result, context, channel) {
   const text = normaliseQuestion(result.reply);

@@ -190,3 +190,19 @@ test('saudação natural mantém a identificação no aviso do WhatsApp e na int
   const ui=await readFile(new URL('../scripts/render-support-chat.mjs',import.meta.url),'utf8');
   assert.match(ui,/Está a conversar com uma assistente virtual com IA/);
 });
+
+for(const channel of ['web','whatsapp'])test(`${channel}: brincadeira sobre a cozinha esclarece o carregamento sem fechar a conversa`,async()=>{
+  const assistant=assistantFor('Entendido. Que outras dúvidas tem?');
+  const r=await assistant.answer({}, {message:'Não me cabe na cozinha.',history:[{role:'user',text:'Como carrego o SQ4?'},{role:'model',text:'O SQ4 pode carregar numa tomada doméstica adequada.'}]},channel);
+  assert.match(r.reply,/cozinha fica para os cozinhados/);assert.match(r.reply,/tomada doméstica adequada.*garagem.*pátio abrigado/);
+  assert.match(r.reply,/Onde pensa carregar no dia a dia\?/);assert.equal((r.reply.match(/\?/g)||[]).length,1);
+  assert.doesNotMatch(r.reply,/Entendido|outras dúvidas|Como posso ajudar/i);assert.equal(r.handoff,undefined);assert.deepEqual(r.links,[]);
+});
+
+test('o reconhecimento da brincadeira não substitui dúvidas sobre medidas nem reclamações',async()=>{
+  const {chargingObjectionReply}=await import('../cms/marta-dialogue.mjs');
+  for(const text of ['Não cabe na garagem.','Qual a largura? Não me cabe na cozinha.','A tomada da cozinha deitou fumo.','O carro tem uma avaria e não cabe na cozinha.'])assert.equal(chargingObjectionReply(text,'Carregamento do SQ4','sq4'),null);
+  assert.equal(chargingObjectionReply('Não me cabe na cozinha.','Como carregar?','scooter'),null);
+  const known=chargingObjectionReply('Não me cabe na cozinha.','Pode carregar em casa.','sq4','Tenho uma garagem.');
+  assert.match(known.reply,/Tem uma tomada acessível na garagem\?/);assert.doesNotMatch(known.reply,/Onde pensa carregar/);
+});
