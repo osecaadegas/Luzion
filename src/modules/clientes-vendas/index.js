@@ -3,7 +3,7 @@ import {startLiveRefresh} from '../../core/liveRefresh.js';
 import {element,field} from '../../components/controls.js';
 import {metricRow,avatar,badge} from '../../components/metrics.js';
 import {formatDay,todayInLisbon,lisbonDateTime} from '../../core/formatters.js';
-import {appointments,contactDay,conversationStatus} from '../../services/contacts.js';
+import {appointments,contactDay,conversationStatus,setConversationPaused} from '../../services/contacts.js';
 import {icon} from '../../../cms/admin.ui.mjs';
 
 const types={visit:'Visita',test_drive:'Test drive'};
@@ -141,7 +141,7 @@ export async function contactPreview({db,item,button,parent,stage,open,submitBut
     const paused=conversation.data.paused;
     if(conversation.data.followUp && !paused)badge(attention,'Acompanhamento pedido','attention');
     if(conversation.data.canOperate!==false)button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
-      const {error}=await db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id});
+      const {error}=await setConversationPaused(db,item.id,!paused,conversation.data.channel);
       if(error)throw Error('Não foi possível mudar o atendimento. Atualiza a ficha.');
       return open();
     });
@@ -156,7 +156,7 @@ export async function contactPreview({db,item,button,parent,stage,open,submitBut
 export async function inlineConversationPreview({parent,item,db,button,open,onChange}){
   parent.className='lead-inline-preview';
   const header=element('div',null,parent);header.className='lead-inline-preview__header';
-  const title=element('strong','Conversa · '+(item.source==='whatsapp'?'WhatsApp':'Site'),header);
+  const title=element('strong','Conversa · '+(item.source==='messenger'?'Messenger':item.source==='whatsapp'?'WhatsApp':'Site'),header);
   const state=item.conversation_state || (item.last_actor==='comercial'?'Aguardar resposta do cliente':item.last_actor==='cliente'?'Respondeu à Marta':'Marta ativa');
   element('span',state,header).className='status-tag';
   const actions=element('div',null,header);actions.className='actions';

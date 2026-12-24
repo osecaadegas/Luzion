@@ -1,3 +1,4 @@
+import {messengerWebhook,createMessengerTransport} from './messenger.mjs';
 import {requestLanguage,supportedLanguage} from '../assets/site/languages.mjs';
 import {publicTranslationTexts,translatePublicTexts} from './site-language.mjs';
 import {loadPublicParts,loadPublicPartImage} from './public-parts.mjs';
@@ -130,6 +131,9 @@ const supportChat = supportChatHandler({
     return acceptAttempt(bucket, supportChatRate, 8, 60000) && acceptAttempt('all', supportChatRate, 90, 60000);
   }
 });
+const messengerSettings={enabled:process.env.MESSENGER_ENABLED==='true',pageId:process.env.MESSENGER_PAGE_ID,appId:process.env.MESSENGER_APP_ID,verifyToken:process.env.MESSENGER_VERIFY_TOKEN,appSecret:process.env.MESSENGER_APP_SECRET || process.env.WHATSAPP_APP_SECRET,accessToken:process.env.MESSENGER_PAGE_ACCESS_TOKEN,graphVersion:process.env.MESSENGER_GRAPH_VERSION || 'v27.0'};
+const messengerTransport=createMessengerTransport(messengerSettings);
+const messenger=messengerWebhook({service,assistant,send,publicOrigin:publicBusiness.domain,settings:messengerSettings,transport:messengerTransport});
 const whatsappSettings = {
   verifyToken: process.env.WHATSAPP_VERIFY_TOKEN,
   appSecret: process.env.WHATSAPP_APP_SECRET,
@@ -327,7 +331,7 @@ async function salesAdmin(req,res,path) {
   if(req.method!=='GET' && !fromSite(req))return json(res,403,{message:'Origem inválida.'});
 
   const conversationRoute=/^\/admin\/sales-leads\/([^/]+)\/conversation$/.exec(path);
-  if(conversationRoute)return crmConversation({req,res,id:conversationRoute[1],identity,service,transport:whatsappTransport,json});
+  if(conversationRoute)return crmConversation({req,res,id:conversationRoute[1],identity,service,transport:whatsappTransport,messengerTransport,json});
 
   const leadRoute=/^\/admin\/sales-leads\/([^/]+)\/(claim|retry)$/.exec(path);
   if(leadRoute) {
@@ -487,6 +491,7 @@ export async function handleRequest(req,res,rewrittenPath) {
         return send(res,200,JSON.stringify({language,source,translations}),'application/json; charset=utf-8',{'Cache-Control':'public, max-age=300, s-maxage=3600'});
       } catch { return json(res,503,{error:'Translation temporarily unavailable'}); }
     }
+    if (path === '/api/messenger') return await messenger(req,res);
     if (path === '/api/support-chat') return await supportChat(req, res);
     if (path==='/admin/sales-agents' || path.startsWith('/admin/sales-agents/') || path.startsWith('/admin/sales-leads/'))
       return await salesAdmin(req,res,path);

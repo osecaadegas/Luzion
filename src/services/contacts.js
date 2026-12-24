@@ -51,3 +51,7 @@ export function appointments(db,id){
       .eq('place',item.place).select('id').single())
   };
 }
+
+export function setConversationPaused(db,id,paused,channel){
+ return channel==='messenger'?db.rpc('cms_set_messenger_paused',{p_enquiry:id,p_paused:paused}):db.rpc(paused?'cms_take_over_whatsapp_conversation':'cms_release_whatsapp_conversation',{p_enquiry:id});
+}

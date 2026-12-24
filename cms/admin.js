@@ -1,4 +1,4 @@
-import {conversationStatus} from '../src/services/contacts.js';
+import {conversationStatus,setConversationPaused} from '../src/services/contacts.js';
 import {startLiveRefresh} from '../src/core/liveRefresh.js';
 import {operatorReplyState,operatorReplyNotice} from './operator-reply-state.mjs';
 import { analyticsPeriod, summariseEnquiries } from './admin.analytics.mjs';
@@ -2329,7 +2329,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
             const panel=element('div',null,cell);
             expandedPreview=expanded;
             void inlineConversationPreview({parent:panel,item,db,button,open:()=>edit(item.id),onChange:async action=>{
-              if(action==='takeover') await query(db.rpc('cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
+              if(action==='takeover') await query(setConversationPaused(db,item.id,true,item.source));
               await paint(page);
             }});
           };
@@ -2375,7 +2375,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
     if(/^\+?\d{7,15}$/.test(phone))element('a','Ligar · '+item.phone,shortcuts).href='tel:'+phone;
     if(item.location_zone)element('span',item.location_zone,shortcuts).className='muted';
     const whatsappNumber=whatsapp.data?.phone || (item.source==='whatsapp' ? String(item.phone || '').replace(/^\+/,'') : '');
-    if(/^\d{7,15}$/.test(whatsappNumber) || whatsapp.data?.channel==='web') {
+    if(/^\d{7,15}$/.test(whatsappNumber) || ['web','messenger'].includes(whatsapp.data?.channel)) {
       const actions=shortcuts;actions.classList.add('lead-conversation-actions');
       if(whatsappNumber) {
         const link=element('a','Abrir conversa no WhatsApp ↗',actions);
@@ -2386,7 +2386,7 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
         element('strong',paused?(item.assigned_agent_name?'Assumida por '+item.assigned_agent_name:'Equipa em atendimento'):'Marta ativa',actions).className='status-tag';
         if(whatsapp.data.canOperate!==false)button(paused?'Retomar a Marta':'Assumir conversa',actions,async()=>{
           if(!requireClean()) return;
-          await query(db.rpc(paused?'cms_release_whatsapp_conversation':'cms_take_over_whatsapp_conversation',{p_enquiry:item.id}));
+          await query(setConversationPaused(db,item.id,!paused,whatsapp.data.channel));
           done(paused?'A Marta volta a responder às próximas mensagens.':'A equipa ficou responsável pelas próximas mensagens.');
           await edit(id);
         });
@@ -2408,7 +2408,9 @@ async function enquiriesPage(initialCode='',initialLead=null,initialDue=false,ro
           }
         }else if(item.qualification_summary)element('p',item.qualification_summary,qualification).style.whiteSpace='pre-line';
         const benefit=martaQualification.benefit[item.campaign_choice];
-        const conversation=whatsapp.data?.channel==='web'
+        const conversation=whatsapp.data?.channel==='messenger'
+          ? whatsapp.data.paused?'Messenger · Equipa em atendimento':'Messenger · Marta ativa'
+          : whatsapp.data?.channel==='web'
           ? whatsapp.data.paused?'Chat do site · Equipa em atendimento':'Chat do site · Acompanhamento pedido, Marta ativa'
           : whatsapp.data
           ? whatsapp.data.paused?'WhatsApp · Equipa em atendimento':whatsapp.data.followUp?'WhatsApp · Acompanhamento pedido, Marta ativa':'WhatsApp · Marta ativa'
@@ -2848,10 +2850,10 @@ async function usersPage() {
 function renderContactChat(overview,id,conversation) {
   const section=element('section',null,overview);
   section.className='contact-chat';
-  element('h2','Conversa · '+(conversation.channel==='web'?'Site':'WhatsApp'),section);
+  element('h2','Conversa · '+(conversation.channel==='messenger'?'Messenger':conversation.channel==='web'?'Site':'WhatsApp'),section);
   const windowNotice=element('p',null,section);windowNotice.setAttribute('role','status');
-  let replyState=operatorReplyState(conversation),sendButton;
-  const paintReplyState=()=>{windowNotice.textContent=conversation.canOperate===false?'Acesso de leitura. As respostas e alterações mantêm as permissões do responsável.':operatorReplyNotice(replyState);windowNotice.hidden=conversation.channel!=='whatsapp'||!windowNotice.textContent;if(sendButton){const blocked=conversation.canOperate===false||!replyState.paused||replyState.windowOpen===false;sendButton.setAttribute('aria-disabled',String(blocked));sendButton.disabled=sending||blocked;}};
+  let replyState=operatorReplyState(conversation),sendButton,sending=false;
+  const paintReplyState=()=>{windowNotice.textContent=conversation.canOperate===false?'Acesso de leitura. As respostas e alterações mantêm as permissões do responsável.':operatorReplyNotice(replyState);if(conversation.channel==='messenger'&&replyState.windowOpen===false)windowNotice.textContent='A janela de 24 horas terminou. Aguarde uma nova mensagem do cliente.';windowNotice.hidden=!['whatsapp','messenger'].includes(conversation.channel)||!windowNotice.textContent;if(sendButton){const blocked=conversation.canOperate===false||!replyState.paused||replyState.windowOpen===false;sendButton.setAttribute('aria-disabled',String(blocked));sendButton.disabled=sending||blocked;}};
   paintReplyState();
   const history=element('div',null,section);history.className='contact-chat-history';
   history.setAttribute('role','log');
@@ -2923,6 +2925,19 @@ function renderContactChat(overview,id,conversation) {
   const attachments=[];
   observer.observe(main,{childList:true});
 
+  if(conversation.channel==='messenger'){
+    if(conversation.canOperate===false)return;
+    if(!conversation.paused){element('p','Assume a conversa para poderes responder.',section);return;}
+    const composer=element('div',null,section);composer.className='contact-chat-composer';
+    const message=field(composer,'Mensagem','','textarea');message.maxLength=2000;let pending;
+    sendButton=button('Enviar no Messenger',composer,async()=>{
+      const body=message.value.trim();if(!body)return;
+      if(pending?.body!==body)pending={id:crypto.randomUUID(),body};
+      sending=true;message.readOnly=true;paintReplyState();
+      try{await salesRequest(endpoint,'POST',pending);message.value='';pending=null;await refresh(true);}
+      finally{sending=false;message.readOnly=false;paintReplyState();}
+    });paintReplyState();return;
+  }
   if(conversation.canOperate===false || conversation.channel!=='whatsapp')return;
   if(!conversation.paused) {element('p','Assume a conversa para poderes responder.',section);return;}
   const composer=element('div',null,section);composer.className='contact-chat-composer';
@@ -2930,7 +2945,7 @@ function renderContactChat(overview,id,conversation) {
   const reply=field(composer,'Mensagem ou legenda','','textarea');reply.maxLength=2000;
   const picker=field(composer,'Anexar fotos ou vídeos','','file');
   picker.multiple=true;picker.accept='image/jpeg,image/png,video/mp4,video/3gpp';
-  let request=null,sending=false;
+  let request=null;
   function paintPreviews() {
     previews.replaceChildren();
     for(const entry of attachments) {

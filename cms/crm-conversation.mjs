@@ -1,3 +1,4 @@
+import {messengerCrmConversation} from './messenger-crm.mjs';
 import {expiredReplyMessage,unclaimedReplyMessage,operatorReplyState,operatorPhone} from './operator-reply-state.mjs';
 import { createHash } from 'node:crypto';
 import { chatMediaBucket,mediaType,operatorMediaPath,verifyChatMedia } from './chat-media.mjs';
@@ -8,17 +9,24 @@ const read = result => {
   return result.data;
 };
 
-export async function crmConversation({req,res,id,identity,service,transport,json}) {
+export async function crmConversation({req,res,id,identity,service,transport,messengerTransport,json}) {
   const reply=(status,message,code)=>json(res,status,{message,...(code && {code})});
   if(!salesId.test(id))return reply(404,'Conversa indisponível.');
   // Reading the shared inbox must not grant the ownership required to reply.
-  let permission=await identity.authenticated.rpc(req.method==='GET'?'cms_shared_conversation_status':'cms_whatsapp_conversation_status',{p_enquiry:id});
+  let messengerPost=false;
+  if(req.method==='POST'&&messengerTransport){
+    const enquiry=read(await identity.authenticated.from('cms_enquiries').select('source').eq('id',id).maybeSingle());
+    messengerPost=enquiry?.source==='messenger';
+  }
+  let permission=await identity.authenticated.rpc(req.method==='GET'||messengerPost?'cms_shared_conversation_status':'cms_whatsapp_conversation_status',{p_enquiry:id});
   if(req.method==='GET' && ['PGRST202','42883'].includes(permission.error?.code))
     permission=await identity.authenticated.rpc('cms_whatsapp_conversation_status',{p_enquiry:id});
   if(permission.error)return reply(permission.error.code==='42501'?403:503,'Não foi possível abrir a conversa.');
   const conversation=permission.data;
   const replyState=conversation && operatorReplyState(conversation);
   if(!conversation)return reply(404,'Conversa indisponível.');
+  if(req.method==='POST'&&conversation.canOperate===false)return reply(403,'Acesso recusado.');
+  if(conversation.channel==='messenger')return messengerCrmConversation({req,res,id,identity,service,transport:messengerTransport,json,conversation});
   if(req.method==='GET') {
     if(conversation.channel==='web') {
       const session=read(await service.from('luzion_web_chat_sessions').select('history')
