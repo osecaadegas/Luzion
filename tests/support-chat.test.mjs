@@ -639,7 +639,7 @@ test('Marta retains car information on both channels during an outage', async ()
     for (const message of ['Qual o valor do carro?', 'Tens fotos do interior?', 'Quais as características?']) {
       const result = await ask(message);
       assert.deepEqual(result.links.map(link => link.path), ['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/']);
-      if (message.includes('valor')) assert.match(result.reply, /7\.995 € com IVA/);
+      if (message.includes('valor')) { assert.match(result.reply,/SQ3.*sob consulta.*SQ4.*sob consulta/); assert.doesNotMatch(result.reply,/7[.]995/); }
     }
     assert.match((await ask('Abrem ao sábado?')).reply, /não temos horário fixo.*agendar.*visita/i);
     assert.match((await ask('Só consigo ao sábado')).reply, /não temos horário fixo.*Ferreiros, Braga/i);
@@ -678,7 +678,7 @@ test('Marta keeps triage private and distinguishes questions from concrete reque
   for (const channel of ['web','whatsapp']) {
     const ask=message=>assistant.answer({}, {message},channel);
     const price=await ask(turns[0]);
-    assert.match(price.reply,/Sou a Marta[\s\S]*Percebo.*120 € a 150 €/);
+    assert.match(price.reply,/Sou a Marta[\s\S]*Percebo.*simulação de financiamento/);
     assert.doesNotMatch(JSON.stringify(price),/Classificação|MORNA|Perfil e dor/);
     const invalid=await ask('Para o crédito tenho uma fatura de renda');
     assert.match(invalid.reply,/não substitui.*3 últimos recibos.*pensão.*vínculo/);
@@ -728,6 +728,7 @@ test('both channels generate sales answers with Gemini before any local fallback
       assert.match(campaign.territory,/Portugal Continental/);
       if (message.includes('sábado')) assert.match(result.reply,/08h.*19h.*por marcação/);
       else if (message.includes('Como funciona a oferta')) assert.match(result.reply,/400 € com impostos incluídos[\s\S]*zona[\s\S]*escola/);
+      else if (message.includes('valor do carro')) { assert.match(result.reply,/SQ3.*sob consulta.*SQ4.*7995,00/s); assert.doesNotMatch(result.reply,/ambos|Tanto o/); }
       else assert.equal(result.reply,martaOpening+expected+(channel==='whatsapp' && message.includes('valor do carro') ? ' Em que cor gostaria de ver o Luzion SQ3 e o Luzion SQ4 — por exemplo, preto ou branco?' : ''));
       assert.equal(isGeminiReply(result),!message.includes('Como funciona a oferta'));
       assert.doesNotMatch(result.reply,/confirmar a homologação|qual modelo/i);
@@ -830,7 +831,7 @@ test('WhatsApp: price then colour choice sends two matching Meta photos',async()
     {role:'user',text:'Quais os modelos?'},{role:'model',text:'SQ3 e SX-SQ4. Consulte as fichas.'}
   ]},'whatsapp');
   assert.equal(first.media,undefined);
-  assert.match(first.reply,/7.995.*Em que cor/s);
+  assert.match(first.reply,/7995,00.*Em que cor/s);
   const result=await assistant.answer({}, {message:'Vermelho',history:[
     {role:'user',text:'Qual o preço dos carros?'},{role:'model',text:first.reply}
   ]},'whatsapp');

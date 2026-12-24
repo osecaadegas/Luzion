@@ -6,11 +6,22 @@ export const openingInstructions = `Nos dois primeiros turnos, apresenta-te uma 
 
 export const simpleGreeting = text => typeof text === 'string' && /^(?:ola|boas|bom dia|boa tarde|boa noite|oi|hello|hi)[!.,\s]*$/u.test(normaliseQuestion(text));
 
-export function shortOpening(result, {question, previous = [], language = 'pt', casual = false} = {}) {
+export function guardFamilyInformation(result, context, language='pt') {
+  if(language!=='pt' || context.speakerRole!=='Familiar')return result;
+  const blocked=/[^.!?\n]*(?:manifeste|manifestasse|(?:fale|escreva|contacte|participe) (?:pessoalmente|diretamente)|(?:propri[oa]|pessoalmente).{0,30}(?:interesse|contacto))[^.!?\n]*[.!?]?/giu;
+  result.reply=result.reply.replace(blocked,'Pode esclarecer as informações em nome do seu familiar, sem ser necessário que entre nesta conversa.');
+  return result;
+}
+
+export function shortOpening(result, {question, previous = [], language = 'pt', casual = false, ongoing = false} = {}) {
   if (language !== 'pt') return result;
   const identity = /\b(?:bot|robo|chatbot|ia|inteligencia artificial|humana?|pessoa real|assistente virtual)\b/.test(normaliseQuestion(question || ''));
   const introduced = previous.some(text => /\b(?:sou|chamo-me|meu nome e) (?:a )?marta\b/.test(normaliseQuestion(text)));
-  const early = previous.length < 2;
+  const early = !ongoing && previous.length < 2;
+  if ((!early || introduced) && !identity) {
+    result.reply = result.reply.replace(/^\s*(?:Olá[!,.]?\s*)?(?:Sou|Aqui é|Chamo-me|O meu nome é) (?:a )?Marta\b[^.!?\n]*(?:[.!?]\s*|\n|$)/iu, '').trim();
+    if(!result.reply)result.reply='Podemos continuar por aqui. Qual é a informação que pretende esclarecer?';
+  }
   if (simpleGreeting(question || '')) {
     result.reply = `${!introduced && early ? 'Olá! Sou a Marta, da Luzion, em Braga.\n' : 'Olá!\n'}${casual ? 'Como te posso ajudar?' : 'Como posso ajudar?'}`;
     result.links = [];

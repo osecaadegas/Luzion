@@ -62,6 +62,7 @@ export function modelContext(context={}) {
  }
  if(context.zone)out.hasZone=true;
  if(context.school)out.hasSchool=true;
+ if(['cash','finance','unsure','Pronto pagamento','Financiamento','Indeciso'].includes(context.payment))out.payment=context.payment;
  if(context.amOffer)out.amOffer=true;
  return out;
 }

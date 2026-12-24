@@ -44,8 +44,9 @@ export function recordProfile(p,raw,prior='') {
   if(/nao quero reservar|desisti da reserva/.test(t))p.reserve=false;
   const child=t.match(/\b(?:meu filho|minha filha|sou (?:o |a )?(?:pai|mae)|para (?:o |a )?filh[oa])\b/);
   const own=/\b(?:para mim|sou eu (?:que|quem)|eu (?:vou conduzir|serei o condutor))\b/.test(t);
+  const helpingRelative=/\b(?:minha mae|meu pai|minha esposa|meu marido|meus pais|meu avo|minha avo|minha irma|meu irmao)\b/.test(t);
   const role=own?'Próprio':child?(/\bsou (?:a )?mae\b/.test(t)?'Mãe':/\bsou (?:o )?pai\b/.test(t)?'Pai':p.family?p.role:'Pai/Mãe'):
-    /minha empresa|nossa empresa|somos uma empresa|para a empresa|represento (?:uma|a) empresa/.test(t)?'Empresa':null;
+    helpingRelative?'Familiar':/minha empresa|nossa empresa|somos uma empresa|para a empresa|represento (?:uma|a) empresa/.test(t)?'Empresa':null;
   if(role && role!==p.role && !(p.family && ['Pai','Mãe','Pai/Mãe'].includes(role))){
     if(role!=='Próprio' && p.role==='Próprio')p.speakerLicence=p.licence;
     p.driverAge=undefined;
@@ -54,7 +55,7 @@ export function recordProfile(p,raw,prior='') {
   if(role)p.role=role;
   if(role)p.family=['Pai','Mãe','Pai/Mãe'].includes(role);
   const ownAge=t.match(/\b(?:tenho|fiz|completei)\s+(\d{1,3}) anos\b/);
-  const driverAge=t.match(/\b(?:filh[oa]|ele|ela|condutor|condutora)(?: (?:que|ja|agora))* (?:de |com |tem |fez )?(\d{1,3}) anos\b/) ||
+  const driverAge=t.match(/\b(?:filh[oa]|mae|pai|esposa|marido|ele|ela|condutor|condutora)(?: (?:que|ja|agora))* (?:de |com |tem |fez )?(\d{1,3}) anos\b/) ||
     (p.family && t.match(/\btem (\d{1,3}) anos\b/));
   const shortAge=/idade|quantos anos/.test(prior) && t.match(/^(\d{1,3})(?: anos)?[.!]?$/);
   if(ownAge)p.speakerAge=ageOf(ownAge[1]) || p.speakerAge;

@@ -33,7 +33,7 @@ for (const channel of ['web','whatsapp']) {
   test(`${channel}: first and second factual turns keep the answer and honest identity`,async()=>{
     const assistant=assistantFor('O Luzion SQ3 e o Luzion SQ4 começam nos 7.995 € com IVA incluído. Prefere conhecer os dois modelos?');
     const first=await assistant.answer({}, {message:'Qual é o preço dos carros?'},channel);
-    assert.match(first.reply,/Marta.*[\s\S]*7\.995 €.*IVA/);
+    assert.match(first.reply,/Marta.*[\s\S]*SQ3.*sob consulta.*SQ4.*sob consulta/);
     assert.ok((first.reply.match(/\?/g)||[]).length<=1);
     const identity=await assistant.answer({}, {message:'És um bot?'},channel);
     assert.match(identity.reply,/assistente virtual/i);

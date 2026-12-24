@@ -1,6 +1,8 @@
 import {requestLanguage} from '../assets/site/languages.mjs';
 import {redact,stripInternalNotes,modelContext,modelConversation} from './support-chat-privacy.mjs';
 import {rememberParticipants} from './support-chat-participants.mjs';
+import {guardPassengerPrices, passengerPrices} from './marta-catalogue.mjs';
+import {guardFamilyInformation} from './marta-dialogue.mjs';
 export {redact} from './support-chat-privacy.mjs';
 import { amOfferInstructions, rememberAmOffer, progressiveAmOffer } from './support-chat-am-offer.mjs';
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
@@ -373,9 +375,11 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const neutral = language==='pt' && !informal(userTurns);
       const previousText = contents.at(-2)?.parts[0].text || '';
       const finish = result => {
+        const generated = isGeminiReply(result);
+        guardPassengerPrices(result, data.facts.products, text+' '+subject, language, context.client==='business');
+        guardFamilyInformation(result,context,language);
         if(result.context||Object.keys(context).length)result.context={...validatedContext(result.context),...context,language};
         if(internalOnly(result.reply)){result.reply='Podemos continuar por aqui. Que informação pretende esclarecer?';result.links=[];delete result.media;}
-        const generated = isGeminiReply(result);
         if (language === 'pt') {
           guardPrivateFollowUp(result, context, channel);
           if (/\bsabados?\b/.test(text) && !/avaria|reclamacao|nao funciona/.test(text)) {
@@ -397,7 +401,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           }
         }
         result.reply=oneQuestion(result.reply);
-        shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: !neutral});
+        shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: !neutral, ongoing: Boolean(payload.context?.speakerRole)});
         if (generated && !simpleGreeting(text)) generatedReplies.set(result,result.reply);
         return result;
       };
@@ -406,6 +410,11 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      if (language==='pt' && /^(?:a pronto|pronto pagamento|(?:prefiro|quero|vamos) (?:pagar )?a pronto)[.!]*$/.test(text)
+          && !/pick[ -]?up|cargo|scooter|relvas|jardinagem/.test(subject)) {
+        const prices=passengerPrices(data.facts.products,context.product || subject,language,context.client==='business');
+        return withContext({reply:prices.map(p=>p.reply).join(' ')+' '+(prices.length===1?'Em que concelho pretende receber o veículo?':'Prefere o modelo de 3 ou de 4 rodas?'),links:prices.flatMap(p=>p.links)});
+      }
       const reservation = /\b(?:quero|pretendo|vou|vamos|gostava de) (?:reservar|avancar com (?:a )?reserva)\b/.test(text) && !/\bnao (?:quero|pretendo|vou|vamos)\b/.test(text);
       const amResponse = language==='pt' ? progressiveAmOffer(text, context, campaign, channel, contents) : null;
       const chargingObjection=language==='pt' ? chargingObjectionReply(text,previousText,subject,userTurns.at(-2)) : null;
@@ -489,7 +498,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           && /\b(?:sq ?[34]|[34] rodas|pick[ -]?up|carga|scooters?|motas?|jardinagem|relvas|retroescavadora)\b/.test(normaliseQuestion(turn.parts[0].text)));
         const direct = language === 'pt' && directSalesReply(text, campaign, campaignFollowUp,
           contents.at(-2)?.parts[0].text, normaliseQuestion(priorProduct?.parts[0].text || context.product || ''),
-          normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')));
+          normaliseQuestion(contents.slice(0,-1).filter(t => t.role === 'user').map(t => t.parts[0].text).join(' ')), data.facts.products);
         if (direct && !reservation) return withContext(direct);
         if (inWhatsApp && language==='pt' && !reservation && !blocked) {
           const photo=vehicleMedia(text,'',subject,previousText,userTurns.at(-2),!neutral);
