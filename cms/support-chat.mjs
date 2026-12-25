@@ -3,10 +3,11 @@ import {redact,stripInternalNotes,modelContext,modelConversation} from './suppor
 import {rememberParticipants} from './support-chat-participants.mjs';
 import {guardPassengerPrices, passengerPrices} from './marta-catalogue.mjs';
 import {guardFamilyInformation} from './marta-dialogue.mjs';
+import {actualFault, customerCareReply, selectedProduct, rememberFinance, financeFollowup, guardProductLinks} from './marta-customer-care.mjs';
 export {redact} from './support-chat-privacy.mjs';
 import { amOfferInstructions, rememberAmOffer, progressiveAmOffer } from './support-chat-am-offer.mjs';
 import { publicModelText } from '../assets/site/luzion-colours.mjs';
-import { chargingObjectionReply, internalOnly, informal, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
+import { chargingObjectionReply, internalOnly, oneQuestion, courteous, vehicleMedia, reservationReply, protectDelivery, shortOpening, simpleGreeting, guardPrivateFollowUp } from './marta-dialogue.mjs';
 import { salesInstructions } from './support-chat-prompt.mjs';
 import { classify, loadProfile, saveSummary, documentState, webMemory } from './marta-triage.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -372,8 +373,9 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const category = /\b(?:carros?|microcarros?|sq ?[34]|carta|am|homologacao|oferta|campanha|interior|scooters?|relvas|jardinagem|pick[ -]?up|carga)\b/;
       const topic = [...contents].reverse().find(turn => turn.role === 'user' && category.test(normaliseQuestion(turn.parts[0].text)));
       const subject = normaliseQuestion(topic?.parts[0].text || context.product || '');
-      const neutral = language==='pt' && !informal(userTurns);
+      const neutral = language==='pt';
       const previousText = contents.at(-2)?.parts[0].text || '';
+      const photos=/fotos?|fotografias?|imagens?/.test(text)||/^(?:sim|sim claro|claro|gostaria)[.!]*$/.test(text)&&/fotos?|fotografias?|imagens?/.test(normaliseQuestion(previousText));
       const finish = result => {
         const generated = isGeminiReply(result);
         guardPassengerPrices(result, data.facts.products, text+' '+subject, language, context.client==='business');
@@ -381,6 +383,11 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         if(result.context||Object.keys(context).length)result.context={...validatedContext(result.context),...context,language};
         if(internalOnly(result.reply)){result.reply='Podemos continuar por aqui. Que informação pretende esclarecer?';result.links=[];delete result.media;}
         if (language === 'pt') {
+          const supportRoute=result.handoff?.type==='assistencia'||result.links?.some(l=>l.path==='/assistencia/'||l.path.includes('tipo=assistencia'));
+          if(supportRoute&&!contents.some(t=>t.role==='user'&&actualFault(t.parts[0].text))){
+            result.reply='Está a pedir informações antes da compra ou já tem um veículo Luzion com uma avaria?';
+            result.links=[];delete result.handoff;
+          }
           guardPrivateFollowUp(result, context, channel);
           if (/\bsabados?\b/.test(text) && !/avaria|reclamacao|nao funciona/.test(text)) {
             const saturday = directSalesReply(text, null, false, previousText);
@@ -401,7 +408,10 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
           }
         }
         result.reply=oneQuestion(result.reply);
-        shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: !neutral, ongoing: Boolean(payload.context?.speakerRole)});
+        guardProductLinks(result,data.facts.products,selected,language);
+        shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: false, ongoing: Boolean(payload.context?.martaIntroduced || payload.context?.speakerRole), preserveLinks: photos});
+        if(language==='pt')result.reply=courteous(result.reply);
+        result.context={...result.context,martaIntroduced:true};
         if (generated && !simpleGreeting(text)) generatedReplies.set(result,result.reply);
         return result;
       };
@@ -409,7 +419,26 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const campaign = currentCampaignReference(now());
       const site = await Promise.resolve().then(() => loadSite?.()).catch(() => null);
       const data = site ? publicFacts(site) : { facts: { products: [], catalogueUnavailable:true }, links:new Map() };
+      const selected=selectedProduct(data.facts.products,contents,context);
+      if(selected)context.product=selected.path.split('/')[2];
+      rememberFinance(contents,context);
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
+      if(language==='pt'){
+        const care=customerCareReply(text,context);
+        if(care)return withContext(care);
+        if(actualFault(text)){
+          const route=enquiryReply(['assistencia','support'],language,context.product,channel);
+          route.reply='Lamento o transtorno. Vamos tratar do pedido de assistência. '+(selected?'Pode descrever o que aconteceu com '+selected.name+'?':'Qual é o produto ou modelo afetado?');
+          return withContext(route);
+        }
+        if(photos&&!inWhatsApp){
+          if(selected)return withContext(guardProductLinks({reply:'',links:[]},data.facts.products,selected,language,true));
+          const models=data.facts.products.filter(p=>/\/produtos\/(?:sx-sq3|luzion-tres-rodas|xiangyuan-sx-sq4)\//.test(p.path));
+          return withContext({reply:models.length?'As fotografias estão nas páginas dos modelos. Pode consultá-las nestes links.':'Não consigo confirmar as páginas publicadas dos modelos neste momento.',links:models.map(p=>({path:p.path,label:p.name}))});
+        }
+        const finance=financeFollowup(text,context,selected);
+        if(finance)return withContext(finance);
+      }
       if (language==='pt' && /^(?:a pronto|pronto pagamento|(?:prefiro|quero|vamos) (?:pagar )?a pronto)[.!]*$/.test(text)
           && !/pick[ -]?up|cargo|scooter|relvas|jardinagem/.test(subject)) {
         const prices=passengerPrices(data.facts.products,context.product || subject,language,context.client==='business');
@@ -455,11 +484,6 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       const identity = identityReply(text, language);
       if (identity) return withContext(identity);
       if (amResponse) return withContext(amResponse);
-      if(language==='pt' && /avaria|reclama[cç][aã]o|nao funciona|deixou de funcionar|problema tecnico/.test(text)){
-        const route=enquiryReply(['assistencia','support'],language,context.product,channel);
-        route.reply='Lamento o transtorno. Vamos tratar do pedido de assistência. '+(context.product?'Pode descrever o que aconteceu?':'Qual é o produto ou modelo afetado?');
-        return withContext(route);
-      }
       if(language==='pt' && /diferen[cç]|comparar/.test(text) && /sq ?[34]|rodas|modelos/.test(text+' '+subject) && !/pick[ -]?up|cargo|scooter/.test(text+' '+subject)){
         const models=data.facts.products.filter(p=>['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/'].includes(p.path));
         const prices=models.filter(p=>p.customerPrice).map(p=>p.name+': '+p.customerPrice+' com IVA incluído');

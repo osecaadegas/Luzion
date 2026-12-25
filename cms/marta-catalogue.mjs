@@ -20,7 +20,7 @@ export function guardPassengerPrices(result, products, question, language='pt', 
   result.reply=result.reply.split(/(?<=[.!?])\s+/u).map(sentence=>{
     const t=normaliseQuestion(sentence);
     if (!/(?:€|euros?\b|eur\b)/i.test(sentence)
-        || /reserva|adiantamento|escola|carta am|mensal|prestac|\/mes|per month|par mois/.test(t)
+        || /reserva|adiantamento|entrada|escola|carta am|mensal|prestac|\/mes|per month|par mois/.test(t)
         || !/sq[ -]?[34]|microcarro|modelos|veiculos|carros/.test(t)) return sentence;
     return passengerPrices(products,sentence,language,business).map(p=>p.reply).join(' ');
   }).filter(Boolean).join(' ');

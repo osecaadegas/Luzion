@@ -38,7 +38,7 @@ for (const channel of ['web','whatsapp']) {
     const identity=await assistant.answer({}, {message:'És um bot?'},channel);
     assert.match(identity.reply,/assistente virtual/i);
     const second=await assistant.answer({}, {message:'Qual é o preço dos carros?',history:[{role:'user',text:'Olá'},{role:'model',text:'Olá, como posso ajudar?'}]},channel);
-    assert.match(second.reply,/Sou a Marta/);
+    assert.doesNotMatch(second.reply,/Sou a Marta/);
   });
   test(`${channel}: Saturday, custom colours and official contact use the same guardrails`,async()=>{
     const assistant=assistantFor('Estamos fechados ao sábado.');

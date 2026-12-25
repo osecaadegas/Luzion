@@ -2,6 +2,7 @@ import { supportAssistantName } from '../data/site.mjs';
 import { enquiryLabels, publicProductSlug, supportEnquiryPath } from '../assets/site/support-chat-links.mjs';
 
 const memorySchema = {
+  martaIntroduced:{type:'boolean'},financeMonths:{type:'array',items:{type:'integer'}},financeDeposit:{type:'number'},
   speakerRole:{type:'string',enum:['Próprio','Pai','Mãe','Pai/Mãe','Familiar','Empresa']},speakerAge:{type:'number'},driverAge:{type:'number'},speakerLicence:{type:'string',enum:['am','other','none','held']},driverLicence:{type:'string',enum:['am','other','none','held']},
   language: { type: 'string' }, product: { type: 'string' }, dailyKm: { type: 'number' },
   road: { type: 'string', enum: ['motorway', 'urban', 'private', 'other'] },
@@ -16,6 +17,9 @@ export const contextSchema = { type: 'object', properties: memorySchema, additio
 export function validatedContext(raw, publishedLinks) {
   const context = {};
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return context;
+  if(raw.martaIntroduced===true)context.martaIntroduced=true;
+  if(Array.isArray(raw.financeMonths))context.financeMonths=[...new Set(raw.financeMonths.filter(n=>Number.isInteger(n)&&n>=12&&n<=120))].slice(0,4);
+  if(Number.isFinite(raw.financeDeposit)&&raw.financeDeposit>=0&&raw.financeDeposit<=1000000)context.financeDeposit=raw.financeDeposit;
   const { language, product, dailyKm, budget, units, financing, name, zone, payment, licence, contact, consent, color, customColor } = raw;
   if (typeof language === 'string' && /^[a-z]{2}(?:-[a-z]{2})?$/i.test(language)) context.language = language.toLowerCase();
   if (product === '' || (publicProductSlug(product) && (!publishedLinks || publishedLinks.has(`/produtos/${product}/`)))) context.product = product;

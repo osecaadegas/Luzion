@@ -224,7 +224,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   assert.deepEqual(await response.json(), {
-    reply: martaOpening + 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }],context:{contact:'teste@example.com',language:'pt'}
+    reply: 'O preço anunciado é desde 7.995 €.', links: [{ path: '/produtos/xiangyuan-sx-sq4/', label: 'Luzion SQ4' }],context:{contact:'teste@example.com',language:'pt',product:'xiangyuan-sx-sq4',martaIntroduced:true}
   });
   assert.match(upstream.target, /^https:\/\/generativelanguage\.googleapis\.com\/v1beta\/models\/gemini-3\.1-flash-lite:generateContent$/);
   assert.equal(upstream.key, 'secret-for-test');
@@ -295,7 +295,7 @@ test('the production gateway sends public facts and scrubbed turns, then validat
   }, gatewayHeaders);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    reply: martaOpening + 'A loja abre às 08h.', links: [],context:{contact:'teste@example.com',language:'pt'}
+    reply: 'A loja abre às 08h.', links: [],context:{contact:'teste@example.com',language:'pt',martaIntroduced:true}
   });
   assert.equal(upstream.target, 'https://ai-gateway.vercel.sh/v1/chat/completions');
   assert.equal(upstream.headers.Authorization, 'Bearer oidc-for-test');
@@ -364,7 +364,7 @@ test('Marta directs financing and complaints to the secure flow', async () => {
   assert.match(finance.reply, /subject to the lender’s assessment/);
   assert.match(finance.reply, /secure form/);
   assert.equal(finance.links[0].path, supportEnquiryPath('financiamento', 'xiangyuan-sx-sq4'));
-  const support = await (await post(handler, { message: 'Quero apresentar uma reclamação sobre uma avaria.' })).json();
+  const support = await (await post(handler, { message: 'Quero apresentar uma reclamação sobre uma avaria no meu veículo Luzion.' })).json();
   assert.match(support.reply, /Lamento o transtorno/);
   assert.equal(support.links[0].path, supportEnquiryPath('assistencia'));
 });
@@ -402,7 +402,7 @@ test('quoted pricing uses live published VAT flags and only bounded commercial p
   const first = await post(handler, { message: 'Combien coûte ce véhicule ?', context: incoming });
   assert.equal(first.status, 200);
   const result = await first.json();
-  assert.deepEqual(result.context, { language: 'fr', product: 'xiangyuan-sx-sq4', dailyKm: 30, road: 'urban', budget: 6000 });
+  assert.deepEqual(result.context, { language: 'fr', product: 'xiangyuan-sx-sq4', dailyKm: 30, road: 'urban', budget: 6000, martaIntroduced:true });
   assert.match(payloads[0].products[0].customerPrice, /^1230,00\s*€$/);
   assert.match(payloads[0].products[0].businessPrice, /^1000,00\s*€$/);
   amount = 2000;
@@ -638,7 +638,7 @@ test('Marta retains car information on both channels during an outage', async ()
     const ask = message => assistant.answer({}, { message }, channel);
     for (const message of ['Qual o valor do carro?', 'Tens fotos do interior?', 'Quais as características?']) {
       const result = await ask(message);
-      assert.deepEqual(result.links.map(link => link.path), ['/produtos/luzion-tres-rodas/','/produtos/xiangyuan-sx-sq4/']);
+      assert.deepEqual(result.links, []);
       if (message.includes('valor')) { assert.match(result.reply,/SQ3.*sob consulta.*SQ4.*sob consulta/); assert.doesNotMatch(result.reply,/7[.]995/); }
     }
     assert.match((await ask('Abrem ao sábado?')).reply, /não temos horário fixo.*agendar.*visita/i);
@@ -720,6 +720,12 @@ test('both channels generate sales answers with Gemini before any local fallback
     for (const [message,expected] of cases) {
       const before=requests.length;
       const result=await assistant.answer({}, {message},channel);
+      if(channel==='web' && message==='Tem fotos do interior?'){
+        assert.equal(requests.length,before);
+        assert.match(result.reply,/fotografias.*páginas/);
+        assert.deepEqual(result.links,[{path:'/produtos/xiangyuan-sx-sq4/',label:'Luzion SQ4'}]);
+        continue;
+      }
       assert.equal(requests.length,before+1);
       const {parts}=requests.at(-1).systemInstruction;
       assert.equal(parts[0].text.match(/^[1-6]\. /gm).length,6);

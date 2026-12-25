@@ -1,5 +1,5 @@
 import {stripInternalNotes} from './support-chat-privacy.mjs';
-import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting } from './marta-dialogue.mjs';
+import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting, courteous } from './marta-dialogue.mjs';
 import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { storeInboundChatMedia } from './chat-media.mjs';
@@ -345,7 +345,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
       }
 
       if (simpleGreeting(question) && !pendingReferral && !answer.handoff && !answer.salesContact && !submission) {
-        shortOpening(answer,{question,previous:customerMessages.filter(turn=>turn?.role==='model').map(turn=>turn.text),language:answer.context?.language || context.language || 'pt'});
+        shortOpening(answer,{question,previous:customerMessages.filter(turn=>turn?.role==='model').map(turn=>turn.text),language:answer.context?.language || context.language || 'pt',ongoing:Boolean(context.martaIntroduced)});
       }
       if (internalOnly(answer.reply)) answer = { reply: "Podemos continuar por aqui. Que informação pretende sobre a compra?" };
       const savedProfile=sync?.status==='ambiguous'?{}:await loadProfile(service,contactId);
@@ -392,7 +392,8 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
         if (!saved) throw new Error('WhatsApp enquiry was not saved');
         contactId = saved;
       }
-      const memory = validatedContext(answer.context ?? context);
+      if((answer.context?.language||context.language||'pt')==='pt')answer.reply=courteous(answer.reply);
+      const memory = validatedContext({...answer.context ?? context,martaIntroduced:true});
       if (answer.handoff?.type === 'test-drive') memory.commercialIntent = 'test-drive';
       let salesRequested = false;
       if (!testMode && answer.salesContact) {

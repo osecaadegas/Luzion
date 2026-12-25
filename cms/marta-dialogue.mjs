@@ -2,7 +2,7 @@ import { luzionColours, luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
 import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
-export const openingInstructions = `Nos dois primeiros turnos, apresenta-te uma única vez: «Olá! Sou a Marta, da Luzion, em Braga.» Se já te apresentaste no histórico, não repitas. Usa no máximo 2 a 4 linhas curtas e naturais, com zero ou um emoji. Responde primeiro à dúvida concreta e faz apenas uma pergunta de triagem por turno. Numa simples saudação pergunta apenas como podes ajudar; se houver uma pergunta concreta, responde-lhe logo antes de uma única pergunta útil. Não despejes listas nem links na abertura. Só inclui fichas ou links quando o cliente pedir modelos, preços, fotos, catálogo ou detalhes, ou o contacto oficial. Evita «Compreendo perfeitamente o seu entusiasmo» e «Entendido. Se surgir alguma dúvida». A identificação virtual permanece no aviso do site e no aviso inicial do WhatsApp. Não a repitas nas respostas correntes. Se perguntarem se és bot ou IA, explica honestamente que és a assistente virtual da Luzion.`;
+export const openingInstructions = `Apenas na primeira mensagem da sessão, apresenta-te: «Olá! Sou a Marta, da Luzion, em Braga.» Se já te apresentaste no histórico, não repitas. Usa no máximo 2 a 4 linhas curtas e naturais, com zero ou um emoji. Responde primeiro à dúvida concreta e faz apenas uma pergunta de triagem por turno. Numa simples saudação pergunta apenas como podes ajudar; se houver uma pergunta concreta, responde-lhe logo antes de uma única pergunta útil. Não despejes listas nem links na abertura. Só inclui fichas ou links quando o cliente pedir modelos, preços, fotos, catálogo ou detalhes, ou o contacto oficial. Evita «Compreendo perfeitamente o seu entusiasmo» e «Entendido. Se surgir alguma dúvida». A identificação virtual permanece no aviso do site e no aviso inicial do WhatsApp. Não a repitas nas respostas correntes. Se perguntarem se és bot ou IA, explica honestamente que és a assistente virtual da Luzion.`;
 
 export const simpleGreeting = text => typeof text === 'string' && /^(?:ola|boas|bom dia|boa tarde|boa noite|oi|hello|hi)[!.,\s]*$/u.test(normaliseQuestion(text));
 
@@ -13,11 +13,11 @@ export function guardFamilyInformation(result, context, language='pt') {
   return result;
 }
 
-export function shortOpening(result, {question, previous = [], language = 'pt', casual = false, ongoing = false} = {}) {
+export function shortOpening(result, {question, previous = [], language = 'pt', casual = false, ongoing = false, preserveLinks = false} = {}) {
   if (language !== 'pt') return result;
   const identity = /\b(?:bot|robo|chatbot|ia|inteligencia artificial|humana?|pessoa real|assistente virtual)\b/.test(normaliseQuestion(question || ''));
   const introduced = previous.some(text => /\b(?:sou|chamo-me|meu nome e) (?:a )?marta\b/.test(normaliseQuestion(text)));
-  const early = !ongoing && previous.length < 2;
+  const early = !ongoing && previous.length === 0;
   if ((!early || introduced) && !identity) {
     result.reply = result.reply.replace(/^\s*(?:Olá[!,.]?\s*)?(?:Sou|Aqui é|Chamo-me|O meu nome é) (?:a )?Marta\b[^.!?\n]*(?:[.!?]\s*|\n|$)/iu, '').trim();
     if(!result.reply)result.reply='Podemos continuar por aqui. Qual é a informação que pretende esclarecer?';
@@ -30,7 +30,7 @@ export function shortOpening(result, {question, previous = [], language = 'pt', 
   } else if (early && !introduced && !identity && !/\b(?:sou|chamo-me) (?:a )?marta\b/.test(normaliseQuestion(result.reply))) {
     result.reply = 'Olá! Sou a Marta, da Luzion, em Braga.\n' + result.reply.replace(/^olá[!,.]?\s*/iu,'');
   }
-  if (early && !result.handoff && !result.salesContact && !/\b(?:modelos?|carros?|sq[ -]?[34]|precos?|valor|quanto|fotos?|image(?:m|ns)|interior|detalhes|caracteristicas|catalogo|ficha|site|links?|contacto|telefone|whatsapp|equipa|pessoa|humano|reclamacao|avaria|assistencia|garantia|devolucao|reserva|financiamento|simulacao|visita|test.drive)\b/.test(normaliseQuestion(question || ''))) {
+  if (!preserveLinks && previous.length<2 && !result.handoff && !result.salesContact && !/\b(?:modelos?|carros?|sq[ -]?[34]|precos?|valor|quanto|fotos?|image(?:m|ns)|interior|detalhes|caracteristicas|catalogo|ficha|site|links?|contacto|telefone|whatsapp|equipa|pessoa|humano|reclamacao|avaria|assistencia|garantia|devolucao|reserva|financiamento|simulacao|visita|test.drive)\b/.test(normaliseQuestion(question || ''))) {
     result.links = [];
     result.reply = result.reply.replace(/https?:\/\/\S+/gi,'').trim();
   }
@@ -97,11 +97,14 @@ const formal = new Map(Object.entries({
   quiseres:'quiser', tiveres:'tiver', preferires:'preferir', falaste:'falou', pediste:'pediu',
   autorizaste:'autorizou', procuras:'procura', escolheste:'escolheu', indicaste:'indicou',
   autorizas:'autoriza', pretendes:'pretende', estás:'está', moras:'mora', vives:'vive', és:'é',
+  costumas:'costuma', gostarias:'gostaria', sabes:'sabe', sentes:'sente', fazes:'faz', dizes:'diz',
+  vais:'vai', deves:'deve', procuravas:'procurava', teres:'ter', estares:'estar', avança:'avance',
+  tu:'você', te:'lhe', ti:'si', 'diz-me':'diga-me', 'mostra-me':'mostre-me', 'envia-me':'envie-me',
   'ajudar-te':'ajudar', 'enviar-te':'enviar-lhe', 'ligar-te':'ligar-lhe', 'escrever-te':'escrever-lhe',
   'mostrar-te':'mostrar-lhe', 'dar-te':'dar-lhe', 'explicar-te':'explicar-lhe'
 }));
 export function courteous(reply) {
-  return reply.replace(/\b[Pp]ara te ajudar/g,word=>word[0]+'ara ajudar').replace(/\bte posso ajudar/g,'posso ajudar').replace(/\bte (dá|dão|envie|escreva|ligue)\b/gu,'lhe $1')
+  return reply.replace(/\b[Pp]ara te ajudar/g,word=>word[0]+'ara ajudar').replace(/\bpara te /gi,'para o ').replace(/\bte posso ajudar/g,'posso ajudar').replace(/\bte (dá|dão|envie|escreva|ligue)\b/gu,'lhe $1')
     .replace(/[\p{L}]+(?:-te)?/gu, word => {
       const replacement = formal.get(word.toLowerCase());
       if (!replacement) return word;
