@@ -30,7 +30,8 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   let available = false;
   let checking = false;
   let sending = false;
-  let initialLanguage=supportedLanguage(document.documentElement.dataset.siteLanguage)||'pt';
+  // The page can be translated by GEO; that is not a customer language signal.
+  let initialLanguage=supportedLanguage(new URL(location.href).searchParams.get('lang'))||'pt';
   try { initialLanguage=supportedLanguage(sessionStorage.getItem('luzion-site-language'))||initialLanguage; } catch {}
   let copy=martaLanguageCopy[initialLanguage];
   function localizeChat(language){
@@ -46,6 +47,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   }
   document.addEventListener('luzion:language',event=>{
     if(history.length || visibleHistory.some(entry=>entry.role==='user'))return;
+    if(!event.detail?.explicit)return;
     initialLanguage=supportedLanguage(event.detail?.language)||'pt';context={...context,language:initialLanguage};localizeChat(initialLanguage);
   });
 

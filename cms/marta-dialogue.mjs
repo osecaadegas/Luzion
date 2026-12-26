@@ -2,7 +2,7 @@ import { luzionColours, luzionPhoto } from '../assets/site/luzion-colours.mjs';
 import { normaliseQuestion } from './support-chat-policy.mjs';
 import { defaultPaintFor } from '../assets/site/vehicle-configurations.mjs';
 
-export const openingInstructions = `Apenas na primeira mensagem da sessão, apresenta-te: «Olá! Sou a Marta, da Luzion, em Braga.» Se já te apresentaste no histórico, não repitas. Usa no máximo 2 a 4 linhas curtas e naturais, com zero ou um emoji. Responde primeiro à dúvida concreta e faz apenas uma pergunta de triagem por turno. Numa simples saudação pergunta apenas como podes ajudar; se houver uma pergunta concreta, responde-lhe logo antes de uma única pergunta útil. Não despejes listas nem links na abertura. Só inclui fichas ou links quando o cliente pedir modelos, preços, fotos, catálogo ou detalhes, ou o contacto oficial. Evita «Compreendo perfeitamente o seu entusiasmo» e «Entendido. Se surgir alguma dúvida». A identificação virtual permanece no aviso do site e no aviso inicial do WhatsApp. Não a repitas nas respostas correntes. Se perguntarem se és bot ou IA, explica honestamente que és a assistente virtual da Luzion.`;
+export const openingInstructions = `Apenas na primeira mensagem da sessão, apresenta-te: «Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.» Se já te apresentaste no histórico, não repitas. Usa no máximo 2 a 4 linhas curtas e naturais, com zero ou um emoji. Responde primeiro à dúvida concreta e faz apenas uma pergunta de triagem por turno. Numa simples saudação pergunta apenas como podes ajudar; se houver uma pergunta concreta, responde-lhe logo antes de uma única pergunta útil. Não despejes listas nem links na abertura. Só inclui fichas ou links quando o cliente pedir modelos, preços, fotos, catálogo ou detalhes, ou o contacto oficial. Evita «Compreendo perfeitamente o seu entusiasmo» e «Entendido. Se surgir alguma dúvida». A identificação virtual permanece no aviso do site e no aviso inicial do WhatsApp. Não a repitas nas respostas correntes. Se perguntarem se és bot ou IA, explica honestamente que és a assistente virtual da Luzion.`;
 
 export const simpleGreeting = text => typeof text === 'string' && /^(?:ola|boas|bom dia|boa tarde|boa noite|oi|hello|hi)[!.,\s]*$/u.test(normaliseQuestion(text));
 
@@ -23,12 +23,12 @@ export function shortOpening(result, {question, previous = [], language = 'pt', 
     if(!result.reply)result.reply='Podemos continuar por aqui. Qual é a informação que pretende esclarecer?';
   }
   if (simpleGreeting(question || '')) {
-    result.reply = `${!introduced && early ? 'Olá! Sou a Marta, da Luzion, em Braga.\n' : 'Olá!\n'}${casual ? 'Como te posso ajudar?' : 'Como posso ajudar?'}`;
+    result.reply = `${!introduced && early ? 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.\n' : 'Olá!\n'}${casual ? 'Como te posso ajudar?' : 'Como posso ajudar?'}`;
     result.links = [];
     delete result.media;
     delete result.awaitingColour;
   } else if (early && !introduced && !identity && !/\b(?:sou|chamo-me) (?:a )?marta\b/.test(normaliseQuestion(result.reply))) {
-    result.reply = 'Olá! Sou a Marta, da Luzion, em Braga.\n' + result.reply.replace(/^olá[!,.]?\s*/iu,'');
+    result.reply = 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.\n' + result.reply.replace(/^olá[!,.]?\s*/iu,'');
   }
   if (!preserveLinks && previous.length<2 && !result.handoff && !result.salesContact && !/\b(?:modelos?|carros?|sq[ -]?[34]|precos?|valor|quanto|fotos?|image(?:m|ns)|interior|detalhes|caracteristicas|catalogo|ficha|site|links?|contacto|telefone|whatsapp|equipa|pessoa|humano|reclamacao|avaria|assistencia|garantia|devolucao|reserva|financiamento|simulacao|visita|test.drive)\b/.test(normaliseQuestion(question || ''))) {
     result.links = [];

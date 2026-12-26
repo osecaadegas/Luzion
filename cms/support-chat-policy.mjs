@@ -42,7 +42,7 @@ export function validatedContext(raw, publishedLinks) {
 export const normaliseQuestion = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/[\u2010-\u2015]/g, '-');
 
 const cues = {
-  pt: /\b(?:ola|bom dia|boa tarde|boa noite|sim|obrigad[oa]|qual|quanto|fazem|faco|percorro|preciso|posso|carta de conducao|autoestrada|nao|vosso|queria|quero|convosco|loja)\b/,
+  pt: /\b(?:ola|bom dia|boa tarde|boa noite|sim|obrigad[oa]|qual|quanto|fazem|faco|percorro|preciso|posso|pode|pretende|gostaria|carta de conducao|autoestrada|nao|vosso|queria|quero|convosco|loja)\b/,
   en: /\b(?:hello|hi|good morning|price|interested|yes|please|thanks|can i|may i|documentation|circulation|what|how much|where|your|you|motorway|highway|driving licen[cs]e|financ(?:e|ing)|complaint)\b/,
   es: /\b(?:hola|buenos dias|buenas tardes|precio|gracias|cuanto|quiero|puedo|vuestro|como se llama|quien eres|eres|autopista|permiso de conducir|carnet de conducir|financiacion|reclamacion)\b/,
   fr: /\b(?:bonjour|bonsoir|salut|oui|quel|quelle|prix|je suis|merci|combien|puis-je|pourrais-je|je voudrais|votre|etes-vous|vous etes|comment vous appelez-vous|autoroute|permis de conduire|financement|reclamation)\b/,
@@ -52,13 +52,13 @@ const cues = {
 
 export function conversationLanguage(contents, context) {
   const latest = normaliseQuestion(contents.at(-1).parts[0].text);
+  const ambiguous=/^(?:ok|okay|sim|yes|si|oui|ja|sq ?[34]|preco|price|precio|prezzo|prix|obrigad[oa]|thanks)[.!?\s]*$/.test(latest);
   const requested = latest.match(/\b(?:em|in|en)\s+(portugues|portuguese|ingles|english|espanol|spanish|spaniol|frances|francais|french|alemao|german|italiano|italian)\b/)?.[1];
   if (requested) return { portugues: 'pt', portuguese: 'pt', ingles: 'en', english: 'en', espanol: 'es', spanish: 'es', spaniol: 'es', frances: 'fr', francais: 'fr', french: 'fr', alemao: 'de', german: 'de', italiano: 'it', italian: 'it' }[requested];
   for (let index = contents.length - 1; index >= 0; index -= 2) {
     const text = normaliseQuestion(contents[index].parts[0].text);
-    for (const [language, pattern] of Object.entries(cues)) if (pattern.test(text)) return language;
+    if (!(index===contents.length-1 && ambiguous)) for (const [language, pattern] of Object.entries(cues)) if (pattern.test(text)) return language;
     if (index === contents.length - 1 && context.language) return context.language.split('-')[0];
-    if (index === contents.length - 1 && text.split(/\s+/).length > 5) return;
   }
   return context.language?.split('-')[0];
 }

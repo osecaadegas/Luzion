@@ -1,4 +1,5 @@
 import { normaliseQuestion } from './support-chat-policy.mjs';
+import {chargingFit,sessionTelemetry} from './marta-session-policy.mjs';
 import { recordProfile, profileFields, profileLocality, profilePayment } from './marta-profile.mjs';
 import { statedPayment, explicitHumanRequest, wantsTestDrive } from './support-chat-commercial.mjs';
 
@@ -90,6 +91,10 @@ export function classify(messages, requested = false, saved = {}) {
   const rating = !step || cold ? 'FRIA' : /^(?:esclarecer|confirmar configuração)/.test(step) ? 'MORNA' : 'QUENTE';
   profile.step=step;
   profile.rating=rating;
+  const turns=messages.filter(entry=>typeof entry==='string'||entry?.role==='user').map(entry=>({role:'user',parts:[{text:typeof entry==='string'?entry:entry.text||''}]}));
+  profile.chargingFit=turns.map(turn=>chargingFit(turn.parts[0].text)).filter(Boolean).at(-1)||profile.chargingFit;
+  const metadata=sessionTelemetry(turns,{product:profile.model?.toLowerCase(),chargingFit:profile.chargingFit,step},'pt');
+  profile.leadTier=metadata.lead_tier;
   const fields=profileFields(profile,rating,step);
   if(step==='esclarecer condições e utilização'){
     fields['Próximo passo']=profile.licence==='none'?'Explicar como obter a carta AM':

@@ -29,7 +29,7 @@ if(selector){
  async function choose(next,manual=false){
   const request=++sequence;language='pt';dictionary=new Map();apply();language=next;selector.value=next;selector.setAttribute('aria-label',labels[next][0]);
   if(manual)try{sessionStorage.setItem('luzion-site-language',next);}catch{}
-  document.documentElement.dataset.siteLanguage=next;document.dispatchEvent(new CustomEvent('luzion:language',{detail:{language:next}}));
+  document.documentElement.dataset.siteLanguage=next;document.dispatchEvent(new CustomEvent('luzion:language',{detail:{language:next,explicit:manual}}));
   dictionary=new Map();apply();
   if(next==='pt'){document.documentElement.lang='pt-PT';document.title=originalTitle;status.textContent='';return;}
   status.textContent=labels[next][1];

@@ -1,4 +1,5 @@
 import {stripInternalNotes} from './support-chat-privacy.mjs';
+import {martaLanguageCopy} from '../assets/site/languages.mjs';
 import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting, courteous } from './marta-dialogue.mjs';
 import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -57,9 +58,10 @@ function outgoingText(answer, publicOrigin) {
   return [answer.reply, ...links.map(({ label, path }) => `${label} ${new URL(path, publicOrigin).href}`)].join('\n\n');
 }
 
-export function whatsappAIDisclosure(reply,first=false){
-  if(!first||/assistente virtual|inteligência artificial|virtual assistant/i.test(reply))return reply;
-  return 'Marta · assistente virtual com IA\n'+reply;
+export function whatsappAIDisclosure(reply,first=false,language='pt'){
+  if(!first||/assistente virtual|inteligência artificial|virtual assistant|asistente virtual|assistante virtuelle|KI-Assistentin|assistente virtuale/i.test(reply))return reply;
+  const copy=martaLanguageCopy[language.split('-')[0]]||martaLanguageCopy.pt;
+  return 'Marta · '+(language==='pt'?'assistente virtual com IA':copy.virtual)+'\n'+reply;
 }
 
 export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply,discloseAI=false}) {
@@ -74,7 +76,7 @@ export async function sendConversationReply({answer,phone,publicOrigin,question,
       if (text) reply = withoutRepeatedReply(text,question,previousReply);
     }
   }
-  reply=whatsappAIDisclosure(reply,discloseAI);
+  reply=whatsappAIDisclosure(reply,discloseAI,answer.context?.language || 'pt');
   const outboundId = await sendPayload(phone,{
     messaging_product:'whatsapp', type:'text', text:{body:reply,preview_url:false}
   });
@@ -334,7 +336,7 @@ export function whatsappWebhook({ service, assistant, send, publicOrigin, settin
             const message = safeConversationText([previousQuestions, question].filter(Boolean).join('\n')).slice(-MAX_QUESTION);
             const knownName = customerName || lead.customer_name || profileName || context.name;
             const customerContext = { ...context, ...(knownName ? {name:knownName} : {}), ...(consent === 'no' ? {consent:false} : pending?.consentGranted ? {consent:true} : {}) };
-            const result = await assistant.answer(req, { message, currentMessage: question, history, context:customerContext }, 'whatsapp');
+            const result = await assistant.answer(req, { message, currentMessage: question, history, context:customerContext, phoneCountryCode:phone }, 'whatsapp');
             if (!result?.reply) throw new Error('Empty assistant answer');
             answer = result;
           } catch (error) {

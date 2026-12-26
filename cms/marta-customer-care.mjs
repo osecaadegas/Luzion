@@ -21,6 +21,8 @@ export function selectedProduct(products,contents,context){
 
 export function actualFault(text){
  const t=normaliseQuestion(text);
+ const ownedOther=/\b(?:my|our|mi|nuestro|nuestra) (?:luzion|sq[ -]?[34])\b|\b(?:i own|i bought|ya tengo|he comprado) (?:a |un |una )?(?:luzion|sq[ -]?[34])\b/.test(t);
+ if(ownedOther&&!/\b(?:might|could|if|podria|si falla|no tiene problemas)\b/.test(t)&&/does not (?:charge|start|work)|doesn't (?:charge|start|work)|stopped (?:charging|working)|broken|no (?:carga|arranca|funciona)|averia/.test(t))return true;
  if(/nao (?:tenho|temos) (?:nenhum |qualquer )?problema|nao (?:e|se trata de) (?:uma )?avaria/.test(t))return false;
  if(/fiavel|cronic|registo.{0,45}(?:avarias?|problemas?)/.test(t)&&!/nao (?:funciona|carrega|liga|arranca)|deixou de|avariou/.test(t))return false;
  const owned=/\b(?:o meu|a minha|no meu|na minha|nosso|nossa).{0,35}(?:luzion|sq[ -]?[34]|carro|veiculo|bateria)|\b(?:comprei|ja tenho|sou proprietario|sou cliente)\b/.test(t);

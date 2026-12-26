@@ -1,4 +1,4 @@
-import {requestLanguage} from '../assets/site/languages.mjs';
+import {sessionOpening, chargingFacts, sessionTelemetry, phoneLanguage, guardSessionLanguage, supportClarification} from './marta-session-policy.mjs';
 import {redact,stripInternalNotes,modelContext,modelConversation} from './support-chat-privacy.mjs';
 import {rememberParticipants} from './support-chat-participants.mjs';
 import {guardPassengerPrices, passengerPrices} from './marta-catalogue.mjs';
@@ -361,7 +361,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       if (!contents) return null;
       const context = validatedContext(payload.context);
       const text = normaliseQuestion(contents.at(-1).parts[0].text);
-      const detectedLanguage = conversationLanguage(contents, context) || responseLanguage || (channel==='web' && req?.headers ? requestLanguage(req,process.env.VERCEL==='1') : undefined);
+      const languageTurns=typeof payload.currentMessage==='string'?[...contents.slice(0,-1),{role:'user',parts:[{text:payload.currentMessage}]}]:contents;
+      const detectedLanguage = conversationLanguage(languageTurns, context) || phoneLanguage(payload.phoneCountryCode) || responseLanguage || 'pt';
       const language = detectedLanguage || 'pt';
       const inWhatsApp = channel === 'whatsapp';
       if (motorwayRequirement(text) === false && context.road === 'motorway') context.road = 'other';
@@ -382,12 +383,12 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         guardFamilyInformation(result,context,language);
         if(result.context||Object.keys(context).length)result.context={...validatedContext(result.context),...context,language};
         if(internalOnly(result.reply)){result.reply='Podemos continuar por aqui. Que informação pretende esclarecer?';result.links=[];delete result.media;}
-        if (language === 'pt') {
           const supportRoute=result.handoff?.type==='assistencia'||result.links?.some(l=>l.path==='/assistencia/'||l.path.includes('tipo=assistencia'));
           if(supportRoute&&!contents.some(t=>t.role==='user'&&actualFault(t.parts[0].text))){
-            result.reply='Está a pedir informações antes da compra ou já tem um veículo Luzion com uma avaria?';
+            result.reply=supportClarification(language);
             result.links=[];delete result.handoff;
           }
+        if (language === 'pt') {
           guardPrivateFollowUp(result, context, channel);
           if (/\bsabados?\b/.test(text) && !/avaria|reclamacao|nao funciona/.test(text)) {
             const saturday = directSalesReply(text, null, false, previousText);
@@ -411,7 +412,11 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         guardProductLinks(result,data.facts.products,selected,language);
         shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: false, ongoing: Boolean(payload.context?.martaIntroduced || payload.context?.speakerRole), preserveLinks: photos});
         if(language==='pt')result.reply=courteous(result.reply);
+        guardSessionLanguage(result,language);
+        sessionOpening(result,language,!payload.context?.martaIntroduced && !contents.some(t=>t.role==='model'),/\b(?:bot|robo|chatbot|ia|inteligencia artificial|humana?|pessoa real|assistente virtual)\b/.test(text));
         result.context={...result.context,martaIntroduced:true};
+        // Internal metadata is available to channel adapters, outside public JSON.
+        Object.defineProperty(result,'telemetry',{value:sessionTelemetry(contents,result.context,language)});
         if (generated && !simpleGreeting(text)) generatedReplies.set(result,result.reply);
         return result;
       };
@@ -424,6 +429,8 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
       rememberFinance(contents,context);
       const publicContext = validatedContext({ ...context, language: detectedLanguage }, data.links);
       if(language==='pt'){
+        const charging=chargingFacts(text);
+        if(charging)return withContext(charging);
         const care=customerCareReply(text,context);
         if(care)return withContext(care);
         if(actualFault(text)){
