@@ -8,10 +8,10 @@ export function renderSupportChat(endpoint, escape) {
     <dialog class="support-chat__dialog" id="support-chat-dialog" aria-labelledby="support-chat-title">
       <header class="support-chat__header">
         <img class="support-chat__avatar" src="/assets/site/support-assistant.jpg" width="44" height="44" alt="" decoding="async">
-        <div><h2 id="support-chat-title">${escape(supportAssistantName)}</h2><p>Assistente virtual com IA</p></div>
+        <div><h2 id="support-chat-title">${escape(supportAssistantName)}</h2><p>Assistente virtual</p></div>
         <button class="support-chat__close" type="button" data-chat-close aria-label="Fechar chat" autofocus>×</button>
       </header>
-      <p class="support-chat__privacy"><small>Está a conversar com uma assistente virtual com IA. Não envie dados sensíveis. <a href="/privacidade/">Privacidade</a></small></p>
+      <p class="support-chat__privacy"><small>Está a conversar com uma assistente virtual. Não envie dados sensíveis. <a href="/privacidade/">Privacidade</a></small></p>
       <div class="support-chat__body" data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0">
         <p class="support-chat__intro" data-chat-intro hidden>Olá! Em que posso ajudar?</p>
         <ol class="support-chat__messages" aria-label="Conversa" role="log" aria-live="polite" data-chat-messages></ol>

@@ -9,7 +9,7 @@ import { webMemory } from '../cms/marta-triage.mjs';
 import { createRenderer } from '../scripts/render-site.mjs';
 
 const origin = 'https://luzion.pt';
-const martaOpening = 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.\n';
+const martaOpening = 'Olá! Sou a Marta, da Luzion, em Braga.\n';
 const send = (res, code, body, type, headers) => res.writeHead(code, { ...headers, 'Content-Type': type }).end(body);
 const site = {
   business: { address: 'Braga', hours: 'Segunda a sexta-feira, das 08h às 19h', phone: '+351 924 698 832', email: 'contacto@example.com' },
@@ -74,8 +74,8 @@ test('WhatsApp uses Marta’s public answers and routes buying intent to the sam
     verifyOfficial: async () => true, fetchImpl: offline });
   const reply = (message, extra) => assistant.answer({ headers: {} }, { message, ...extra }, 'whatsapp');
 
-  assert.equal((await reply('Como se chama?')).reply, 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.');
-  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s AI virtual assistant/);
+  assert.equal((await reply('Como se chama?')).reply, 'Olá! Sou a Marta, da Luzion, em Braga.');
+  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s virtual assistant/);
   const price = await reply('Quanto custa o SX-SQ4?');
   assert.match(price.reply, /7995,00\s€ com IVA incluído/);
   assert.equal(price.handoff, undefined);
@@ -326,10 +326,10 @@ test('only approved handoffs open the same-origin CRM form behind the public API
 test('Marta keeps her named introduction and answers identity questions honestly', async () => {
   const handler = makeHandler({ fetchImpl: offline });
   const nameQuestions = [
-    ['Como se chama?', 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.'],
-    ['Com quem estou a falar?', 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.'],
-    ['What is your name?', 'Hello! I’m Marta, Luzion’s AI virtual assistant in Braga.'],
-    ['¿Cómo se llama?', '¡Hola! Soy Marta, asistente virtual con IA de Luzion, en Braga.']
+    ['Como se chama?', 'Olá! Sou a Marta, da Luzion, em Braga.'],
+    ['Com quem estou a falar?', 'Olá! Sou a Marta, da Luzion, em Braga.'],
+    ['What is your name?', 'Hello! I’m Marta from Luzion in Braga.'],
+    ['¿Cómo se llama?', '¡Hola! Soy Marta, de Luzion, en Braga.']
   ];
   for (const [message, expected] of nameQuestions) {
     const response = await post(handler, { message });
@@ -339,11 +339,11 @@ test('Marta keeps her named introduction and answers identity questions honestly
   for (const message of ['És humana?', 'A Marta é uma assistente virtual?', 'Estou a falar com uma pessoa?']) {
     const response = await post(handler, { message });
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).reply, 'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.');
+    assert.equal((await response.json()).reply, 'Sou a Marta, assistente virtual da Luzion.');
   }
   const response = await post(handler, { message: 'Hello! Are you human?' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).reply, 'Hello! I’m Marta, Luzion’s AI virtual assistant in Braga.');
+  assert.equal((await response.json()).reply, 'I’m Marta, Luzion’s virtual assistant.');
 });
 
 test('a verbose virtual-role introduction becomes a short named opening without losing the answer', async () => {
@@ -958,7 +958,7 @@ test('Marinela: oferta AM progressiva nos dois canais, com memória e sem recolh
     const first=await assistant.answer({}, {message,context:{name:'Marinela'}},channel);
     assert.ok(first.reply.split(/[.!?]+/u).filter(x=>x.trim()).length<=4,first.reply);
     assert.ok(first.reply.split('\n').length<=3);
-    assert.match(first.reply,/Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga/);
+    assert.match(first.reply,/Olá! Sou a Marta, da Luzion, em Braga/);
     assert.match(first.reply,/400 €.*impostos incluídos.*diretamente à escola/);
     assert.match(first.reply,/zona.*escola de condução mais próxima/);
     assert.doesNotMatch(first.reply,/exames médicos|segundas tentativas|email|telefone|consent|autoriz|nome/i);

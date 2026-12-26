@@ -413,7 +413,7 @@ export function createSupportAssistant({ apiKey, service, responseLanguage, mode
         shortOpening(result, {question: payload.currentMessage || contents.at(-1).parts[0].text, previous: contents.filter(turn=>turn.role==='model').map(turn=>turn.parts[0].text), language, casual: false, ongoing: Boolean(payload.context?.martaIntroduced || payload.context?.speakerRole), preserveLinks: photos});
         if(language==='pt')result.reply=courteous(result.reply);
         guardSessionLanguage(result,language);
-        sessionOpening(result,language,!payload.context?.martaIntroduced && !contents.some(t=>t.role==='model'),/\b(?:bot|robo|chatbot|ia|inteligencia artificial|humana?|pessoa real|assistente virtual)\b/.test(text));
+        sessionOpening(result,language,!payload.context?.martaIntroduced && !contents.some(t=>t.role==='model'),/\b(?:bot|robo|robot|chatbot|ia|ai|inteligencia artificial|humana?|pessoa|person|assistente virtual)\b/.test(text));
         result.context={...result.context,martaIntroduced:true};
         // Internal metadata is available to channel adapters, outside public JSON.
         Object.defineProperty(result,'telemetry',{value:sessionTelemetry(contents,result.context,language)});

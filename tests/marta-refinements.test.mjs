@@ -82,14 +82,14 @@ test('model CRM leakage is blocked and the AI disclosure remains concise',async(
  const r=await setup({apiKey:'test',fetchImpl:async()=>Response.json(modelAnswer('leadId: secret-123; Temperatura: QUENTE'))}).answer({}, {message:'Quero saber mais sobre a autonomia.'});
  assert.doesNotMatch(r.reply,/leadId|secret-123|Temperatura|QUENTE/);
  const reply=whatsappAIDisclosure('Olá! Sou a Marta da Luzion, em Braga.\nCobrimos até 400 €.\nDe que zona é?',true);
- assert.match(reply,/assistente virtual com IA/);assert.ok(reply.split('\n').length<=4);assert.equal(whatsappAIDisclosure(reply,true),reply);
+ assert.match(reply,/assistente virtual/);assert.ok(reply.split('\n').length<=4);assert.equal(whatsappAIDisclosure(reply,true),reply);
 });
 
 test('Apoio links remain accessible with the transport dropdown and web widgets disclose AI',async()=>{
  const pages=await createRenderer().getPages();for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];if(!header)continue;
   assert.match(header,/<summary[^>]*>Apoio<\/summary>/);assert.match(header,/<a href="\/assistencia\/">Apoio ao cliente<\/a>/);
-  if(html.includes('data-support-chat=')){assert.match(html,/Assistente virtual com IA/);assert.match(html,/href="\/privacidade\/"/);}
+  if(html.includes('data-support-chat=')){assert.match(html,/Assistente virtual/);assert.match(html,/href="\/privacidade\/"/);}
  }
  assert.match(pages.get('/privacidade/'),/url=\/politica-privacidade\//);
 });

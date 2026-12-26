@@ -8,11 +8,11 @@ const setup=reply=>createSupportAssistant({apiKey:'test',loadSite:async()=>({bus
 for(const channel of ['web','whatsapp','messenger']){
  test(`${channel}: explicit language beats GEO and phone; ambiguous inputs retain lock`,async()=>{
   const first=await setup('The team can confirm availability.').answer({headers:{'x-vercel-ip-country':'FR','accept-language':'fr'}},{message:'Where is your shop?',phoneCountryCode:'+351'},channel);
-  assert.equal(first.context.language,'en');assert.match(first.reply,/AI virtual assistant/);assert.doesNotMatch(first.reply,/assistente virtual|Olá/);
+  assert.equal(first.context.language,'en');assert.match(first.reply,/Marta from Luzion/);assert.doesNotMatch(first.reply,/AI virtual assistant|assistente virtual|Olá/);
   const second=await setup('The team can confirm availability.').answer({}, {message:'sim',context:first.context},channel);
   assert.equal(second.context.language,'en');assert.doesNotMatch(second.reply,/I[’']m Marta|assistente virtual|Olá/);
   const pt=await setup('Pode esclarecer o que pretende?').answer({headers:{'x-vercel-ip-country':'US'}},{message:'ok',phoneCountryCode:'+351'},channel);
-  assert.equal(pt.context.language,'pt');assert.match(pt.reply,/assistente virtual com IA/);
+  assert.equal(pt.context.language,'pt');assert.match(pt.reply,/Sou a Marta, da Luzion/);assert.doesNotMatch(pt.reply,/\bIA\b/);
  });
  test(`${channel}: charging facts do not promise universal compatibility or removable batteries`,async()=>{
   const a=setup('Pode esclarecer?');

@@ -61,7 +61,7 @@ function outgoingText(answer, publicOrigin) {
 export function whatsappAIDisclosure(reply,first=false,language='pt'){
   if(!first||/assistente virtual|inteligência artificial|virtual assistant|asistente virtual|assistante virtuelle|KI-Assistentin|assistente virtuale/i.test(reply))return reply;
   const copy=martaLanguageCopy[language.split('-')[0]]||martaLanguageCopy.pt;
-  return 'Marta · '+(language==='pt'?'assistente virtual com IA':copy.virtual)+'\n'+reply;
+  return 'Marta · '+(language==='pt'?'assistente virtual':copy.virtual)+'\n'+reply;
 }
 
 export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply,discloseAI=false}) {

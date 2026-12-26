@@ -2,12 +2,12 @@ import {normaliseQuestion,conversationLanguage} from './support-chat-policy.mjs'
 import {actualFault} from './marta-customer-care.mjs';
 
 const openings={
- pt:'Olá! Sou a Marta, assistente virtual com IA da Luzion, em Braga.',
- en:'Hello! I’m Marta, Luzion’s AI virtual assistant in Braga.',
- es:'¡Hola! Soy Marta, asistente virtual con IA de Luzion, en Braga.',
- fr:'Bonjour ! Je suis Marta, assistante virtuelle avec IA de Luzion, à Braga.',
- de:'Hallo! Ich bin Marta, die virtuelle KI-Assistentin von Luzion in Braga.',
- it:'Buongiorno! Sono Marta, assistente virtuale con IA di Luzion, a Braga.'
+ pt:'Olá! Sou a Marta, da Luzion, em Braga.',
+ en:'Hello! I’m Marta from Luzion in Braga.',
+ es:'¡Hola! Soy Marta, de Luzion, en Braga.',
+ fr:'Bonjour ! Je suis Marta de Luzion, à Braga.',
+ de:'Hallo! Ich bin Marta von Luzion in Braga.',
+ it:'Buongiorno! Sono Marta di Luzion, a Braga.'
 };
 const greeting=/^\s*(?:(?:Olá|Hello|Hi|¡?Hola|Bonjour|Hallo|Buongiorno)(?:,\s*[\p{L} '-]{1,60})?[!,.]?\s*)?(?:Sou|Aqui é|Chamo-me|O meu nome é|I[’']m|I am|Soy|Je suis|Ich bin|Sono) (?:a )?Marta\b[^.!?\n]*(?:[.!?]\s*|\n|$)/iu;
 const languageFallback={pt:'Não consigo confirmar essa informação com segurança. A equipa pode esclarecer os detalhes.',en:'I cannot confirm that information reliably. Our team can clarify the details.',es:'No puedo confirmar esa información con seguridad. El equipo puede aclarar los detalles.',fr:'Je ne peux pas confirmer cette information avec certitude. Notre équipe peut préciser les détails.',de:'Ich kann diese Information nicht zuverlässig bestätigen. Unser Team kann die Einzelheiten klären.',it:'Non posso confermare questa informazione con certezza. Il nostro team può chiarire i dettagli.'};
@@ -24,7 +24,7 @@ export function guardSessionLanguage(result,language){
  return result;
 }
 export function sessionOpening(result,language,first,identityQuestion=false){
- if(identityQuestion&&!first)return result;
+ if(identityQuestion)return result;
  const opening=openings[language]||openings.pt;
  result.reply=result.reply.replace(greeting,'').trim();
  if(first)result.reply=(opening+'\n'+result.reply.replace(/^(?:Olá|Hello|Hi|¡?Hola|Bonjour|Hallo|Buongiorno)[!,.]?\s*/iu,'')).trim();
