@@ -72,7 +72,7 @@ export function replyLanguageInstruction(context) {
 const languageCopy = {
   pt: {
     name: `Sou a ${supportAssistantName}.`,
-    identity: `Sou a ${supportAssistantName}, assistente virtual da Luzion.`,
+    identity: `Sou a ${supportAssistantName}, o atendimento automático da Luzion.`,
     form: 'Pode indicar o seu contacto e o canal que prefere no formulário seguro. A equipa usará esses dados para responder ao seu pedido.',
     handoff: 'O pedido fica registado para a equipa. Pode continuar por aqui.',
     legal: 'Para esclarecer uma restrição individual de condução, consulta o IMT.',
@@ -88,7 +88,7 @@ const languageCopy = {
   },
   en: {
     name: `I’m ${supportAssistantName}.`,
-    identity: `I’m ${supportAssistantName}, Luzion’s virtual assistant.`,
+    identity: `I’m ${supportAssistantName}, Luzion’s automated support.`,
     form: 'You can share your contact details and preferred channel through our secure form. The team will use them to respond to your enquiry.',
     handoff: 'I’ll pass this conversation to the Luzion team. You can continue here.',
     legal: 'For individual driving restrictions, check with the IMT before driving.',
@@ -104,7 +104,7 @@ const languageCopy = {
   },
   es: {
     name: `Soy ${supportAssistantName}.`,
-    identity: `Soy ${supportAssistantName}, la asistente virtual de Luzion.`,
+    identity: `Soy ${supportAssistantName}, el servicio automático de Luzion.`,
     form: 'Puede indicar sus datos y el canal de contacto que prefiere en nuestro formulario seguro. El equipo los utilizará para responder a su solicitud.',
     handoff: 'Voy a pasar esta conversación al equipo de Luzion. Puede continuar por aquí.',
     legal: 'Si tienes restricciones individuales, consulta al IMT antes de conducir.',
@@ -120,7 +120,7 @@ const languageCopy = {
   },
   fr: {
     name: `Je suis ${supportAssistantName}.`,
-    identity: `Je suis ${supportAssistantName}, l’assistante virtuelle de Luzion.`,
+    identity: `Je suis ${supportAssistantName}, le service automatique Luzion.`,
     form: 'Vous pouvez indiquer vos coordonnées et votre préférence dans notre formulaire sécurisé. Notre équipe les utilisera pour vous répondre.',
     handoff: 'Je vais transmettre cette conversation à l’équipe Luzion. Vous pouvez continuer ici.',
     legal: 'En cas de restriction individuelle, consultez l’IMT avant de conduire.',

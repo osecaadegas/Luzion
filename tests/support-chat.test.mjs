@@ -75,7 +75,7 @@ test('WhatsApp uses Marta’s public answers and routes buying intent to the sam
   const reply = (message, extra) => assistant.answer({ headers: {} }, { message, ...extra }, 'whatsapp');
 
   assert.equal((await reply('Como se chama?')).reply, 'Olá! Sou a Marta, da Luzion, em Braga.');
-  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s virtual assistant/);
+  assert.match((await reply('Are you human?')).reply, /I’m Marta, Luzion’s automated support/);
   const price = await reply('Quanto custa o SX-SQ4?');
   assert.match(price.reply, /7995,00\s€ com IVA incluído/);
   assert.equal(price.handoff, undefined);
@@ -231,7 +231,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /O teu nome é Marta/);
   assert.match(system.text, /Responde na primeira pessoa, com uma apresentação breve/);
-  assert.match(system.text, /site mostra a identificação como assistente virtual/);
+  assert.match(system.text, /site mostra a identificação como atendimento automático/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);
@@ -339,17 +339,17 @@ test('Marta keeps her named introduction and answers identity questions honestly
   for (const message of ['És humana?', 'A Marta é uma assistente virtual?', 'Estou a falar com uma pessoa?']) {
     const response = await post(handler, { message });
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).reply, 'Sou a Marta, assistente virtual da Luzion.');
+    assert.equal((await response.json()).reply, 'Sou a Marta, o atendimento automático da Luzion.');
   }
   const response = await post(handler, { message: 'Hello! Are you human?' });
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).reply, 'I’m Marta, Luzion’s virtual assistant.');
+  assert.equal((await response.json()).reply, 'I’m Marta, Luzion’s automated support.');
 });
 
 test('a verbose virtual-role introduction becomes a short named opening without losing the answer', async () => {
   const handler = makeHandler({ fetchImpl: async () => Response.json({
     candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({
-      reply: 'Olá! Sou a Marta, assistente virtual da Luzion. A nossa loja está aberta das 08h às 19h.',
+      reply: 'Olá! Sou a Marta, o atendimento automático da Luzion. A nossa loja está aberta das 08h às 19h.',
       paths: []
     }) }] } }]
   }) });

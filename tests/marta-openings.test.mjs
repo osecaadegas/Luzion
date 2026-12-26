@@ -36,7 +36,7 @@ for (const channel of ['web','whatsapp']) {
     assert.match(first.reply,/Marta.*[\s\S]*SQ3.*sob consulta.*SQ4.*sob consulta/);
     assert.ok((first.reply.match(/\?/g)||[]).length<=1);
     const identity=await assistant.answer({}, {message:'És um bot?'},channel);
-    assert.match(identity.reply,/assistente virtual/i);
+    assert.match(identity.reply,/atendimento automático da Luzion/i);
     const second=await assistant.answer({}, {message:'Qual é o preço dos carros?',history:[{role:'user',text:'Olá'},{role:'model',text:'Olá, como posso ajudar?'}]},channel);
     assert.doesNotMatch(second.reply,/Sou a Marta/);
   });
@@ -87,7 +87,7 @@ test('consent follow-up accepts names without treating questions and acknowledge
 for(const channel of ['web','whatsapp']){
   test(`${channel}: shared sales rules preserve transparency, brevity and progressive qualification`,()=>{
     const prompt=salesInstructions(channel);
-    assert.match(prompt,/site mostra a identificação como assistente virtual/);
+    assert.match(prompt,/site mostra a identificação como atendimento automático da Luzion/);
     assert.doesNotMatch(prompt,/apenas quando o cliente perguntar diretamente/);
     assert.match(prompt,/2 a 4 linhas/);assert.match(prompt,/no máximo um emoji/);
     assert.match(prompt,/idade ou requisito.*zona\/concelho.*prazo.*financiamento/);
@@ -182,13 +182,13 @@ for(const channel of ['web','whatsapp'])test(`${channel}: o primeiro pedido sobr
 test('saudação natural mantém a identificação no aviso do WhatsApp e na interface do site',async()=>{
   const first=await assistantFor('Olá!').answer({}, {message:'Olá'},'whatsapp');
   assert.match(first.reply,/^Olá! Sou a Marta, da Luzion, em Braga\./);
-  assert.doesNotMatch(first.reply,/assistente virtual|\bIA\b/);
+  assert.doesNotMatch(first.reply,/atendimento automático da Luzion|\bIA\b/);
   const sent=[];
   await sendConversationReply({answer:first,question:'Olá',previousReply:'',phone:'test',publicOrigin:'https://www.luzion.pt',reply:first.reply,discloseAI:true,sendPayload:async(_,payload)=>{sent.push(payload);return 'test-id';}});
-  assert.match(sent[0].text.body,/^Marta · assistente virtual\nOlá! Sou a Marta, da Luzion, em Braga\./);
+  assert.match(sent[0].text.body,/^Marta · atendimento automático da Luzion\nOlá! Sou a Marta, da Luzion, em Braga\./);
   const {readFile}=await import('node:fs/promises');
   const ui=await readFile(new URL('../scripts/render-support-chat.mjs',import.meta.url),'utf8');
-  assert.match(ui,/Está a conversar com uma assistente virtual/);
+  assert.match(ui,/Este é um canal de atendimento automático da Luzion/);
 });
 
 for(const channel of ['web','whatsapp'])test(`${channel}: brincadeira sobre a cozinha esclarece o carregamento sem fechar a conversa`,async()=>{

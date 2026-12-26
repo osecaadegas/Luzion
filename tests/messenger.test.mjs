@@ -18,7 +18,7 @@ test('Messenger authenticates webhook payloads, ignores duplicates and only send
  const invalid=await fixture().run(false);assert.equal(invalid.code,403);assert.equal(invalid.answerCalls,0);
  const duplicate=await fixture('duplicate').run();assert.equal(duplicate.code,200);assert.equal(duplicate.sent,0);
  const paused=await fixture('paused').run();assert.equal(paused.sent,0);
- const normal=await fixture().run();assert.equal(normal.sent,1);const send=normal.calls.find(c=>c.name==='luzion_messenger_begin_send');assert.match(send.args.p_body,/virtual assistant/);assert.equal(send.args.p_context.language,'en');assert.ok(normal.calls.some(c=>c.name==='luzion_messenger_finish'&&c.args.p_success));
+ const normal=await fixture().run();assert.equal(normal.sent,1);const send=normal.calls.find(c=>c.name==='luzion_messenger_begin_send');assert.match(send.args.p_body,/automated support/);assert.equal(send.args.p_context.language,'en');assert.ok(normal.calls.some(c=>c.name==='luzion_messenger_finish'&&c.args.p_success));
  const uncertain=await fixture('claimed',true).run();assert.equal(uncertain.code,200);assert.ok(uncertain.calls.some(c=>c.name==='luzion_messenger_finish'&&c.args.p_success===false));
 });
 test('Messenger prompt never treats a Page-scoped ID or Meta IP as a customer phone or location',()=>{const prompt=salesInstructions('messenger','en');assert.match(prompt,/identificador Messenger não é um telefone/);assert.match(prompt,/localização da ligação pertence à Meta/);});
