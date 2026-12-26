@@ -48,11 +48,11 @@ test('public pages mount Marta with the matching static or CMS API', async () =>
   const stat = createRenderer().routes();
   const cmsHomepage = await cms.get('/')();
   assert.match(cmsHomepage, /data-support-chat="\/api\/support-chat"/);
-  assert.match(cmsHomepage, /id="support-chat-title">Marta<\/h2>/);
+  assert.match(cmsHomepage, /id="support-chat-title">Marta, da Luzion<\/h2>/);
   const homepage = await stat.get('/')();
   assert.match(homepage, /data-support-chat="https:\/\/microcarroluzion\.vercel\.app\/api\/support-chat"/);
   assert.match(homepage, /<img class="support-chat__avatar" src="\/assets\/site\/support-assistant\.jpg"/);
-  assert.match(homepage, /id="support-chat-title">Marta<\/h2>/);
+  assert.match(homepage, /id="support-chat-title">Marta, da Luzion<\/h2>/);
   assert.match(homepage, /data-chat-body role="region" aria-label="Histórico da conversa" tabindex="0"/);
   assert.doesNotMatch(homepage, /data-chat-topic|Perguntas sugeridas|support-chat__contact|Assistente virtual Luzion/);
   assert.match(await cms.get('/produtos/')(), /data-support-chat="\/api\/support-chat"/);
@@ -231,7 +231,7 @@ test('the chat sends public catalogue facts and scrubbed recent turns to Gemini'
   const [system, catalogue] = upstream.request.systemInstruction.parts;
   assert.match(system.text, /O teu nome é Marta/);
   assert.match(system.text, /Responde na primeira pessoa, com uma apresentação breve/);
-  assert.match(system.text, /site mostra a identificação como atendimento automático/);
+  assert.match(system.text, /identificação no site e nos canais é apenas «Marta, da Luzion»/);
   assert.match(system.text, /português de Portugal/);
   assert.match(system.text, /reconhece com empatia o impacto concreto da situação/);
   assert.match(system.text, /Só recomenda um veículo quando o catálogo confirmar/);

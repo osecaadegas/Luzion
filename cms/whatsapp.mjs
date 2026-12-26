@@ -1,5 +1,4 @@
 import {stripInternalNotes} from './support-chat-privacy.mjs';
-import {martaLanguageCopy} from '../assets/site/languages.mjs';
 import { sendVehicleMedia, internalOnly, shortOpening, simpleGreeting, courteous } from './marta-dialogue.mjs';
 import { classify, loadProfile, saveSummary } from './marta-triage.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -58,11 +57,8 @@ function outgoingText(answer, publicOrigin) {
   return [answer.reply, ...links.map(({ label, path }) => `${label} ${new URL(path, publicOrigin).href}`)].join('\n\n');
 }
 
-export function whatsappAIDisclosure(reply,first=false,language='pt'){
-  if(!first||/atendimento automático|automated support|servicio automático|service automatique|servizio automatico|automatisc|assistente virtual|inteligência artificial|virtual assistant|asistente virtual|assistante virtuelle|KI-Assistentin|assistente virtuale/i.test(reply))return reply;
-  const copy=martaLanguageCopy[language.split('-')[0]]||martaLanguageCopy.pt;
-  return 'Marta · '+(language==='pt'?'atendimento automático da Luzion':copy.virtual)+'\n'+reply;
-}
+// Kept for older callers; presentation is supplied by the common session service.
+export function whatsappAIDisclosure(reply){return reply;}
 
 export async function sendConversationReply({answer,phone,publicOrigin,question,previousReply,sendPayload,reply,discloseAI=false}) {
   if (answer.media?.length) {

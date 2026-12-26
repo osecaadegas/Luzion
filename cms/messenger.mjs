@@ -5,7 +5,6 @@ import {validatedContext} from './support-chat-policy.mjs';
 import {explicitHumanRequest} from './support-chat-commercial.mjs';
 import {stripInternalNotes} from './support-chat-privacy.mjs';
 import {classify,loadProfile,saveSummary} from './marta-triage.mjs';
-import {martaLanguageCopy} from '../assets/site/languages.mjs';
 const id=value=>typeof value==='string'&&/^\d{5,32}$/.test(value);
 const read=({data,error})=>{if(error)throw error;return data;};
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
@@ -63,7 +62,6 @@ export function messengerWebhook({service,assistant,send,settings={},transport=c
    if(!body)throw Error('Messenger answer unavailable');
    const links=(answer.links||[]).filter(link=>/^\/(?:produtos\/[a-z0-9-]+\/|assistencia\/|contactos\/)$/.test(link.path)).slice(0,2);
    if(links.length)body+='\n'+links.map(link=>new URL(link.path,publicOrigin).href).join('\n');
-   if(!rows?.some(row=>row.sent_at&&row.reply_body)&&!/(?:atendimento automático|automated support|servicio automático|service automatique|servizio automatico|automatisc|assistente virtual|virtual assistant|asistente virtual|assistante virtuelle|KI-Assistentin|assistente virtuale)/i.test(body))body='Marta · '+(martaLanguageCopy[context.language?.split('-')[0]]?.virtual||martaLanguageCopy.pt.virtual)+'\n'+body;
    body=body.slice(0,2000);
    const args={p_page:event.page,p_sender:event.sender,p_mid:event.mid};
    const reserved=read(await service.rpc('luzion_messenger_begin_send',{...args,p_body:body,p_context:context,p_handoff:human}));

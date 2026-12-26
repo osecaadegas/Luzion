@@ -78,18 +78,18 @@ test('names repeated in bare follow-ups are removed using the whole operational 
  assert.deepEqual(c,{driverAge:16,speakerRole:'Mãe',driverLicence:'none',hasZone:true,hasSchool:true});
 });
 
-test('model CRM leakage is blocked and the AI disclosure remains concise',async()=>{
+test('model CRM leakage is blocked and WhatsApp keeps the concise named presentation',async()=>{
  const r=await setup({apiKey:'test',fetchImpl:async()=>Response.json(modelAnswer('leadId: secret-123; Temperatura: QUENTE'))}).answer({}, {message:'Quero saber mais sobre a autonomia.'});
  assert.doesNotMatch(r.reply,/leadId|secret-123|Temperatura|QUENTE/);
  const reply=whatsappAIDisclosure('Olá! Sou a Marta da Luzion, em Braga.\nCobrimos até 400 €.\nDe que zona é?',true);
- assert.match(reply,/atendimento automático da Luzion/);assert.ok(reply.split('\n').length<=4);assert.equal(whatsappAIDisclosure(reply,true),reply);
+ assert.doesNotMatch(reply,/atendimento automático|assistente virtual|\bIA\b/);assert.ok(reply.split('\n').length<=4);assert.equal(whatsappAIDisclosure(reply,true),reply);
 });
 
-test('Apoio links remain accessible with the transport dropdown and web widgets disclose AI',async()=>{
+test('Apoio links remain accessible with the transport dropdown and web widgets preserve privacy and the named presentation',async()=>{
  const pages=await createRenderer().getPages();for(const [route,html] of pages){
   const header=html.match(/<header class="site-header"[\s\S]*?<\/header>/)?.[0];if(!header)continue;
   assert.match(header,/<summary[^>]*>Apoio<\/summary>/);assert.match(header,/<a href="\/assistencia\/">Apoio ao cliente<\/a>/);
-  if(html.includes('data-support-chat=')){assert.match(html,/Atendimento automático da Luzion/);assert.match(html,/href="\/privacidade\/"/);}
+  if(html.includes('data-support-chat=')){assert.match(html,/Marta, da Luzion/);assert.match(html,/href="\/privacidade\/"/);}
  }
  assert.match(pages.get('/privacidade/'),/url=\/politica-privacidade\//);
 });

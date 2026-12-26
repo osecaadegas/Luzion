@@ -577,7 +577,7 @@ test('urban landing uses official assets, four existing product routes and the e
   assert.match(html,/Mobilidade urbana, <br><em>sem<\/em> complicações/);
   assert.match(html,/assets\/logo.avif/);
   assert.match(html,/Ferreiros, Braga/);
-  assert.match(html,/Atendimento automático da Luzion/);
+  assert.match(html,/Marta, da Luzion/);
   assert.equal((html.match(/class="urban-product-card"/g)||[]).length,4);
   for(const slug of ['xiangyuan-sx-sq4','raider-s4','luzion-tres-rodas','xiangyuan-sq4-pickup'])assert.ok(html.includes('/produtos/'+slug+'/'));
   assert.match(html,/tipo=test-drive&amp;categoria=urban#enquiry-form/);
@@ -617,7 +617,7 @@ test('about landing preserves official identity, four areas and showroom contact
   assert.ok(html.includes('destination='+encodeURIComponent(business.address)));
   assert.match(html,/assets\/logo.avif/);assert.match(html,/assets\/site\/loja-ferreiros.svg/);
   assert.match(html,/Mapa da localização da Luzion/);assert.doesNotMatch(html,/alt="(?:Fotografia|Fachada).*showroom/);
-  assert.match(html,/Atendimento automático da Luzion/);assert.match(html,/href="\/politica-privacidade\/"/);
+  assert.match(html,/Marta, da Luzion/);assert.match(html,/href="\/politica-privacidade\/"/);
   assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/sobre-nos\/"/);
  }
  const html=(await createRenderer({business:{...business,address:'Morada oficial de teste',hours:'Horário de teste',phone:'+351 910 000 000',phoneHref:'+351910000000'}}).getPages()).get('/sobre-nos/');
@@ -637,7 +637,7 @@ test('construction landing keeps the shared proposal flow, official contacts and
   assert.match(html,/action="\/api\/enquiries"/);
   for(const id of ['form-business-sector','form-business-simulation','form-privacy','form-marketing'])assert.ok(html.includes('id="'+id+'"'));
   const marketing=html.match(/<input[^>]+id="form-marketing"[^>]*>/)[0];assert.doesNotMatch(marketing,/checked/);
-  assert.match(html,/href="\/politica-privacidade\/"/);assert.match(html,/Atendimento automático da Luzion/);
+  assert.match(html,/href="\/politica-privacidade\/"/);assert.match(html,/Marta, da Luzion/);
   assert.match(html,/<summary class="active" aria-current="true">Empresas/);assert.match(html,/<summary>Apoio<\/summary>/);
   assert.ok(html.includes('https://wa.me/'+business.phoneHref.replace(/\D/g,'')));assert.ok(html.includes(business.address));
   assert.match(html,/rel="canonical" href="https:\/\/www.luzion.pt\/empresas\/construcao\/"/);
@@ -688,7 +688,7 @@ test('support landing reuses official contacts, progressive assistance and local
   assert.match(html,/id="poupanca-combustivel"[^>]*data-phone="351924698832"/);
   assert.match(html,/finance-dist\/finance.js/);assert.doesNotMatch(html,/id="savings-calculator"/);
   assert.match(html,/data-support-type="assistencia"/);assert.match(html,/data-support-type="informacao"/);
-  assert.match(html,/data-calculator-chat/);assert.match(html,/Atendimento automático da Luzion/);
+  assert.match(html,/data-calculator-chat/);assert.match(html,/Marta, da Luzion/);
   assert.match(html,/href="\/politica-privacidade\/"/);
   assert.match(html,/id="form-marketing"[^>]*name="marketing"/);assert.doesNotMatch(html,/<input[^>]*id="form-marketing"[^>]*checked/);
   assert.match(html,/support-marta-avatar/);assert.match(html,/support-assistant.jpg/);

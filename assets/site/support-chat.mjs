@@ -37,7 +37,7 @@ if (root && typeof HTMLDialogElement !== 'undefined') {
   function localizeChat(language){
     copy=martaLanguageCopy[supportedLanguage(language)||'pt'];
     launcher.querySelector('span').textContent=copy.launcher;
-    root.querySelector('.support-chat__header p').textContent=copy.virtual;
+    root.querySelector('#support-chat-title').textContent=copy.virtual;
     const notice=root.querySelector('.support-chat__privacy small');
     notice.firstChild.textContent=copy.privacy+' ';
     notice.querySelector('a').textContent=copy.privacyLink;

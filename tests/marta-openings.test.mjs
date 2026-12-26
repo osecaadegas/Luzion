@@ -87,7 +87,7 @@ test('consent follow-up accepts names without treating questions and acknowledge
 for(const channel of ['web','whatsapp']){
   test(`${channel}: shared sales rules preserve transparency, brevity and progressive qualification`,()=>{
     const prompt=salesInstructions(channel);
-    assert.match(prompt,/site mostra a identificação como atendimento automático da Luzion/);
+    assert.match(prompt,/identificação no site e nos canais é apenas «Marta, da Luzion»/);
     assert.doesNotMatch(prompt,/apenas quando o cliente perguntar diretamente/);
     assert.match(prompt,/2 a 4 linhas/);assert.match(prompt,/no máximo um emoji/);
     assert.match(prompt,/idade ou requisito.*zona\/concelho.*prazo.*financiamento/);
@@ -185,10 +185,10 @@ test('saudação natural mantém a identificação no aviso do WhatsApp e na int
   assert.doesNotMatch(first.reply,/atendimento automático da Luzion|\bIA\b/);
   const sent=[];
   await sendConversationReply({answer:first,question:'Olá',previousReply:'',phone:'test',publicOrigin:'https://www.luzion.pt',reply:first.reply,discloseAI:true,sendPayload:async(_,payload)=>{sent.push(payload);return 'test-id';}});
-  assert.match(sent[0].text.body,/^Marta · atendimento automático da Luzion\nOlá! Sou a Marta, da Luzion, em Braga\./);
+  assert.match(sent[0].text.body,/^Olá! Sou a Marta, da Luzion, em Braga\./);
   const {readFile}=await import('node:fs/promises');
   const ui=await readFile(new URL('../scripts/render-support-chat.mjs',import.meta.url),'utf8');
-  assert.match(ui,/Este é um canal de atendimento automático da Luzion/);
+  assert.match(ui,/Não envie dados sensíveis/);
 });
 
 for(const channel of ['web','whatsapp'])test(`${channel}: brincadeira sobre a cozinha esclarece o carregamento sem fechar a conversa`,async()=>{
